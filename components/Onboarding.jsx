@@ -48,12 +48,12 @@ export default function Onboarding() {
 
   useEffect(() => {
     if (!hasSupabase) {
-      router.replace("/doors");
+      router.replace("/dashboard");
       return;
     }
     getAccount().then((acc) => {
       if (!acc.user) return router.replace("/login");
-      if (acc.company) return router.replace("/doors");
+      if (acc.company) return router.replace("/dashboard");
       setUser(acc.user);
       setFullName((acc.user.user_metadata && acc.user.user_metadata.full_name) || "");
     });
@@ -89,7 +89,7 @@ export default function Onboarding() {
       setBusy(false);
       return;
     }
-    router.replace("/doors");
+    router.replace("/dashboard");
   }
 
   if (!user) return <div className="auth"><Loader2 className="spin" /></div>;

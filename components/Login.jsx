@@ -18,7 +18,7 @@ export default function Login() {
     let code = null;
     try { code = localStorage.getItem("pending_join_code"); } catch {}
     if (code) return `/join?code=${encodeURIComponent(code)}`;
-    return acc.company ? "/doors" : "/onboarding";
+    return acc.company ? "/dashboard" : "/onboarding";
   }
 
   useEffect(() => {
@@ -26,7 +26,7 @@ export default function Login() {
       if (new URLSearchParams(window.location.search).get("mode") === "signup") setMode("signup");
     } catch {}
     if (!hasSupabase) {
-      router.replace("/doors");
+      router.replace("/dashboard");
       return;
     }
     getAccount().then((acc) => {

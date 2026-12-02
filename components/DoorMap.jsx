@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search, SlidersHorizontal, Info, Route, Plus, Sparkles, Layers,
-  LocateFixed, X, Trash2, Phone, Clock, MapPin, LogOut, Users,
+  LocateFixed, X, Trash2, Phone, Clock, MapPin, LogOut, Users, LayoutGrid,
 } from "lucide-react";
 import { STATUSES, STATUS_BY_KEY, RANGES, inRange, distanceM, timeAgo } from "@/lib/statuses";
 import {
@@ -582,6 +582,9 @@ export default function DoorMap() {
 
       {/* Left controls */}
       <div className="stack-left">
+        <button className="fab glass" onClick={() => router.push("/dashboard")} aria-label="Dashboard">
+          <LayoutGrid size={22} />
+        </button>
         <button className="pill glass" onClick={toggleStyle}>
           <Layers size={18} /> {styleMode === "satellite" ? "Street view" : "Satellite"}
         </button>

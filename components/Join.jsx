@@ -23,7 +23,12 @@ export default function Join() {
     setCode(c);
     if (c) {
       try { localStorage.setItem(PENDING_KEY, c); } catch {}
-      supabase.rpc("invite_company_name", { p_code: c }).then(({ data }) => setCompany(data || ""));
+      supabase.rpc("invite_company_name", { p_code: c }).then(({ data }) => {
+        setCompany(data || "");
+        if (!data) {
+          try { localStorage.removeItem(PENDING_KEY); } catch {}
+        }
+      });
     }
     getAccount().then((acc) => {
       setAccount(acc);
@@ -59,6 +64,17 @@ export default function Join() {
               <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABCD1234" />
             </label>
             <button className="primary" onClick={() => router.replace(`/join?code=${encodeURIComponent(code)}`)}>Check code</button>
+            {account.user && (
+              <button
+                className="link"
+                onClick={() => {
+                  try { localStorage.removeItem(PENDING_KEY); } catch {}
+                  router.replace(account.company ? "/doors" : "/onboarding");
+                }}
+              >
+                {account.company ? "Back to the map" : "Set up my own business instead"}
+              </button>
+            )}
           </>
         ) : (
           <>

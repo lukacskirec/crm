@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Search, SlidersHorizontal, Info, Route, Plus, Sparkles, Layers,
-  LocateFixed, X, Trash2, Phone, Clock, MapPin,
+  LocateFixed, X, Trash2, Phone, Clock, MapPin, LogOut,
 } from "lucide-react";
 import { STATUSES, STATUS_BY_KEY, RANGES, inRange, distanceM, timeAgo } from "@/lib/statuses";
-import { loadPins, savePins, newId, samplePins } from "@/lib/store";
+import {
+  loadLocal, saveLocal, loadCloud, upsertCloud, deleteCloud, fromRow, newId, samplePins,
+} from "@/lib/store";
+import { supabase, getAccount } from "@/lib/supabase";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 const STYLES = {
@@ -56,6 +60,11 @@ export default function DoorMap() {
   const geojsonRef = useRef(toGeojson([]));
   const routeRef = useRef(null);
   const loadedRef = useRef(false);
+  const accountRef = useRef(null);
+  const dirtyRef = useRef(new Set());
+  const syncTimer = useRef(null);
+  const router = useRouter();
+  const [account, setAccount] = useState(null);
 
   const [pins, setPins] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
@@ -91,11 +100,67 @@ export default function DoorMap() {
 
   // ---------- load / save pins ----------
   useEffect(() => {
-    setPins(loadPins());
-    loadedRef.current = true;
+    let channel;
+    (async () => {
+      const acc = await getAccount();
+      if (acc.mode === "cloud" && !acc.user) return router.replace("/login");
+      if (acc.mode === "cloud" && !acc.company) return router.replace("/onboarding");
+      accountRef.current = acc;
+      setAccount(acc);
+      if (acc.mode === "local") {
+        setPins(loadLocal());
+        loadedRef.current = true;
+        return;
+      }
+      try {
+        setPins(await loadCloud());
+      } catch {
+        flash("Couldn't load pins. Check your connection.");
+      }
+      loadedRef.current = true;
+      // live updates from teammates
+      channel = supabase
+        .channel("pins-live")
+        .on("postgres_changes", { event: "*", schema: "public", table: "pins" }, (msg) => {
+          if (msg.eventType === "DELETE") {
+            const id = msg.old && msg.old.id;
+            setPins((cur) => cur.filter((p) => p.id !== id));
+            return;
+          }
+          const pin = fromRow(msg.new);
+          if (dirtyRef.current.has(pin.id)) return; // our own unsaved edit wins
+          setPins((cur) =>
+            cur.some((p) => p.id === pin.id) ? cur.map((p) => (p.id === pin.id ? pin : p)) : [...cur, pin]
+          );
+        })
+        .subscribe();
+    })();
+    return () => {
+      if (channel) supabase.removeChannel(channel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // save changes: this phone only, or the shared database
   useEffect(() => {
-    if (loadedRef.current) savePins(pins);
+    if (!loadedRef.current) return;
+    const acc = accountRef.current;
+    if (!acc || acc.mode === "local") {
+      saveLocal(pins);
+      return;
+    }
+    if (!dirtyRef.current.size) return;
+    clearTimeout(syncTimer.current);
+    syncTimer.current = setTimeout(async () => {
+      const ids = new Set(dirtyRef.current);
+      dirtyRef.current.clear();
+      try {
+        await upsertCloud(pins.filter((p) => ids.has(p.id)), acc.company.id, acc.user.id);
+      } catch {
+        ids.forEach((id) => dirtyRef.current.add(id));
+        flash("Not saved yet, will retry");
+      }
+    }, 600);
   }, [pins]);
 
   // ---------- create the map ONCE ----------
@@ -139,7 +204,9 @@ export default function DoorMap() {
           try {
             if (!localStorage.getItem("d2d_seeded")) {
               localStorage.setItem("d2d_seeded", "1");
-              setPins((cur) => (cur.length ? cur : samplePins(pos)));
+              if (!accountRef.current || accountRef.current.mode === "local") {
+                setPins((cur) => (cur.length ? cur : samplePins(pos)));
+              }
             }
           } catch {}
         }
@@ -333,6 +400,7 @@ export default function DoorMap() {
         updatedAt: now,
         history: [{ status, at: now }],
       };
+      dirtyRef.current.add(pin.id);
       setPins((cur) => [...cur, pin]);
       clearDraft();
       setSelectedId(pin.id);
@@ -349,6 +417,7 @@ export default function DoorMap() {
   }
 
   function updatePin(id, patch) {
+    dirtyRef.current.add(id);
     setPins((cur) => cur.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   }
 
@@ -358,7 +427,12 @@ export default function DoorMap() {
       setConfirmDelete(true);
       return;
     }
-    setPins((cur) => cur.filter((p) => p.id !== selected.id));
+    const id = selected.id;
+    dirtyRef.current.delete(id);
+    setPins((cur) => cur.filter((p) => p.id !== id));
+    if (accountRef.current && accountRef.current.mode === "cloud") {
+      deleteCloud(id).catch(() => flash("Couldn't delete, try again"));
+    }
     closeSheet();
     flash("Pin deleted");
   }
@@ -650,6 +724,9 @@ export default function DoorMap() {
 
         {sheet === "info" && (
           <div>
+            {account && account.company && (
+              <p className="muted small">{account.company.name}</p>
+            )}
             <h2>Today</h2>
             <div className="stats">
               <div><b>{today.length}</b><span>doors</span></div>
@@ -662,13 +739,23 @@ export default function DoorMap() {
                 <li key={s.key}><span className="dot big" style={{ background: s.color }} /> {s.label}</li>
               ))}
             </ul>
-            <p className="muted small">Tap any house on the map to drop a pin. Pins are saved on this phone for now; team sharing comes next.</p>
-            <button
-              className="link danger"
-              onClick={() => { setPins((cur) => cur.filter((p) => !p.sample)); flash("Sample pins removed"); }}
-            >
-              Remove sample pins
-            </button>
+            <p className="muted small">Tap any house on the map to drop a pin. {account && account.mode === "cloud" ? "Pins are shared live with your whole team." : "Pins are saved on this phone only until team accounts are set up."}</p>
+            {(!account || account.mode === "local") && (
+              <button
+                className="link danger"
+                onClick={() => { setPins((cur) => cur.filter((p) => !p.sample)); flash("Sample pins removed"); }}
+              >
+                Remove sample pins
+              </button>
+            )}
+            {account && account.mode === "cloud" && (
+              <button
+                className="link"
+                onClick={async () => { await supabase.auth.signOut(); router.replace("/login"); }}
+              >
+                <LogOut size={16} /> Sign out
+              </button>
+            )}
           </div>
         )}
 

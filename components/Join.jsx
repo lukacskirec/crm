@@ -1,0 +1,92 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Users, Loader2 } from "lucide-react";
+import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
+
+export const PENDING_KEY = "pending_join_code";
+
+export default function Join() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const [code, setCode] = useState("");
+  const [company, setCompany] = useState(null);
+  const [account, setAccount] = useState(null);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  useEffect(() => {
+    if (!hasSupabase) return router.replace("/doors");
+    const c = (params.get("code") || "").toUpperCase();
+    setCode(c);
+    if (c) {
+      try { localStorage.setItem(PENDING_KEY, c); } catch {}
+      supabase.rpc("invite_company_name", { p_code: c }).then(({ data }) => setCompany(data || ""));
+    }
+    getAccount().then((acc) => {
+      setAccount(acc);
+      const meta = acc.user && acc.user.user_metadata;
+      setName((acc.profile && acc.profile.full_name) || (meta && meta.full_name) || "");
+    });
+  }, [params, router]);
+
+  async function join() {
+    setBusy(true);
+    setMsg("");
+    const { error } = await supabase.rpc("join_company", { p_code: code, p_full_name: name.trim() });
+    setBusy(false);
+    if (error) return setMsg(error.message);
+    try { localStorage.removeItem(PENDING_KEY); } catch {}
+    router.replace("/doors");
+  }
+
+  if (!account) return <div className="auth"><Loader2 className="spin" /></div>;
+
+  const valid = company !== null && company !== "";
+
+  return (
+    <div className="auth">
+      <div className="auth-card glass">
+        <div className="logo"><Users size={28} /></div>
+        {!code || company === "" ? (
+          <>
+            <h1>Invite not found</h1>
+            <p className="muted">Ask whoever invited you to send the link again.</p>
+            <label className="field">
+              <span>Or type the invite code</span>
+              <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ABCD1234" />
+            </label>
+            <button className="primary" onClick={() => router.replace(`/join?code=${encodeURIComponent(code)}`)}>Check code</button>
+          </>
+        ) : (
+          <>
+            <h1>Join {valid ? company : "your team"}</h1>
+            {!account.user ? (
+              <>
+                <p className="muted">Create an account (or sign in), then you&rsquo;ll join the team automatically.</p>
+                <button className="primary" onClick={() => router.push("/login?mode=signup")}>Create account</button>
+                <button className="link" onClick={() => router.push("/login")}>I already have an account</button>
+              </>
+            ) : (
+              <>
+                {account.company && account.company.name !== company && (
+                  <p className="auth-msg">You&rsquo;re currently in {account.company.name}. Joining will move you to {company}.</p>
+                )}
+                <label className="field">
+                  <span>Your name</span>
+                  <input value={name} onChange={(e) => setName(e.target.value)} />
+                </label>
+                {msg && <p className="auth-msg">{msg}</p>}
+                <button className="primary" disabled={busy || !name.trim()} onClick={join}>
+                  {busy ? <Loader2 size={20} className="spin" /> : `Join ${company}`}
+                </button>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

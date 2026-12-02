@@ -192,3 +192,26 @@ input, textarea { font: inherit; font-size: 16px; }
 .card.row .tick { position: static; margin-left: auto; }
 .onb-bottom { padding-top: 16px; }
 @media (prefers-reduced-motion: reduce) { .in-right, .in-left, .auth-card { animation: none; } }
+
+/* ---------- team & simple pages ---------- */
+.page { min-height: 100dvh; max-width: 640px; margin: 0 auto; padding: calc(var(--top) + 8px) 16px calc(var(--bottom) + 32px); }
+.page-top { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.page-top h1 { font-size: 24px; margin: 0; }
+.panel { background: rgba(255,255,255,.05); border: 1px solid var(--line); border-radius: 20px; padding: 18px; margin-top: 14px; }
+.panel h2 { font-size: 18px; margin: 0 0 6px; }
+.invite-link { margin: 14px 0 0; padding: 12px; border-radius: 12px; background: rgba(0,0,0,.3); overflow-x: auto; }
+.invite-link code { font-size: 14px; white-space: nowrap; }
+.btn-row { display: flex; gap: 10px; align-items: center; margin: 12px 0; flex-wrap: wrap; }
+.primary.slim { margin: 0; width: auto; flex: 1; min-width: 180px; display: flex; gap: 8px; justify-content: center; align-items: center; }
+.ghost { height: 54px; padding: 0 16px; border-radius: 16px; border: 1px solid var(--line); display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.members { list-style: none; padding: 0; margin: 8px 0 0; }
+.members li { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.members li:last-child { border-bottom: 0; }
+.avatar { width: 42px; height: 42px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 800;
+  background: linear-gradient(135deg, #3b82f6, #8b5cf6); }
+.member-actions { display: flex; align-items: center; gap: 4px; }
+.member-actions select { height: 40px; border-radius: 10px; background: rgba(255,255,255,.08); color: var(--ink); border: 1px solid var(--line); padding: 0 8px; font-size: 15px; color-scheme: dark; }
+.danger-bg { background: #ef4444; color: #fff; }
+.role-tag { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.1); white-space: nowrap; }
+.team-btn { margin-top: 16px; width: 100%; height: 50px; border-radius: 14px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  background: rgba(59,130,246,.18); color: #bfdbfe; font-weight: 700; }

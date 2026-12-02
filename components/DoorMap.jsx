@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search, SlidersHorizontal, Info, Route, Plus, Sparkles, Layers,
-  LocateFixed, X, Trash2, Phone, Clock, MapPin, LogOut,
+  LocateFixed, X, Trash2, Phone, Clock, MapPin, LogOut, Users,
 } from "lucide-react";
 import { STATUSES, STATUS_BY_KEY, RANGES, inRange, distanceM, timeAgo } from "@/lib/statuses";
 import {
@@ -746,6 +746,11 @@ export default function DoorMap() {
                 onClick={() => { setPins((cur) => cur.filter((p) => !p.sample)); flash("Sample pins removed"); }}
               >
                 Remove sample pins
+              </button>
+            )}
+            {account && account.mode === "cloud" && (
+              <button className="team-btn" onClick={() => router.push("/team")}>
+                <Users size={18} /> Team &amp; invites
               </button>
             )}
             {account && account.mode === "cloud" && (

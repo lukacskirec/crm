@@ -14,13 +14,23 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
 
+  function nextPath(acc) {
+    let code = null;
+    try { code = localStorage.getItem("pending_join_code"); } catch {}
+    if (code) return `/join?code=${encodeURIComponent(code)}`;
+    return acc.company ? "/doors" : "/onboarding";
+  }
+
   useEffect(() => {
+    try {
+      if (new URLSearchParams(window.location.search).get("mode") === "signup") setMode("signup");
+    } catch {}
     if (!hasSupabase) {
       router.replace("/doors");
       return;
     }
     getAccount().then((acc) => {
-      if (acc.user) router.replace(acc.company ? "/doors" : "/onboarding");
+      if (acc.user) router.replace(nextPath(acc));
     });
   }, [router]);
 
@@ -33,7 +43,7 @@ export default function Login() {
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
-          options: { data: { full_name: name } },
+          options: { data: { full_name: name }, emailRedirectTo: `${window.location.origin}/login` },
         });
         if (error) throw error;
         if (!data.session) {
@@ -41,12 +51,12 @@ export default function Login() {
           setMode("signin");
           return;
         }
-        router.replace("/onboarding");
+        router.replace(nextPath({ company: null }));
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
         const acc = await getAccount();
-        router.replace(acc.company ? "/doors" : "/onboarding");
+        router.replace(nextPath(acc));
       }
     } catch (err) {
       setMsg(err.message || "Something went wrong");

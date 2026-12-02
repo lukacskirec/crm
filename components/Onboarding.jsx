@@ -117,6 +117,7 @@ export default function Onboarding() {
               <span>Your name</span>
               <input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Lucas" />
             </label>
+            <button className="link" onClick={() => router.push("/join")}>Joining someone else&rsquo;s team? Use an invite code</button>
           </>
         )}
 

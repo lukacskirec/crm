@@ -32,7 +32,7 @@ export default function Team() {
   }
 
   useEffect(() => {
-    if (!hasSupabase) return router.replace("/doors");
+    if (!hasSupabase) return router.replace("/dashboard");
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -77,7 +77,7 @@ export default function Team() {
   return (
     <div className="page">
       <header className="page-top">
-        <button className="icon-plain" onClick={() => router.push("/doors")} aria-label="Back"><ArrowLeft size={22} /></button>
+        <button className="icon-plain" onClick={() => router.push("/dashboard")} aria-label="Back"><ArrowLeft size={22} /></button>
         <h1>Team</h1>
       </header>
 

@@ -18,7 +18,7 @@ export default function Join() {
   const [msg, setMsg] = useState("");
 
   useEffect(() => {
-    if (!hasSupabase) return router.replace("/doors");
+    if (!hasSupabase) return router.replace("/dashboard");
     const c = (params.get("code") || "").toUpperCase();
     setCode(c);
     if (c) {
@@ -44,7 +44,7 @@ export default function Join() {
     setBusy(false);
     if (error) return setMsg(error.message);
     try { localStorage.removeItem(PENDING_KEY); } catch {}
-    router.replace("/doors");
+    router.replace("/dashboard");
   }
 
   if (!account) return <div className="auth"><Loader2 className="spin" /></div>;
@@ -69,10 +69,10 @@ export default function Join() {
                 className="link"
                 onClick={() => {
                   try { localStorage.removeItem(PENDING_KEY); } catch {}
-                  router.replace(account.company ? "/doors" : "/onboarding");
+                  router.replace(account.company ? "/dashboard" : "/onboarding");
                 }}
               >
-                {account.company ? "Back to the map" : "Set up my own business instead"}
+                {account.company ? "Back to the dashboard" : "Set up my own business instead"}
               </button>
             )}
           </>

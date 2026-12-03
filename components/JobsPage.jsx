@@ -4,16 +4,29 @@ import HubTabs from "@/components/HubTabs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Plus, MapPin, Users, CalendarClock, Receipt, Check, Clock } from "lucide-react";
+import { Loader2, Plus, MapPin, Users, CalendarClock, Receipt, Check, Clock, RotateCcw, Phone } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 import { SearchBar, FilterChips, StatusPill } from "@/components/ListTools";
 import { JobForm, RescheduleSheet, formatJobDay, formatJobTime } from "@/components/SchedulePage";
-import { JOB_STATUSES, JOB_STATUS_BY_KEY, matches, canSeePrices, canManageMoney } from "@/lib/clients";
+import { JOB_STATUSES, JOB_STATUS_BY_KEY, ACTIVE_JOB, matches, canSeePrices, canManageMoney } from "@/lib/clients";
+import { rebookList } from "@/lib/timeline";
 import { money } from "@/lib/quoteMath";
 
-const FILTERS = JOB_STATUSES.map(({ key, label }) => ({ key, label }));
+const FILTERS = [...JOB_STATUSES.map(({ key, label }) => ({ key, label })), { key: "rebook", label: "Rebook" }];
+
+// A new unscheduled job copied from an old one ("Book again").
+function copyJob(src) {
+  const day = new Date(src.scheduled_on ? `${src.scheduled_on}T12:00:00` : src.completed_at || src.created_at)
+    .toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  return {
+    customer_name: src.customer_name || "", customer_id: src.customer_id || undefined, address: src.address || "",
+    service: src.service || "", price: src.price ?? null, items: src.items || [], property_id: src.property_id || null,
+    crew_ids: [], start_time: "", scheduled_on: "", status: "unscheduled",
+    notes: `Copied from ${src.service || "job"} on ${day}`,
+  };
+}
 
 export default function JobsPage() {
   const account = useAccount();
@@ -44,7 +57,7 @@ export default function JobsPage() {
     const [j, t, c] = await Promise.all([
       supabase.from("jobs").select("*").order("scheduled_on", { ascending: true, nullsFirst: true }).order("start_time", { nullsFirst: true }),
       supabase.from("profiles").select("id, full_name").eq("company_id", account.company.id).order("full_name"),
-      supabase.from("customers").select("id, name, phone, email, address, company").order("name"),
+      supabase.from("customers").select("*").order("name"),
     ]);
     if (j.error) setMsg("Jobs aren't set up in the database yet. Run the SQL files in supabase/.");
     setJobs(j.data || []);
@@ -71,8 +84,12 @@ export default function JobsPage() {
       setTimeout(() => document.getElementById(`job-${open}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 200);
     }
     if (params.get("new") && canWrite) {
-      const c = customers.find((x) => x.id === params.get("customer"));
-      setAdding(c ? { customer_name: c.name, customer_id: c.id, address: c.address || "" } : {});
+      const src = params.get("copy") && jobs.find((x) => x.id === params.get("copy"));
+      if (src) setAdding(copyJob(src));
+      else {
+        const c = customers.find((x) => x.id === params.get("customer"));
+        setAdding(c ? { customer_name: c.name, customer_id: c.id, address: c.address || "" } : {});
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [jobs, customers]);
@@ -82,9 +99,13 @@ export default function JobsPage() {
     () => (jobs || []).filter((j) => matches(term, j, byCustomer[j.customer_id])),
     [jobs, term, byCustomer]
   );
-  const countOf = (k) => searched.filter((j) => j.status === k).length;
+  const due = useMemo(
+    () => rebookList(jobs || [], ACTIVE_JOB).filter((r) => matches(term, byCustomer[r.customer_id], r.job)),
+    [jobs, term, byCustomer]
+  );
+  const countOf = (k) => (k === "rebook" ? due.length : searched.filter((j) => j.status === k).length);
   // Start on the first tab that has something in it (Scheduled if all empty).
-  const active = filter || FILTERS.find((f) => countOf(f.key) > 0)?.key || "scheduled";
+  const active = filter || FILTERS.find((f) => f.key !== "rebook" && countOf(f.key) > 0)?.key || "scheduled";
   const shown = searched.filter((j) => j.status === active);
 
   if (!account || !jobs) return <div className="auth"><Loader2 className="spin" /></div>;
@@ -152,6 +173,39 @@ export default function JobsPage() {
       <SearchBar value={term} onChange={setTerm} />
       <FilterChips filters={FILTERS} value={active} onChange={setFilter} count={countOf} />
 
+      {active === "rebook" ? (
+        <section className="panel">
+          {due.length === 0 ? (
+            <div className="empty-state">
+              <b>Nobody due to rebook</b>
+              <p className="muted small">Clients show up here 10–14 months after their last completed job, so you can book their yearly start-up or blow-out.</p>
+            </div>
+          ) : (
+            <ul className="job-list">
+              {due.map((r) => {
+                const c = byCustomer[r.customer_id];
+                const doneAt = new Date(r.job.completed_at || r.job.updated_at || r.job.created_at);
+                return (
+                  <li key={r.customer_id} className="job">
+                    <div className="grow">
+                      {c ? <Link href={`/customers/${c.id}`} className="job-client">{c.name}</Link> : <b>{r.job.customer_name || "Client"}</b>}
+                      <span className="muted small">{r.job.service || "Last job"} · done {doneAt.toLocaleDateString(undefined, { month: "short", year: "numeric" })} ({r.months} months ago)</span>
+                      {(c ? c.address : r.job.address) && <span className="muted small"><MapPin size={12} /> {c ? c.address || r.job.address : r.job.address}</span>}
+                      {prices && r.job.price != null && <span className="job-price">{money(r.job.price)}</span>}
+                      {canWrite && (
+                        <div className="job-actions">
+                          <button className="primary-sm" onClick={() => setAdding(copyJob(r.job))}><RotateCcw size={15} /> Book again</button>
+                          {c && c.phone && <a className="ghost slim" href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}><Phone size={15} /> Call</a>}
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : (
       <section className="panel">
         {shown.length === 0 ? (
           <div className="empty-state">
@@ -205,6 +259,7 @@ export default function JobsPage() {
           </ul>
         )}
       </section>
+      )}
 
       {adding && (
         <JobForm

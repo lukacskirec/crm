@@ -10,6 +10,7 @@ import { ThemeScene } from "@/components/ThemeBackdrop";
 import NewPasswordForm from "@/components/NewPasswordForm";
 import { getLocationState, subscribeLocation } from "@/lib/crewLocation";
 import { celebrate } from "@/lib/celebrate";
+import TagSettings from "@/components/TagSettings";
 
 export default function SettingsPage() {
   const account = useAccount();
@@ -70,6 +71,8 @@ export default function SettingsPage() {
       <BottomBarSettings tabs={settings.bottomTabs} onSave={(bottomTabs) => save({ bottomTabs }, "Bottom bar saved")} />
 
       <WeatherSettings city={settings.weatherCity} onSave={(weatherCity) => save({ weatherCity }, weatherCity ? `Weather set to ${weatherCity}` : "Weather will use your location")} />
+
+      <TagSettings account={account} />
 
       <AccountSettings account={account} />
 

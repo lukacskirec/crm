@@ -2,18 +2,27 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, Plus, X, Building2, ChevronRight, ChevronLeft, Trash2, Phone, Pencil, MapPin, Check } from "lucide-react";
+import { Loader2, Plus, X, Building2, ChevronRight, ChevronLeft, Trash2, Phone, Pencil, MapPin, Check, Tags, ArrowUpDown } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
 import HubTabs from "@/components/HubTabs";
+import { useTags, TagPicker, TagChips } from "@/components/Tags";
+import { FilterChips } from "@/components/ListTools";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 import { SearchBar } from "@/components/ListTools";
-import { matches, invoiceBalance, ACTIVE_JOB, canSeePrices } from "@/lib/clients";
+import { matches, invoiceBalance, canSeePrices, clientStatus } from "@/lib/clients";
 import { money } from "@/lib/quoteMath";
 import AddressInput from "@/components/AddressInput";
 import { LEAD_SOURCES, LEAD_BY_KEY, PHONE_LABELS, EMAIL_LABELS, withoutNewColumns } from "@/lib/leadSources";
 
 const PAGE_SIZE = 50;
+const CLIENT_CHIPS = [
+  { key: "all", label: "All" },
+  { key: "active", label: "Active" },
+  { key: "lead", label: "Leads" },
+  { key: "owes", label: "Owes money" },
+  { key: "past", label: "Past clients" },
+];
 
 export default function CustomersPage() {
   const account = useAccount();
@@ -27,6 +36,14 @@ export default function CustomersPage() {
   const [bulkArmed, setBulkArmed] = useState(false);
   const [armedId, setArmedId] = useState(null); // row delete: first tap arms, second deletes
   const [editingClient, setEditingClient] = useState(null);
+  const [chip, setChip] = useState("all");
+  const [tagFilter, setTagFilter] = useState("");
+  const [sort, setSortState] = useState("name");
+  const tagList = useTags(account);
+  useEffect(() => {
+    try { const v = localStorage.getItem("crewly_client_sort"); if (v) setSortState(v); } catch {}
+  }, []);
+  const setSort = (v) => { setSortState(v); setPage(0); try { localStorage.setItem("crewly_client_sort", v); } catch {} };
 
   const cloud = account && account.mode === "cloud";
   const canWrite = canWriteWork(account);
@@ -41,9 +58,9 @@ export default function CustomersPage() {
     const [c, p, qu, j, inv] = await Promise.all([
       supabase.from("customers").select("*").order("name"),
       supabase.from("properties").select("customer_id, address"),
-      supabase.from("quotes").select("customer_id, status"),
-      supabase.from("jobs").select("customer_id, status"),
-      supabase.from("invoices").select("customer_id, status, total, amount_paid"),
+      supabase.from("quotes").select("customer_id, status, created_at"),
+      supabase.from("jobs").select("customer_id, status, created_at, updated_at"),
+      supabase.from("invoices").select("customer_id, status, total, amount_paid, created_at"),
     ]);
     if (c.error) setMsg("Clients aren't set up in the database yet. Run the SQL files in supabase/.");
     setList(c.data || []);
@@ -55,23 +72,54 @@ export default function CustomersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account]);
 
-  // "2 quotes · 1 job · $450 owed" for each client
+  // per client: their quotes, jobs and invoices, what they owe, status and last activity
   const summary = useMemo(() => {
     const by = {};
-    const get = (id) => (by[id] = by[id] || { quotes: 0, jobs: 0, owed: 0, props: [] });
+    const get = (id) => (by[id] = by[id] || { quotes: [], jobs: [], invoices: [], props: [], owed: 0, lastAt: 0 });
+    const touch = (b, at) => { const t = at ? new Date(at).getTime() : 0; if (t > b.lastAt) b.lastAt = t; };
     for (const x of extra.props) if (x.customer_id) get(x.customer_id).props.push(x);
-    for (const x of extra.quotes) if (x.customer_id && (x.status === "draft" || x.status === "sent")) get(x.customer_id).quotes++;
-    for (const x of extra.jobs) if (x.customer_id && ACTIVE_JOB.includes(x.status)) get(x.customer_id).jobs++;
+    for (const x of extra.quotes) if (x.customer_id) { const b = get(x.customer_id); b.quotes.push(x); touch(b, x.created_at); }
+    for (const x of extra.jobs) if (x.customer_id) { const b = get(x.customer_id); b.jobs.push(x); touch(b, x.updated_at || x.created_at); }
     for (const x of extra.invoices) {
-      if (x.customer_id && ["sent", "partially_paid", "overdue"].includes(x.status)) get(x.customer_id).owed += invoiceBalance(x);
+      if (!x.customer_id) continue;
+      const b = get(x.customer_id);
+      b.invoices.push(x);
+      touch(b, x.created_at);
+      if (["sent", "partially_paid", "overdue"].includes(x.status)) b.owed += invoiceBalance(x);
     }
+    for (const id of Object.keys(by)) by[id].status = clientStatus(by[id]).key;
     return by;
   }, [extra]);
 
-  const shown = useMemo(
-    () => (list || []).filter((c) => matches(q, c, ...((summary[c.id] && summary[c.id].props) || []))),
-    [list, q, summary]
+  const sumOf = (c) => summary[c.id] || { quotes: [], jobs: [], invoices: [], props: [], owed: 0, lastAt: 0, status: "lead" };
+  const lastAt = (c) => Math.max(sumOf(c).lastAt, new Date(c.updated_at || c.created_at || 0).getTime() || 0);
+
+  // search + tag first (the chip counts use this), then the status chip, then the sort
+  const base = useMemo(
+    () => (list || []).filter((c) => matches(q, c, ...sumOf(c).props) && (!tagFilter || (c.tags || []).includes(tagFilter))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [list, q, summary, tagFilter]
   );
+  const inChip = (c, key) =>
+    key === "all" ? true : key === "owes" ? sumOf(c).owed > 0 : sumOf(c).status === key;
+  const shown = useMemo(() => {
+    const rows = base.filter((c) => inChip(c, chip));
+    const byName = (a, b) => (a.name || "").localeCompare(b.name || "");
+    const sorters = {
+      name: byName,
+      newest: (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0) || byName(a, b),
+      balance: (a, b) => sumOf(b).owed - sumOf(a).owed || byName(a, b),
+      activity: (a, b) => lastAt(b) - lastAt(a) || byName(a, b),
+    };
+    return rows.sort(sorters[sort] || byName);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [base, chip, sort, summary]);
+  const chipCount = (key) => base.filter((c) => inChip(c, key)).length;
+  const usedTags = useMemo(() => {
+    const names = new Set();
+    (list || []).forEach((c) => (c.tags || []).forEach((t) => names.add(t)));
+    return tagList.filter((t) => names.has(t.name)).concat([...names].filter((n) => !tagList.some((t) => t.name === n)).map((n) => ({ name: n })));
+  }, [list, tagList]);
 
   if (!account || !list) return <div className="auth"><Loader2 className="spin" /></div>;
 
@@ -154,6 +202,31 @@ export default function CustomersPage() {
       {msg && <p className="auth-msg">{msg}</p>}
 
       <SearchBar value={q} onChange={(v) => { setQ(v); setPage(0); }} />
+      {list.length > 0 && (
+        <>
+          <FilterChips filters={CLIENT_CHIPS} value={chip} onChange={(k) => { setChip(k); setPage(0); }} count={chipCount} />
+          <div className="list-tools">
+            {usedTags.length > 0 && (
+              <label className="mini-select">
+                <Tags size={15} />
+                <select value={tagFilter} onChange={(e) => { setTagFilter(e.target.value); setPage(0); }} aria-label="Filter by tag">
+                  <option value="">All tags</option>
+                  {usedTags.map((t) => <option key={t.name} value={t.name}>{t.name}</option>)}
+                </select>
+              </label>
+            )}
+            <label className="mini-select">
+              <ArrowUpDown size={15} />
+              <select value={sort === "balance" && !prices ? "name" : sort} onChange={(e) => setSort(e.target.value)} aria-label="Sort clients">
+                <option value="name">Name A–Z</option>
+                <option value="newest">Newest first</option>
+                {prices && <option value="balance">Highest balance</option>}
+                <option value="activity">Last activity</option>
+              </select>
+            </label>
+          </div>
+        </>
+      )}
 
       {list.length === 0 ? (
         <section className="panel">
@@ -186,7 +259,7 @@ export default function CustomersPage() {
 
           <ul className="crows">
             {pageRows.map((c, i) => {
-              const s = summary[c.id] || { quotes: 0, jobs: 0, owed: 0, props: [] };
+              const s = sumOf(c);
               const addr = c.address || (s.props[0] && s.props[0].address) || "";
               const tel = (c.phone || "").replace(/[^\d+]/g, "");
               const armed = armedId === c.id;
@@ -201,6 +274,7 @@ export default function CustomersPage() {
                       <b>{c.name}</b>
                       {c.company && c.company !== c.name && <span className="ccompany"><Building2 size={12} /> {c.company}</span>}
                       {addr ? <span className="muted small"><MapPin size={12} /> {addr}</span> : <span className="muted small">No address yet</span>}
+                      {(c.tags || []).length > 0 && <TagChips names={c.tags} list={tagList} max={3} />}
                       {prices && s.owed > 0 && <span className="csum owed">{money(s.owed)} owed</span>}
                     </div>
                   </Link>
@@ -273,7 +347,9 @@ export function ClientForm({ title, initial, onClose, onSave }) {
     ...(initial || {}),
     extra_phones: (initial && Array.isArray(initial.extra_phones)) ? initial.extra_phones : [],
     extra_emails: (initial && Array.isArray(initial.extra_emails)) ? initial.extra_emails : [],
+    tags: (initial && Array.isArray(initial.tags)) ? initial.tags : [],
   });
+  const tagList = useTags(useAccount());
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k) => (e) => { const v = e.target.value; setF((p) => ({ ...p, [k]: v })); };
@@ -293,6 +369,7 @@ export function ClientForm({ title, initial, onClose, onSave }) {
       extra_emails: cleanExtras(f.extra_emails),
       lead_source: f.lead_source || "",
       lead_source_detail: src && src.detail ? (f.lead_source_detail || "").trim() : "",
+      tags: f.tags || [],
     });
     if (problem) {
       setErr(problem);
@@ -337,6 +414,10 @@ export function ClientForm({ title, initial, onClose, onSave }) {
             <input value={f.lead_source_detail || ""} onChange={set("lead_source_detail")} autoFocus={!f.lead_source_detail} />
           </label>
         )}
+
+        <div className="field"><span>Tags</span>
+          <TagPicker value={f.tags} list={tagList} onChange={(tags) => setF((p) => ({ ...p, tags }))} />
+        </div>
 
         <label className="field"><span>Notes</span><textarea rows={3} value={f.notes || ""} onChange={set("notes")} /></label>
         {err && <p className="auth-msg">{err}</p>}

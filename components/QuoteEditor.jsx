@@ -1,5 +1,6 @@
 "use client";
 
+import { DoNotServiceWarning } from "@/components/Tags";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -52,7 +53,7 @@ export default function QuoteEditor({ id }) {
   useEffect(() => {
     if (!account) return;
     if (!cloud) return setMsg("Sign in to make quotes.");
-    supabase.from("customers").select("id, name, phone, email, address").order("name").then(({ data }) => setCustomers(data || []));
+    supabase.from("customers").select("*").order("name").then(({ data }) => setCustomers(data || []));
     (async () => {
       if (!isNew) {
         const { data, error } = await supabase.from("quotes").select("*").eq("id", id).maybeSingle();
@@ -298,6 +299,7 @@ export default function QuoteEditor({ id }) {
 
       <section className="panel">
         <h2>Client</h2>
+        {canEdit && <DoNotServiceWarning client={customers.find((c) => c.id === q.customer_id)} />}
         <div className="field-grid">
           <label className="field csearch"><span><User size={14} /> Name</span>
             <input

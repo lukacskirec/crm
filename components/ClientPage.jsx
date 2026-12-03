@@ -5,8 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, Loader2, Phone, MessageSquare, Mail, MapPin, Building2, Pencil, Plus, Trash2, Home, Store,
-  Ruler, Trees, KeyRound, PawPrint, Droplets, Camera, X, FileText, Hammer, Receipt, Tag,
+  Ruler, Trees, KeyRound, PawPrint, Droplets, Camera, X, FileText, Hammer, Receipt, Tag, Tags, RotateCcw, ChevronRight,
+  Clock, UserPlus, Send, Eye, CheckCircle2, XCircle, CalendarCheck, CalendarPlus, BadgeCheck, DollarSign, StickyNote, PenLine,
 } from "lucide-react";
+
+const TL_ICONS = {
+  client: UserPlus, quote_draft: PenLine, quote_sent: Send, quote_viewed: Eye, quote_approved: CheckCircle2, quote_declined: XCircle,
+  job_scheduled: CalendarCheck, job_added: CalendarPlus, job_done: BadgeCheck, invoice_sent: Receipt, payment: DollarSign, note: StickyNote,
+};
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
@@ -16,6 +22,9 @@ import { leadLabel, withoutNewColumns } from "@/lib/leadSources";
 import { StatusPill } from "@/components/ListTools";
 import { SegTabs } from "@/components/HubTabs";
 import ClientNotes from "@/components/ClientNotes";
+import { useTags, TagChips, TagPicker, DoNotServiceWarning } from "@/components/Tags";
+import { isDoNotService } from "@/lib/tags";
+import { buildTimeline, timelineWhen } from "@/lib/timeline";
 import {
   quoteView, QUOTE_VIEW, JOB_STATUS_BY_KEY, invoiceView, INVOICE_VIEW, invoiceBalance, invoiceNumber,
   canSeePrices, canManageMoney, clientStatus,
@@ -38,6 +47,11 @@ export default function ClientPage({ id }) {
   const [confirmDel, setConfirmDel] = useState(false);
   const [msg, setMsg] = useState("");
   const [tab, setTab] = useState("overview");
+  const [payments, setPayments] = useState([]);
+  const [noteRows, setNoteRows] = useState([]);
+  const [tagging, setTagging] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const tagList = useTags(account);
   const [noteCount, setNoteCount] = useState(0);
 
   const cloud = account && account.mode === "cloud";
@@ -52,17 +66,25 @@ export default function ClientPage({ id }) {
       setC(found);
       setProps(localList("properties").filter((p) => p.customer_id === id));
       setJobs(localList("jobs").filter((j) => j.customer_id === id));
+      setNoteRows(localList("client_notes").filter((n) => n.customer_id === id));
       return;
     }
     const { data, error } = await supabase.from("customers").select("*").eq("id", id).maybeSingle();
     if (error || !data) return setMsg("Couldn't find that client.");
     setC(data);
-    const [p, qu, j, inv] = await Promise.all([
+    const [p, qu, j, inv, nt] = await Promise.all([
       supabase.from("properties").select("*").eq("customer_id", id).order("created_at"),
-      supabase.from("quotes").select("id, title, status, viewed_at, total, created_at").eq("customer_id", id).order("created_at", { ascending: false }),
-      supabase.from("jobs").select("id, service, address, status, scheduled_on, start_time, price").eq("customer_id", id).order("created_at", { ascending: false }),
-      supabase.from("invoices").select("id, number, status, total, amount_paid, due_date, created_at").eq("customer_id", id).order("created_at", { ascending: false }),
+      supabase.from("quotes").select("*").eq("customer_id", id).order("created_at", { ascending: false }),
+      supabase.from("jobs").select("*").eq("customer_id", id).order("created_at", { ascending: false }),
+      supabase.from("invoices").select("id, number, status, total, amount_paid, due_date, created_at, sent_at").eq("customer_id", id).order("created_at", { ascending: false }),
+      supabase.from("client_notes").select("id, body, created_at").eq("customer_id", id),
     ]);
+    const invIds = (inv.data || []).map((x) => x.id);
+    const pay = invIds.length && canManageMoney(account)
+      ? await supabase.from("payments").select("id, invoice_id, amount, paid_on, created_at").in("invoice_id", invIds)
+      : { data: [] };
+    setPayments(pay.data || []);
+    setNoteRows(nt.error ? [] : nt.data || []);
     setProps(p.data || []);
     setQuotes(qu.data || []);
     setJobs(j.data || []);
@@ -109,6 +131,17 @@ export default function ClientPage({ id }) {
   const invoiced = billed.reduce((s, inv) => s + Number(inv.total || 0), 0);
   const paid = billed.reduce((s, inv) => s + Number(inv.amount_paid || 0), 0);
   const status = clientStatus({ quotes, jobs, invoices });
+  const lastDone = jobs.filter((j) => j.status === "done")
+    .sort((a, b) => new Date(b.completed_at || b.updated_at || b.created_at) - new Date(a.completed_at || a.updated_at || a.created_at))[0];
+  const timeline = buildTimeline({ client: c, quotes, jobs, invoices, payments, notes: noteRows, prices, money_: money_ && cloud });
+
+  async function saveTags(tags) {
+    setC((x) => ({ ...x, tags }));
+    if (!cloud) return localUpdate("customers", id, { tags });
+    const { error } = await supabase.from("customers").update({ tags, updated_at: new Date().toISOString() }).eq("id", id);
+    if (error) setMsg(/tags|column/.test(error.message) ? "Run supabase/013_tags_rebook.sql in Supabase to save tags." : error.message);
+  }
+
   const workCount = (prices ? quotes.length : 0) + jobs.length + (money_ && cloud ? invoices.length : 0);
   const tabs = [
     { key: "overview", label: "Overview" },
@@ -124,13 +157,25 @@ export default function ClientPage({ id }) {
         <div className="grow chead-text">
           <h1>{c.name}</h1>
           {c.company && c.company !== c.name && <p className="ccompany big"><Building2 size={14} /> {c.company}</p>}
-          <StatusPill label={status.label} hue={status.hue} />
+          <div className="chead-tags">
+            <StatusPill label={status.label} hue={status.hue} />
+            <TagChips names={c.tags || []} list={tagList} />
+            {canWrite && <button className="tag-add" onClick={() => setTagging(true)}><Tags size={13} /> {(c.tags || []).length ? "Edit tags" : "Add tag"}</button>}
+          </div>
         </div>
         <div className="chead-btns">
           {digits && <a className="primary-sm" href={`sms:${digits}`}><MessageSquare size={17} /> Text</a>}
           {canWrite && <button className="ghost-sm" onClick={() => setEditing(true)}><Pencil size={16} /> Edit</button>}
         </div>
       </header>
+      {isDoNotService(c) && <DoNotServiceWarning client={c} />}
+      {canWrite && status.key === "past" && lastDone && (
+        <Link className="book-again-bar" href={`/jobs?new=1&copy=${lastDone.id}`}>
+          <RotateCcw size={17} />
+          <span className="grow">Book again<small>Copy of {lastDone.service || "their last job"}</small></span>
+          <ChevronRight size={18} />
+        </Link>
+      )}
 
       <div className="cquick">
         {digits && <a href={`tel:${digits}`}><Phone size={17} /> {c.phone}</a>}
@@ -164,6 +209,26 @@ export default function ClientPage({ id }) {
             ))}
             {c.lead_source && <InfoRow icon={Tag} k="Source" v={leadLabel(c.lead_source, c.lead_source_detail)} />}
             {!c.phone && !c.email && !c.lead_source && <p className="muted small">Nothing yet. Tap Edit to add a phone, email or where they found you.</p>}
+          </section>
+
+          <section className="panel">
+            <h2 className="card-label">Recent activity</h2>
+            <ul className="tline">
+              {(showAll ? timeline : timeline.slice(0, 10)).map((t) => {
+                const Icon = TL_ICONS[t.kind] || Clock;
+                const inner = (
+                  <>
+                    <span className={`tl-dot k-${t.kind}`}><Icon size={14} /></span>
+                    <span className="grow">{t.text}</span>
+                    <span className="tl-when">{timelineWhen(t.at)}</span>
+                  </>
+                );
+                return <li key={t.key}>{t.href ? <Link href={t.href}>{inner}</Link> : <div>{inner}</div>}</li>;
+              })}
+            </ul>
+            {timeline.length > 10 && (
+              <button className="add-more" onClick={() => setShowAll((v) => !v)}>{showAll ? "Show less" : `Show all ${timeline.length}`}</button>
+            )}
           </section>
 
       <section className="panel">
@@ -244,6 +309,7 @@ export default function ClientPage({ id }) {
             key: j.id, href: `/jobs?open=${j.id}`, title: j.service || j.address || "Job",
             sub: j.scheduled_on ? formatJobDay(j.scheduled_on) : "Not scheduled",
             right: prices && j.price != null ? money(j.price) : "", pill: st,
+            action: canWrite && j.status === "done" ? { href: `/jobs?new=1&copy=${j.id}`, label: "Book again" } : null,
           };
         })}
       />
@@ -271,6 +337,17 @@ export default function ClientPage({ id }) {
         <ClientNotes account={account} customerId={id} profileNote={c.notes} canWrite={canWrite} onCount={setNoteCount} />
       )}
 
+      {tagging && (
+        <div className="dash-overlay" onClick={() => setTagging(false)}>
+          <div className="dash-sheet glass" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Tags">
+            <div className="grab" />
+            <button type="button" className="icon-plain sheet-x" onClick={() => setTagging(false)} aria-label="Close"><X size={22} /></button>
+            <h2>Tags</h2>
+            <TagPicker value={c.tags || []} list={tagList} onChange={saveTags} />
+            <button className="primary" onClick={() => setTagging(false)}>Done</button>
+          </div>
+        </div>
+      )}
       {editing && <ClientForm title="Edit client" initial={c} onClose={() => setEditing(false)} onSave={saveClient} />}
       {propForm && (
         <PropertyForm
@@ -318,6 +395,7 @@ function Related({ title, icon: Icon, rows, addHref, addLabel, empty, count }) {
                   <StatusPill label={r.pill.label} hue={r.pill.hue} />
                 </div>
               </Link>
+              {r.action && <Link className="rel-action" href={r.action.href}><RotateCcw size={14} /> {r.action.label}</Link>}
             </li>
           ))}
         </ul>

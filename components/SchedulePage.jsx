@@ -1,5 +1,6 @@
 "use client";
 
+import { DoNotServiceWarning } from "@/components/Tags";
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, X, MapPin, Clock, Users, Check, CalendarClock, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -55,7 +56,7 @@ export default function SchedulePage() {
     const [j, t, c] = await Promise.all([
       supabase.from("jobs").select("*").gte("scheduled_on", from).order("scheduled_on").order("start_time", { nullsFirst: true }),
       supabase.from("profiles").select("id, full_name").eq("company_id", account.company.id).order("full_name"),
-      supabase.from("customers").select("id, name, address").order("name"),
+      supabase.from("customers").select("*").order("name"),
     ]);
     if (j.error) setMsg("Jobs aren't set up in the database yet. Run supabase/005_app.sql in Supabase.");
     setJobs(j.data || []);
@@ -257,6 +258,7 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
           <input list="customer-names" value={f.customer_name} onChange={pickCustomer} required autoFocus />
           <datalist id="customer-names">{customers.map((c) => <option key={c.id} value={c.name} />)}</datalist>
         </label>
+        <DoNotServiceWarning client={customers.find((c) => c.id === f.customer_id)} />
         <label className="field"><span>Address</span><input value={f.address} onChange={set("address")} /></label>
         <div className="form-2">
           <label className="field"><span>Date{allowUnscheduled ? " (optional)" : ""}</span><input type="date" value={f.scheduled_on || ""} onChange={set("scheduled_on")} required={!allowUnscheduled} /></label>

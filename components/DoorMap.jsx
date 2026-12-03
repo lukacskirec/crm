@@ -13,8 +13,37 @@ import {
 import { supabase, getAccount } from "@/lib/supabase";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
+// Satellite photos come from Esri (free). With an ArcGIS key set, it uses the
+// keyed service (2M free tiles a month), which is the one to use for a paid product.
+const ARCGIS_KEY = process.env.NEXT_PUBLIC_ARCGIS_KEY || "";
+function esriTiles(path) {
+  return ARCGIS_KEY
+    ? `https://ibasemaps-api.arcgis.com/arcgis/rest/services/${path}/MapServer/tile/{z}/{y}/{x}?token=${ARCGIS_KEY}`
+    : `https://server.arcgisonline.com/ArcGIS/rest/services/${path}/MapServer/tile/{z}/{y}/{x}`;
+}
+const SATELLITE_STYLE = {
+  version: 8,
+  glyphs: "mapbox://fonts/mapbox/{fontstack}/{range}.pbf",
+  sources: {
+    imagery: {
+      type: "raster",
+      tiles: [esriTiles("World_Imagery")],
+      tileSize: 256,
+      maxzoom: 19,
+      attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
+    },
+    roads: { type: "raster", tiles: [esriTiles("Reference/World_Transportation")], tileSize: 256, maxzoom: 19 },
+    places: { type: "raster", tiles: [esriTiles("Reference/World_Boundaries_and_Places")], tileSize: 256, maxzoom: 19 },
+  },
+  layers: [
+    { id: "imagery", type: "raster", source: "imagery", paint: { "raster-fade-duration": 150 } },
+    { id: "roads", type: "raster", source: "roads", paint: { "raster-opacity": 0.85 } },
+    { id: "places", type: "raster", source: "places" },
+  ],
+};
+
 const STYLES = {
-  satellite: "mapbox://styles/mapbox/standard-satellite",
+  satellite: SATELLITE_STYLE,
   color: "mapbox://styles/mapbox/standard",
 };
 const DEFAULT_CENTER = [-79.3832, 43.6532];

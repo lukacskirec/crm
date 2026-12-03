@@ -1,6 +1,7 @@
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./globals.css";
 import LocationSharer from "@/components/LocationSharer";
+import QuoteCelebrator from "@/components/QuoteCelebrator";
 
 export const metadata = {
   title: { default: "Crewly", template: "%s · Crewly" },
@@ -24,6 +25,7 @@ export default function RootLayout({ children }) {
       <body>
         {children}
         <LocationSharer />
+        <QuoteCelebrator />
       </body>
     </html>
   );

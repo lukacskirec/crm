@@ -5,11 +5,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutGrid, Clock, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
-  ChevronDown, Briefcase, TrendingUp, FileText, Navigation,
+  ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt,
 } from "lucide-react";
 import { supabase, getAccount } from "@/lib/supabase";
 import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme, lastTheme } from "@/lib/settings";
 import ThemeBackdrop from "@/components/ThemeBackdrop";
+import { loadCounts } from "@/lib/clients";
 import CrewlyLogo from "@/components/CrewlyLogo";
 
 export const PAGE_ICONS = {
@@ -18,6 +19,8 @@ export const PAGE_ICONS = {
   schedule: CalendarDays,
   customers: Contact,
   quotes: FileText,
+  jobs: Hammer,
+  invoices: Receipt,
   map: MapPin,
   livemap: Navigation,
   team: Users,
@@ -26,7 +29,8 @@ export const PAGE_ICONS = {
 
 const GROUPS = [
   { key: "work", label: "Work", icon: Briefcase, items: ["today", "schedule"] },
-  { key: "sales", label: "Sales", icon: TrendingUp, items: ["customers", "quotes", "map"] },
+  { key: "clients", label: "Clients", icon: Contact, items: ["customers", "quotes", "jobs", "invoices"] },
+  { key: "sales", label: "Sales", icon: TrendingUp, items: ["map"] },
   { key: "people", label: "Team", icon: Users, items: ["livemap", "team"] },
 ];
 
@@ -81,6 +85,7 @@ export default function AppShell({ children }) {
   const [theme, setTheme] = useState("default");
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState({});
+  const [counts, setCounts] = useState({});
 
   // Paint the last-used theme straight away so there's no flash of the default look.
   useBrowserLayoutEffect(() => {
@@ -102,6 +107,12 @@ export default function AppShell({ children }) {
   }, []);
 
   useEffect(() => setOpen(false), [pathname]);
+
+  // Little count badges in the sidebar (open quotes, active jobs, unpaid invoices).
+  useEffect(() => {
+    if (!account || account.mode !== "cloud" || !account.company) return;
+    loadCounts(account).then(setCounts).catch(() => {});
+  }, [account, pathname]);
 
   useEffect(() => {
     if (!open) return;
@@ -151,6 +162,7 @@ export default function AppShell({ children }) {
       <Link href={PAGES[id].href} className={`side-link ${nested ? "nested" : ""} ${current === id ? "on" : ""}`}
         aria-current={current === id ? "page" : undefined}>
         <Icon size={19} /> <span>{id === "map" ? "Door-to-door map" : id === "team" ? "Team & invites" : PAGES[id].label}</span>
+        {counts[id] > 0 && <em className="side-badge">{counts[id] > 99 ? "99+" : counts[id]}</em>}
       </Link>
     );
   };

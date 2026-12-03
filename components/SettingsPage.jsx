@@ -9,6 +9,7 @@ import { useShell, useAccount, PAGE_ICONS } from "@/components/AppShell";
 import { ThemeScene } from "@/components/ThemeBackdrop";
 import NewPasswordForm from "@/components/NewPasswordForm";
 import { getLocationState, subscribeLocation } from "@/lib/crewLocation";
+import { celebrate } from "@/lib/celebrate";
 
 export default function SettingsPage() {
   const account = useAccount();
@@ -48,6 +49,22 @@ export default function SettingsPage() {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="panel">
+        <h2>Celebrations</h2>
+        <p className="muted small">When a client approves a quote, everyone with Crewly open gets confetti and a party horn.</p>
+        <label className="toggle-row big">
+          <input
+            type="checkbox"
+            checked={settings.celebrationSounds !== false}
+            onChange={(e) => save({ celebrationSounds: e.target.checked }, e.target.checked ? "Celebration sounds on" : "Celebration sounds off")}
+          />
+          Celebration sounds
+        </label>
+        <button className="ghost" style={{ marginTop: 10 }} onClick={() => celebrate({ sound: settings.celebrationSounds !== false })}>
+          🎉 Try it
+        </button>
       </section>
 
       <BottomBarSettings tabs={settings.bottomTabs} onSave={(bottomTabs) => save({ bottomTabs }, "Bottom bar saved")} />

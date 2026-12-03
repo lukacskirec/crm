@@ -7,12 +7,10 @@ import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb"
 import { todayISO } from "@/lib/dashboard";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 
-export const JOB_STATUS = [
-  { key: "scheduled", label: "Scheduled" },
-  { key: "in_progress", label: "In progress" },
-  { key: "done", label: "Done" },
-  { key: "cancelled", label: "Cancelled" },
-];
+import { JOB_STATUSES } from "@/lib/clients";
+
+// Same statuses as the Jobs page ("done" shows as Completed), plus Cancelled.
+export const JOB_STATUS = [...JOB_STATUSES.map(({ key, label }) => ({ key, label })), { key: "cancelled", label: "Cancelled" }];
 
 export function formatJobTime(t) {
   if (!t) return "Any time";
@@ -22,6 +20,7 @@ export function formatJobTime(t) {
 }
 
 export function formatJobDay(iso) {
+  if (!iso) return "Not scheduled";
   const [y, m, d] = iso.split("-").map(Number);
   const date = new Date(y, m - 1, d);
   const today = todayISO();
@@ -209,8 +208,12 @@ export default function SchedulePage() {
   );
 }
 
-function JobForm({ team, customers, onClose, onSave }) {
-  const [f, setF] = useState({ customer_name: "", address: "", scheduled_on: todayISO(), start_time: "", crew_ids: [], notes: "", status: "scheduled" });
+// allowUnscheduled: the date can be left blank (the job becomes "Unscheduled").
+export function JobForm({ team, customers, onClose, onSave, initial, allowUnscheduled = false }) {
+  const [f, setF] = useState({
+    customer_name: "", address: "", scheduled_on: allowUnscheduled ? "" : todayISO(), start_time: "", crew_ids: [], notes: "", status: "scheduled",
+    ...(initial || {}),
+  });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -229,6 +232,12 @@ function JobForm({ team, customers, onClose, onSave }) {
     e.preventDefault();
     setBusy(true);
     const row = { ...f, customer_name: f.customer_name.trim(), start_time: f.start_time || null };
+    if (!row.scheduled_on) {
+      row.scheduled_on = null;
+      if (row.status === "scheduled" || row.status === "in_progress") row.status = "unscheduled";
+    } else if (row.status === "unscheduled" || row.status === "approved") {
+      row.status = "scheduled";
+    }
     if (!row.customer_id) delete row.customer_id;
     const problem = await onSave(row);
     if (problem) {
@@ -250,7 +259,7 @@ function JobForm({ team, customers, onClose, onSave }) {
         </label>
         <label className="field"><span>Address</span><input value={f.address} onChange={set("address")} /></label>
         <div className="form-2">
-          <label className="field"><span>Date</span><input type="date" value={f.scheduled_on} onChange={set("scheduled_on")} required /></label>
+          <label className="field"><span>Date{allowUnscheduled ? " (optional)" : ""}</span><input type="date" value={f.scheduled_on || ""} onChange={set("scheduled_on")} required={!allowUnscheduled} /></label>
           <label className="field"><span>Start time</span><input type="time" value={f.start_time} onChange={set("start_time")} /></label>
         </div>
         {team.length > 0 && (
@@ -273,7 +282,7 @@ function JobForm({ team, customers, onClose, onSave }) {
         </label>
         <label className="field"><span>Notes</span><textarea rows={3} value={f.notes} onChange={set("notes")} /></label>
         {err && <p className="auth-msg">{err}</p>}
-        <button className="primary" disabled={busy || !f.customer_name.trim() || !f.scheduled_on}>
+        <button className="primary" disabled={busy || !f.customer_name.trim() || (!allowUnscheduled && !f.scheduled_on)}>
           {busy ? <Loader2 size={20} className="spin" /> : "Save job"}
         </button>
       </form>
@@ -281,7 +290,7 @@ function JobForm({ team, customers, onClose, onSave }) {
   );
 }
 
-function RescheduleSheet({ job, onClose, onSave, onDelete }) {
+export function RescheduleSheet({ job, onClose, onSave, onDelete }) {
   const [date, setDate] = useState(job.scheduled_on || todayISO());
   const [time, setTime] = useState((job.start_time || "").slice(0, 5));
   const [busy, setBusy] = useState("");

@@ -106,7 +106,7 @@ export default function LiveMap({ account, compact = false, editing = false }) {
         attributionControl: false,
         cooperativeGestures: compact, // on the dashboard, one finger scrolls the page
       });
-      map.addControl(new mapboxgl.AttributionControl({ compact: true }), "bottom-left");
+      map.addControl(new mapboxgl.AttributionControl({ compact: true }), "bottom-right");
       const mark = (e) => { if (e.originalEvent) userMoved.current = true; };
       map.on("dragstart", mark);
       map.on("zoomstart", mark);
@@ -145,12 +145,14 @@ export default function LiveMap({ account, compact = false, editing = false }) {
     const pts = [...d.jobs.filter((j) => j.coord).map((j) => j.coord), ...d.crew.map((c) => c.loc.coord)];
     if (!pts.length) return;
     if (pts.length === 1) {
-      map.easeTo({ center: pts[0], zoom: 13, duration: animate ? 600 : 0 });
+      map.easeTo({ center: pts[0], zoom: 13, offset: [0, 8], duration: animate ? 600 : 0 });
       return;
     }
     const b = new gl.LngLatBounds(pts[0], pts[0]);
     pts.forEach((p) => b.extend(p));
-    map.fitBounds(b, { padding: compact ? 40 : 70, maxZoom: 14, duration: animate ? 600 : 0 });
+    // leave room for the title bar on top and the chips at the bottom
+    const pad = compact ? { top: 76, bottom: 64, left: 36, right: 36 } : { top: 110, bottom: 90, left: 60, right: 60 };
+    map.fitBounds(b, { padding: pad, maxZoom: 14, duration: animate ? 600 : 0 });
   }
 
   // ---------- draw markers whenever data changes ----------

@@ -151,18 +151,28 @@ export default function DesignEditor({ id }) {
     }
   }
 
+  // switching tools keeps a half-drawn pipe (2+ points) instead of throwing it away
+  function pickTool(key) {
+    if (draft && draft.length >= 2) finishPipe();
+    else setDraft(null);
+    setMode(key);
+    if (key === "pipe") setDraft([]);
+  }
+
   function finishPipe() {
     if (draft && draft.length >= 2) {
       const p = { id: uid(), zone: zoneId, pts: draft };
       change((d) => ({ ...d, pipes: [...d.pipes, p] }));
       setSelected({ kind: "pipe", id: p.id });
     }
-    setDraft(null);
+    setDraft(mode === "pipe" ? [] : null);
   }
 
   // ---------- pointer gestures: tap to place, drag to move, one finger pans, two fingers zoom ----------
   function onPointerDown(e) {
     if (!design) return;
+    // buttons floating over the picture (zoom, undo, parts list, pipe Done) handle their own taps
+    if (e.target.closest && e.target.closest("button, .dz-overlay-ui")) return;
     stage.current.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const r = stage.current.getBoundingClientRect();
@@ -387,19 +397,19 @@ export default function DesignEditor({ id }) {
           {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} crossOrigin={imgUrl.startsWith("data:") ? undefined : "anonymous"} /> : <div className="dz-noimg" />}
           <DesignSvg data={design.data} base={design.base} k={k} selected={selected} draft={draft} interactive />
         </div>
-        <div className="dz-zoom">
+        <div className="dz-zoom dz-overlay-ui">
           <button onClick={() => zoomCenter(1.3)} aria-label="Zoom in"><Plus size={18} /></button>
           <button onClick={() => zoomCenter(1 / 1.3)} aria-label="Zoom out"><Minus size={18} /></button>
           <button onClick={fit} aria-label="Fit to screen"><Maximize size={16} /></button>
         </div>
         {canWrite && (
-          <div className="dz-actions">
+          <div className="dz-actions dz-overlay-ui">
             <button onClick={undo} disabled={history.current.length === 0} aria-label="Undo"><Undo2 size={18} /></button>
             <button className="dz-counts-btn" onClick={() => setSheet("counts")}><ListChecks size={17} /> {counts.heads} heads</button>
           </div>
         )}
         {draft && (
-          <div className="dz-pipe-bar">
+          <div className="dz-pipe-bar dz-overlay-ui">
             <span>{draft.length < 2 ? "Tap to add pipe points" : `${draft.length} points${ft(pipeLength(draft)) != null ? ` · ~${ft(pipeLength(draft))} ft` : ""}`}</span>
             <button className="ghost-sm" onClick={() => setDraft(null)}>Cancel</button>
             <button className="primary-sm" onClick={finishPipe} disabled={draft.length < 2}><Check size={15} /> Done</button>
@@ -457,7 +467,7 @@ export default function DesignEditor({ id }) {
             {TOOLS.map((t) => {
               const Icon = t.icon;
               return (
-                <button key={t.key} className={mode === t.key ? "on" : ""} onClick={() => { setMode(t.key); if (t.key !== "pipe") setDraft(null); if (t.key === "pipe") setDraft([]); }}>
+                <button key={t.key} className={mode === t.key ? "on" : ""} onClick={() => pickTool(t.key)}>
                   {Icon ? <Icon size={16} /> : <ToolGlyph type={t.key} color={curZone ? curZone.color : "#3b82f6"} />}
                   {t.label}
                 </button>

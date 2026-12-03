@@ -1024,3 +1024,8 @@ a.dash-add { color: inherit; text-decoration: none; }
 .pq-check { width: 64px; height: 64px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center; color: #fff; background: #22c55e; animation: pop .45s cubic-bezier(.3,1.8,.5,1); }
 .pq-missing { text-align: center; color: #475569; }
 .pq-foot { text-align: center; color: #94a3b8; font-size: 12px; margin-top: 16px; }
+@media (max-width: 899px) {
+  .shell .qbar { bottom: calc(var(--tabbar-h) + var(--bottom)); padding-bottom: 12px; }
+  .shell .qedit { padding-bottom: calc(var(--tabbar-h) + var(--bottom) + 110px); }
+}
+@media (min-width: 900px) { .shell .qbar { left: var(--side-w); right: 0; width: auto; justify-content: center; } .shell .qbar > * { max-width: 300px; } }

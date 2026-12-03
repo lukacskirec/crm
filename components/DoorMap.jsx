@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import {
   Search, SlidersHorizontal, Info, Route, Plus, Sparkles, Layers,
   LocateFixed, X, Trash2, Phone, Clock, MapPin, LogOut, Users, LayoutGrid, Box,
+  Mail, DollarSign, CalendarClock, Wrench, User, Crosshair,
 } from "lucide-react";
 import { STATUSES, STATUS_BY_KEY, RANGES, inRange, distanceM, timeAgo } from "@/lib/statuses";
+import { SERVICES, SERVICE_BY_KEY, STATUS_PATHS } from "@/lib/services";
 import {
   loadLocal, saveLocal, loadCloud, upsertCloud, deleteCloud, fromRow, newId, samplePins,
 } from "@/lib/store";
@@ -62,39 +64,65 @@ const statusColorExpr = [
   "#ffffff",
 ];
 
-// Round pins with a white icon, like the sample: one image per status.
-const PIN_ICON_PATHS = {
-  sold: '<path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
-  not_interested: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
-  come_back: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
-  not_home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
-  client: '<path d="M20 6 9 17l-5-5"/>',
-  dnk: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
-};
-
-function pinSvg(color, inner) {
-  return (
-    '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80">' +
-    '<circle cx="40" cy="43" r="31" fill="rgba(0,0,0,0.3)"/>' +
-    `<circle cx="40" cy="39" r="31" fill="${color}" stroke="#ffffff" stroke-width="4"/>` +
-    '<g transform="translate(23,22) scale(1.42)" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' +
-    inner +
-    "</g></svg>"
-  );
+// Detailed pins drawn on a canvas: the service icon (mower, window, lights...) on a
+// circle in the status colour, with a small status badge ($, follow-up arrow, check...).
+// Drawn on demand for each status + service combination.
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  const c = (v) => Math.max(0, Math.min(255, v + amt));
+  return `rgb(${c(n >> 16)},${c((n >> 8) & 255)},${c(n & 255)})`;
 }
 
-function loadPinIcons(map) {
-  STATUSES.forEach((st) => {
-    const id = `pin-${st.key}`;
-    if (map.hasImage(id)) return;
-    const img = new Image(80, 80);
-    img.onload = () => {
-      try {
-        if (!map.hasImage(id)) map.addImage(id, img, { pixelRatio: 2 });
-      } catch {}
-    };
-    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(pinSvg(st.color, PIN_ICON_PATHS[st.key] || ""));
-  });
+function drawIcon(ctx, path, cx, cy, size, color, width) {
+  ctx.save();
+  ctx.translate(cx - size / 2, cy - size / 2);
+  ctx.scale(size / 24, size / 24);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.stroke(new Path2D(path));
+  ctx.restore();
+}
+
+function makePinImage(status, service) {
+  const S = 112; // drawn at 2x, shows at 56px
+  const st = STATUS_BY_KEY[status] || STATUS_BY_KEY.not_home;
+  const svc = SERVICE_BY_KEY[service];
+  const cv = document.createElement("canvas");
+  cv.width = S;
+  cv.height = S;
+  const ctx = cv.getContext("2d");
+  const cx = 52, cy = 54, r = 36;
+  // shadow
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath(); ctx.ellipse(cx, cy + 6, r, r, 0, 0, Math.PI * 2); ctx.fill();
+  // body with a light-to-dark gradient
+  const g = ctx.createLinearGradient(0, cy - r, 0, cy + r);
+  g.addColorStop(0, shade(st.color, 45));
+  g.addColorStop(1, shade(st.color, -35));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 5; ctx.strokeStyle = "#fff"; ctx.stroke();
+  // shine
+  ctx.fillStyle = "rgba(255,255,255,0.18)";
+  ctx.beginPath(); ctx.ellipse(cx, cy - 16, 22, 11, 0, 0, Math.PI * 2); ctx.fill();
+  // main icon: the service if we know it, otherwise the status symbol
+  drawIcon(ctx, svc ? svc.path : STATUS_PATHS[status] || "", cx, cy, 40, "#fff", 2.3);
+  // status badge
+  if (svc) {
+    const bx = 86, by = 22, br = 19;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(bx, by, br + 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = st.color;
+    ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fill();
+    drawIcon(ctx, STATUS_PATHS[status] || "", bx, by, 22, "#fff", 3.2);
+  }
+  return ctx.getImageData(0, 0, S, S);
+}
+
+function pinIconId(p) {
+  return `pin|${p.status}|${p.service || ""}`;
 }
 
 function toGeojson(pins) {
@@ -103,7 +131,7 @@ function toGeojson(pins) {
     features: pins.map((p) => ({
       type: "Feature",
       geometry: { type: "Point", coordinates: [p.lng, p.lat] },
-      properties: { id: p.id, status: p.status },
+      properties: { id: p.id, status: p.status, icon: pinIconId(p) },
     })),
   };
 }
@@ -163,6 +191,7 @@ export default function DoorMap() {
   );
 
   const toastTimer = useRef(null);
+  const lastServiceRef = useRef("");
   function flash(msg) {
     setToast(msg);
     clearTimeout(toastTimer.current);
@@ -303,6 +332,14 @@ export default function DoorMap() {
       geo.on("error", () => flash("Turn on location to see where you are"));
 
       map.on("style.load", () => addLayers(map));
+      // draw each status + service pin the first time the map needs it
+      map.on("styleimagemissing", (e) => {
+        if (!e.id || !e.id.startsWith("pin|")) return;
+        const [, status, service] = e.id.split("|");
+        try {
+          map.addImage(e.id, makePinImage(status, service), { pixelRatio: 2 });
+        } catch {}
+      });
       map.on("load", () => geo.trigger());
       map.on("click", (e) => onMapClick(map, e));
       map.on("mouseenter", "pins", () => (map.getCanvas().style.cursor = "pointer"));
@@ -318,7 +355,6 @@ export default function DoorMap() {
   }, []);
 
   function addLayers(map) {
-    loadPinIcons(map);
     // cleaner satellite: no shop/transit labels cluttering the houses
     try {
       map.setConfigProperty("basemap", "showPointOfInterestLabels", false);
@@ -401,7 +437,7 @@ export default function DoorMap() {
         source: "pins",
         filter: ["!", ["has", "point_count"]],
         layout: {
-          "icon-image": ["concat", "pin-", ["get", "status"]],
+          "icon-image": ["get", "icon"],
           "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.45, 16, 0.75, 19, 1.05],
           "icon-allow-overlap": true,
           "icon-ignore-placement": true,
@@ -494,6 +530,10 @@ export default function DoorMap() {
         status,
         name: "",
         phone: "",
+        email: "",
+        price: "",
+        service: lastServiceRef.current || defaultService(),
+        scheduledAt: "",
         notes: "",
         callbackAt: "",
         createdAt: now,
@@ -516,7 +556,23 @@ export default function DoorMap() {
     flash(`Updated: ${STATUS_BY_KEY[status].label}`);
   }
 
+  // Services this company offers (from onboarding); falls back to all of them.
+  const companyServices = (account && account.company && account.company.services && account.company.services.length
+    ? SERVICES.filter((s) => account.company.services.includes(s.key))
+    : SERVICES);
+  function defaultService() {
+    return companyServices.length === 1 ? companyServices[0].key : "";
+  }
+
+  async function recheckAddress(pin) {
+    flash("Checking the address from GPS…");
+    const address = await reverseGeocode(pin.lng, pin.lat);
+    updatePin(pin.id, { address });
+    flash("Address updated from GPS");
+  }
+
   function updatePin(id, patch) {
+    if (patch.service) lastServiceRef.current = patch.service;
     dirtyRef.current.add(id);
     setPins((cur) => cur.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   }
@@ -773,17 +829,64 @@ export default function DoorMap() {
                     />
                   </label>
                 )}
+                <div className="field-grid">
+                  <label className="field">
+                    <span><User size={14} /> Name</span>
+                    <input value={selected.name || ""} onChange={(e) => updatePin(selected.id, { name: e.target.value })} placeholder="Homeowner name" autoComplete="off" />
+                  </label>
+                  <label className="field">
+                    <span><Phone size={14} /> Phone</span>
+                    <input type="tel" inputMode="tel" value={selected.phone || ""} onChange={(e) => updatePin(selected.id, { phone: e.target.value })} placeholder="Phone number" autoComplete="off" />
+                  </label>
+                </div>
+
                 <label className="field">
-                  <span>Homeowner name</span>
-                  <input value={selected.name} onChange={(e) => updatePin(selected.id, { name: e.target.value })} placeholder="Name" />
+                  <span><MapPin size={14} /> Address</span>
+                  <div className="field-with-btn">
+                    <input value={selected.address || ""} onChange={(e) => updatePin(selected.id, { address: e.target.value })} placeholder="Street address" autoComplete="off" />
+                    <button type="button" className="mini-btn" onClick={() => recheckAddress(selected)} title="Re-check address from GPS">
+                      <Crosshair size={16} /> GPS
+                    </button>
+                  </div>
+                  <small className="muted">Double-check this matches the house. GPS: {selected.lat.toFixed(5)}, {selected.lng.toFixed(5)}</small>
                 </label>
+
                 <label className="field">
-                  <span><Phone size={14} /> Phone</span>
-                  <input type="tel" value={selected.phone} onChange={(e) => updatePin(selected.id, { phone: e.target.value })} placeholder="Phone number" />
+                  <span><Wrench size={14} /> Service</span>
+                  <div className="svc-chips">
+                    {companyServices.map((sv) => (
+                      <button
+                        type="button"
+                        key={sv.key}
+                        className={`svc-chip ${selected.service === sv.key ? "on" : ""}`}
+                        onClick={() => updatePin(selected.id, { service: selected.service === sv.key ? "" : sv.key })}
+                      >
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={sv.path} /></svg>
+                        {sv.label}
+                      </button>
+                    ))}
+                  </div>
                 </label>
+
+                <div className="field-grid">
+                  <label className="field">
+                    <span><DollarSign size={14} /> Price</span>
+                    <input type="number" inputMode="decimal" min="0" step="1" value={selected.price ?? ""} onChange={(e) => updatePin(selected.id, { price: e.target.value })} placeholder="0" />
+                  </label>
+                  <label className="field">
+                    <span><CalendarClock size={14} /> Scheduled for</span>
+                    <input type="datetime-local" value={selected.scheduledAt || ""} onChange={(e) => updatePin(selected.id, { scheduledAt: e.target.value })} />
+                  </label>
+                </div>
+
+                <label className="field">
+                  <span><Mail size={14} /> Email <em className="opt">optional</em></span>
+                  <input type="email" inputMode="email" value={selected.email || ""} onChange={(e) => updatePin(selected.id, { email: e.target.value })} placeholder="name@email.com" autoComplete="off" />
+                </label>
+
                 <label className="field">
                   <span>Notes</span>
-                  <textarea rows={3} value={selected.notes} onChange={(e) => updatePin(selected.id, { notes: e.target.value })} placeholder="Windows count, gutters, dog in yard…" />
+                  <textarea rows={3} value={selected.notes || ""} onChange={(e) => updatePin(selected.id, { notes: e.target.value })} placeholder="Window count, gutters, dog in yard…" />
                 </label>
 
                 <h3>Visit history</h3>

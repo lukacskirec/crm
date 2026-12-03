@@ -850,3 +850,18 @@ body { background: transparent; }
 /* the map screen never pinch-zooms the page; fingers only move the map */
 .screen { touch-action: none; }
 .screen .sheet, .screen .results { touch-action: pan-y; }
+
+/* pin details */
+.field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 380px) { .field-grid { grid-template-columns: 1fr; } }
+.field-with-btn { display: flex; gap: 8px; }
+.field-with-btn input { flex: 1; min-width: 0; }
+.mini-btn { flex: none; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 12px; font-weight: 700; font-size: 14px;
+  background: rgba(59,130,246,.18); color: #bfdbfe; border: 1px solid rgba(96,165,250,.35); }
+.field small { display: block; margin-top: 6px; font-size: 12px; }
+.field .opt { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(255,255,255,.1); margin-left: 4px; }
+.svc-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.svc-chip { display: flex; align-items: center; gap: 7px; height: 40px; padding: 0 12px; border-radius: 12px; font-size: 14px; font-weight: 600;
+  background: rgba(255,255,255,.06); border: 1.5px solid rgba(255,255,255,.12); transition: background .2s, border-color .2s, transform .12s; }
+.svc-chip:active { transform: scale(.95); }
+.svc-chip.on { background: rgba(34,197,94,.18); border-color: #22c55e; color: #bbf7d0; }

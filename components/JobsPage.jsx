@@ -1,5 +1,6 @@
 "use client";
 
+import HubTabs from "@/components/HubTabs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -145,6 +146,7 @@ export default function JobsPage() {
         <h1 className="grow">Jobs</h1>
         {canWrite && <button className="dash-add" onClick={() => setAdding({})}><Plus size={16} /> Add job</button>}
       </header>
+      <HubTabs />
       {msg && <p className="auth-msg">{msg}</p>}
 
       <SearchBar value={term} onChange={setTerm} />

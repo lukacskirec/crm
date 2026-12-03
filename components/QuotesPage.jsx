@@ -1,5 +1,6 @@
 "use client";
 
+import HubTabs from "@/components/HubTabs";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Loader2, Plus, FileText, Send, CheckCircle2 } from "lucide-react";
@@ -60,6 +61,7 @@ export default function QuotesPage() {
           <Link href="/quotes/new" className="dash-add"><Plus size={16} /> New quote</Link>
         )}
       </header>
+      <HubTabs />
       {msg && <p className="auth-msg">{msg}</p>}
 
       <div className="qstats">

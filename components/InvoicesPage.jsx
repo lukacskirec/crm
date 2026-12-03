@@ -1,5 +1,6 @@
 "use client";
 
+import HubTabs from "@/components/HubTabs";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Loader2, Plus, Receipt, AlertTriangle, Wallet } from "lucide-react";
@@ -59,6 +60,7 @@ export default function InvoicesPage() {
         <h1 className="grow">Invoices</h1>
         <Link href="/invoices/new" className="dash-add"><Plus size={16} /> New invoice</Link>
       </header>
+      <HubTabs />
       {msg && <p className="auth-msg">{msg}</p>}
 
       <div className="qstats">

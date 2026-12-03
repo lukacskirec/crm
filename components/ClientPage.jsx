@@ -1,11 +1,11 @@
 "use client";
 
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, Loader2, Phone, MessageSquare, Mail, MapPin, Building2, Pencil, Plus, Trash2, Home, Store,
-  Ruler, Trees, KeyRound, PawPrint, Droplets, Camera, X, FileText, Hammer, Receipt,
+  Ruler, Trees, KeyRound, PawPrint, Droplets, Camera, X, FileText, Hammer, Receipt, Tag,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
@@ -14,9 +14,11 @@ import { ClientForm } from "@/components/CustomersPage";
 import AddressInput from "@/components/AddressInput";
 import { leadLabel, withoutNewColumns } from "@/lib/leadSources";
 import { StatusPill } from "@/components/ListTools";
+import { SegTabs } from "@/components/HubTabs";
+import ClientNotes from "@/components/ClientNotes";
 import {
   quoteView, QUOTE_VIEW, JOB_STATUS_BY_KEY, invoiceView, INVOICE_VIEW, invoiceBalance, invoiceNumber,
-  canSeePrices, canManageMoney,
+  canSeePrices, canManageMoney, clientStatus,
 } from "@/lib/clients";
 import { money } from "@/lib/quoteMath";
 import { uploadPropertyPhoto, removePropertyPhoto, photoUrls } from "@/lib/photos";
@@ -35,6 +37,8 @@ export default function ClientPage({ id }) {
   const [propForm, setPropForm] = useState(null); // null | {} (new) | property
   const [confirmDel, setConfirmDel] = useState(false);
   const [msg, setMsg] = useState("");
+  const [tab, setTab] = useState("overview");
+  const [noteCount, setNoteCount] = useState(0);
 
   const cloud = account && account.mode === "cloud";
   const canWrite = canWriteWork(account);
@@ -101,49 +105,77 @@ export default function ClientPage({ id }) {
 
   const digits = (c.phone || "").replace(/[^\d+]/g, "");
   const owed = invoices.reduce((s, inv) => s + (["sent", "partially_paid", "overdue"].includes(inv.status) ? invoiceBalance(inv) : 0), 0);
+  const billed = invoices.filter((inv) => inv.status !== "draft");
+  const invoiced = billed.reduce((s, inv) => s + Number(inv.total || 0), 0);
+  const paid = billed.reduce((s, inv) => s + Number(inv.amount_paid || 0), 0);
+  const status = clientStatus({ quotes, jobs, invoices });
+  const workCount = (prices ? quotes.length : 0) + jobs.length + (money_ && cloud ? invoices.length : 0);
+  const tabs = [
+    { key: "overview", label: "Overview" },
+    { key: "work", label: "Work", count: workCount || null },
+    { key: "notes", label: "Notes", count: noteCount || null },
+  ];
 
   return (
     <div className="page">
-      <header className="page-top">
-        <Link href="/customers" className="icon-plain" aria-label="Back to clients"><ArrowLeft size={22} /></Link>
-        <h1 className="grow">{c.name}</h1>
-        {canWrite && <button className="icon-plain" onClick={() => setEditing(true)} aria-label="Edit client"><Pencil size={19} /></button>}
+      <Link href="/customers" className="back-link"><ArrowLeft size={17} /> Clients</Link>
+      <header className="chead">
+        <div className="avatar xl">{(c.name || "?").slice(0, 1).toUpperCase()}</div>
+        <div className="grow chead-text">
+          <h1>{c.name}</h1>
+          {c.company && c.company !== c.name && <p className="ccompany big"><Building2 size={14} /> {c.company}</p>}
+          <StatusPill label={status.label} hue={status.hue} />
+        </div>
+        <div className="chead-btns">
+          {digits && <a className="primary-sm" href={`sms:${digits}`}><MessageSquare size={17} /> Text</a>}
+          {canWrite && <button className="ghost-sm" onClick={() => setEditing(true)}><Pencil size={16} /> Edit</button>}
+        </div>
       </header>
+
+      <div className="cquick">
+        {digits && <a href={`tel:${digits}`}><Phone size={17} /> {c.phone}</a>}
+        {c.email && <a href={`mailto:${c.email}`}><Mail size={17} /> {c.email}</a>}
+        {c.address && <a href={`https://maps.google.com/?q=${encodeURIComponent(c.address)}`} target="_blank" rel="noreferrer"><MapPin size={17} /> {c.address}</a>}
+        {!digits && !c.email && !c.address && <span className="muted small">No contact details yet.</span>}
+      </div>
       {msg && <p className="auth-msg">{msg}</p>}
 
-      {/* contact */}
-      <section className="panel ccard">
-        {c.company && <p className="ccompany big"><Building2 size={15} /> {c.company}</p>}
-        <div className="cbtns">
-          {digits && <a className="cbtn" href={`tel:${digits}`}><Phone size={18} /> Call</a>}
-          {digits && <a className="cbtn" href={`sms:${digits}`}><MessageSquare size={18} /> Text</a>}
-          {c.email && <a className="cbtn" href={`mailto:${c.email}`}><Mail size={18} /> Email</a>}
-          {c.address && <a className="cbtn" href={`https://maps.google.com/?q=${encodeURIComponent(c.address)}`} target="_blank" rel="noreferrer"><MapPin size={18} /> Map</a>}
-        </div>
-        <dl className="cinfo">
-          {c.phone && <><dt>Phone</dt><dd>{c.phone}</dd></>}
-          {(c.extra_phones || []).map((p, i) => (
-            <Fragment key={`p${i}`}><dt>{p.label || "Phone"}</dt><dd><a href={`tel:${(p.value || "").replace(/[^\d+]/g, "")}`}>{p.value}</a></dd></Fragment>
-          ))}
-          {c.email && <><dt>Email</dt><dd>{c.email}</dd></>}
-          {(c.extra_emails || []).map((m, i) => (
-            <Fragment key={`m${i}`}><dt>{m.label ? `${m.label} email` : "Email"}</dt><dd><a href={`mailto:${m.value}`}>{m.value}</a></dd></Fragment>
-          ))}
-          {c.address && <><dt>Billing address</dt><dd>{c.address}</dd></>}
-          {c.lead_source && <><dt>Heard about us</dt><dd>{leadLabel(c.lead_source, c.lead_source_detail)}</dd></>}
-          {c.notes && <><dt>Notes</dt><dd>{c.notes}</dd></>}
-        </dl>
-        {prices && owed > 0 && <p className="cowed">{money(owed)} owed</p>}
-      </section>
+      <SegTabs tabs={tabs} value={tab} onChange={setTab} label="Client sections" />
 
-      {/* properties */}
+      {tab === "overview" && (
+        <>
+          {money_ && cloud && (
+            <div className="cstats">
+              <div><span>Invoiced</span><b>{money(invoiced)}</b></div>
+              <div><span>Paid</span><b className="good">{money(paid)}</b></div>
+              <div><span>Balance</span><b className={owed > 0 ? "warn" : ""}>{money(owed)}</b></div>
+            </div>
+          )}
+
+          <section className="panel">
+            <h2 className="card-label">Contact info</h2>
+            {c.phone && <InfoRow icon={Phone} k="Phone" v={c.phone} href={`tel:${digits}`} />}
+            {(c.extra_phones || []).map((p, i) => (
+              <InfoRow key={`p${i}`} icon={Phone} k={p.label || "Phone"} v={p.value} href={`tel:${(p.value || "").replace(/[^\d+]/g, "")}`} />
+            ))}
+            {c.email && <InfoRow icon={Mail} k="Email" v={c.email} href={`mailto:${c.email}`} />}
+            {(c.extra_emails || []).map((m, i) => (
+              <InfoRow key={`m${i}`} icon={Mail} k={m.label || "Email"} v={m.value} href={`mailto:${m.value}`} />
+            ))}
+            {c.lead_source && <InfoRow icon={Tag} k="Source" v={leadLabel(c.lead_source, c.lead_source_detail)} />}
+            {!c.phone && !c.email && !c.lead_source && <p className="muted small">Nothing yet. Tap Edit to add a phone, email or where they found you.</p>}
+          </section>
+
       <section className="panel">
         <div className="sec-head">
-          <h2>Properties</h2>
-          {canWrite && <button className="dash-add" onClick={() => setPropForm({})}><Plus size={15} /> Add</button>}
+          <h2 className="card-label">Addresses</h2>
+          {canWrite && <button className="dash-add" onClick={() => setPropForm({})}><Plus size={15} /> Job site</button>}
         </div>
+        {c.address && (
+          <div className="crow-info"><MapPin size={17} /><span className="k">Billing</span><span className="v">{c.address}</span></div>
+        )}
         {props.length === 0 ? (
-          <p className="muted small">No properties yet. Add one to keep lot size, lawn area, gate codes, irrigation and photos in one place.</p>
+          <p className="muted small">No job sites yet. Add one to keep lot size, lawn area, gate codes, irrigation and photos in one place.</p>
         ) : (
           props.map((p) => (
             <div key={p.id} className="prop">
@@ -178,11 +210,23 @@ export default function ClientPage({ id }) {
         )}
       </section>
 
-      {/* quotes / jobs / invoices */}
-      {prices && (
+          {canWrite && (
+            <div className="row-actions" style={{ marginTop: 18 }}>
+              {confirmDel && <button className="ghost" onClick={() => setConfirmDel(false)}>Keep</button>}
+              <button className={`danger-btn${confirmDel ? " armed" : ""}`} onClick={deleteClient}>
+                <Trash2 size={15} /> {confirmDel ? "Tap again to delete this client" : "Delete client"}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      {tab === "work" && (
+        <>
+            {prices && (
         <Related
-          title="Quotes" icon={FileText}
-          addHref={canWrite ? `/quotes/new?customer=${id}` : null} addLabel="New quote"
+          title="Quotes" icon={FileText} count={quotes.length}
+          addHref={canWrite ? `/quotes/new?customer=${id}` : null} addLabel="Create quote"
           empty="No quotes yet."
           rows={quotes.map((q) => {
             const v = QUOTE_VIEW[quoteView(q)];
@@ -191,8 +235,8 @@ export default function ClientPage({ id }) {
         />
       )}
       <Related
-        title="Jobs" icon={Hammer}
-        addHref={canWrite ? `/jobs?new=1&customer=${id}` : null} addLabel="New job"
+        title="Jobs" icon={Hammer} count={jobs.length}
+        addHref={canWrite ? `/jobs?new=1&customer=${id}` : null} addLabel="Create job"
         empty="No jobs yet."
         rows={jobs.map((j) => {
           const st = JOB_STATUS_BY_KEY[j.status] || JOB_STATUS_BY_KEY.scheduled;
@@ -205,8 +249,8 @@ export default function ClientPage({ id }) {
       />
       {money_ && cloud && (
         <Related
-          title="Invoices" icon={Receipt}
-          addHref={`/invoices/new?customer=${id}`} addLabel="New invoice"
+          title="Invoices" icon={Receipt} count={invoices.length}
+          addHref={`/invoices/new?customer=${id}`} addLabel="Create invoice"
           empty="No invoices yet."
           rows={invoices.map((inv) => {
             const v = INVOICE_VIEW[invoiceView(inv)];
@@ -220,13 +264,11 @@ export default function ClientPage({ id }) {
         />
       )}
 
-      {canWrite && (
-        <div className="row-actions" style={{ marginTop: 18 }}>
-          {confirmDel && <button className="ghost" onClick={() => setConfirmDel(false)}>Keep</button>}
-          <button className={`danger-btn${confirmDel ? " armed" : ""}`} onClick={deleteClient}>
-            <Trash2 size={15} /> {confirmDel ? "Tap again to delete this client" : "Delete client"}
-          </button>
-        </div>
+        </>
+      )}
+
+      {tab === "notes" && (
+        <ClientNotes account={account} customerId={id} profileNote={c.notes} canWrite={canWrite} onCount={setNoteCount} />
       )}
 
       {editing && <ClientForm title="Edit client" initial={c} onClose={() => setEditing(false)} onSave={saveClient} />}
@@ -244,11 +286,20 @@ export default function ClientPage({ id }) {
   );
 }
 
-function Related({ title, icon: Icon, rows, addHref, addLabel, empty }) {
+function InfoRow({ icon: Icon, k, v, href }) {
+  return (
+    <div className="crow-info">
+      <Icon size={17} /><span className="k">{k}</span>
+      {href ? <a className="v" href={href}>{v}</a> : <span className="v">{v}</span>}
+    </div>
+  );
+}
+
+function Related({ title, icon: Icon, rows, addHref, addLabel, empty, count }) {
   return (
     <section className="panel">
       <div className="sec-head">
-        <h2><Icon size={17} style={{ verticalAlign: -3, marginRight: 6 }} />{title}</h2>
+        <h2><Icon size={17} style={{ verticalAlign: -3, marginRight: 6 }} />{title}{count != null && <span className="sec-count">({count})</span>}</h2>
         {addHref && <Link href={addHref} className="dash-add"><Plus size={15} /> {addLabel}</Link>}
       </div>
       {rows.length === 0 ? (

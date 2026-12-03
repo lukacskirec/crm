@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, X, MapPin, Clock, Users, Check } from "lucide-react";
+import { Loader2, Plus, X, MapPin, Clock, Users, Check, CalendarClock, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { localList, localInsert, localUpdate } from "@/lib/localdb";
+import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
 import { todayISO } from "@/lib/dashboard";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 
@@ -40,6 +40,7 @@ export default function SchedulePage() {
   const [showDone, setShowDone] = useState(false);
   const [adding, setAdding] = useState(false);
   const [msg, setMsg] = useState("");
+  const [editing, setEditing] = useState(null);
 
   const cloud = account && account.mode === "cloud";
   const canWrite = canWriteWork(account);
@@ -108,6 +109,41 @@ export default function SchedulePage() {
     load();
   }
 
+  // Keep the door-map pin in step so the map doesn't move the job back.
+  async function syncLinkedPin(job, patch) {
+    if (!cloud || !job.pin_id) return;
+    await supabase.from("pins").update(patch).eq("id", job.pin_id);
+  }
+
+  async function reschedule(job, date, time) {
+    if (!cloud) {
+      localUpdate("jobs", job.id, { scheduled_on: date, start_time: time || null });
+    } else {
+      const { error } = await supabase
+        .from("jobs")
+        .update({ scheduled_on: date, start_time: time || null, updated_at: new Date().toISOString() })
+        .eq("id", job.id);
+      if (error) return error.message;
+      await syncLinkedPin(job, { scheduled_at: `${date}T${time || "09:00"}` });
+    }
+    setEditing(null);
+    await load();
+    return null;
+  }
+
+  async function removeJob(job) {
+    if (!cloud) {
+      localDelete("jobs", job.id);
+    } else {
+      const { error } = await supabase.from("jobs").delete().eq("id", job.id);
+      if (error) return error.message;
+      await syncLinkedPin(job, { scheduled_at: "", job_id: null });
+    }
+    setEditing(null);
+    await load();
+    return null;
+  }
+
   return (
     <div className="page">
       <header className="page-top">
@@ -144,9 +180,12 @@ export default function SchedulePage() {
                       {j.notes && <span className="muted small">{j.notes}</span>}
                     </div>
                     {canWrite ? (
+                      <div className="job-actions">
                       <select className="job-status" value={j.status} onChange={(e) => setStatus(j, e.target.value)} aria-label="Job status">
                         {JOB_STATUS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
                       </select>
+                      <button className="icon-btn" onClick={() => setEditing(j)} aria-label="Reschedule or delete job"><CalendarClock size={17} /></button>
+                      </div>
                     ) : mineJob && j.status !== "done" ? (
                       <button className="ghost" onClick={() => setStatus(j, "done")}><Check size={16} /> Done</button>
                     ) : (
@@ -160,6 +199,9 @@ export default function SchedulePage() {
         ))
       )}
 
+      {editing && (
+        <RescheduleSheet job={editing} onClose={() => setEditing(null)} onSave={reschedule} onDelete={removeJob} />
+      )}
       {adding && <JobForm team={cloud ? team : []} customers={customers} onClose={() => setAdding(false)} onSave={add} />}
     </div>
   );
@@ -231,6 +273,75 @@ function JobForm({ team, customers, onClose, onSave }) {
         {err && <p className="auth-msg">{err}</p>}
         <button className="primary" disabled={busy || !f.customer_name.trim() || !f.scheduled_on}>
           {busy ? <Loader2 size={20} className="spin" /> : "Save job"}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+function RescheduleSheet({ job, onClose, onSave, onDelete }) {
+  const [date, setDate] = useState(job.scheduled_on || todayISO());
+  const [time, setTime] = useState((job.start_time || "").slice(0, 5));
+  const [busy, setBusy] = useState("");
+  const [armed, setArmed] = useState(false);
+  const [err, setErr] = useState("");
+
+  async function save(e) {
+    e.preventDefault();
+    setBusy("save");
+    const problem = await onSave(job, date, time);
+    if (problem) {
+      setErr(problem);
+      setBusy("");
+    }
+  }
+
+  async function del() {
+    if (!armed) return setArmed(true);
+    setBusy("del");
+    const problem = await onDelete(job);
+    if (problem) {
+      setErr(problem);
+      setBusy("");
+    }
+  }
+
+  const quick = [
+    ["Tomorrow", 1],
+    ["+2 days", 2],
+    ["Next week", 7],
+  ];
+  function shift(days) {
+    const d = new Date(`${date}T12:00:00`);
+    d.setDate(d.getDate() + days);
+    setDate(d.toISOString().slice(0, 10));
+  }
+
+  return (
+    <div className="dash-overlay" onClick={onClose}>
+      <form className="dash-sheet glass" onClick={(e) => e.stopPropagation()} onSubmit={save} role="dialog" aria-label="Reschedule job">
+        <div className="grab" />
+        <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
+        <h2>{job.customer_name || "Job"}</h2>
+        <p className="muted small resched-now">
+          <Clock size={13} /> Now: {formatJobDay(job.scheduled_on)} · {formatJobTime(job.start_time)}
+        </p>
+        <div className="resched-quick">
+          {quick.map(([label, n]) => (
+            <button type="button" key={label} onClick={() => shift(n)}>{label}</button>
+          ))}
+        </div>
+        <div className="form-2">
+          <label className="field"><span>New date</span><input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
+          <label className="field"><span>Start time</span><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
+        </div>
+        {err && <p className="auth-msg">{err}</p>}
+        <button className="primary" disabled={!!busy || !date}>
+          {busy === "save" ? <Loader2 size={20} className="spin" /> : <><CalendarClock size={18} /> Reschedule</>}
+        </button>
+        <button type="button" className={`danger-btn wide${armed ? " armed" : ""}`} onClick={del} disabled={!!busy}>
+          {busy === "del" ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />}
+          {armed ? "Tap again to delete this job" : "Delete job"}
         </button>
       </form>
     </div>

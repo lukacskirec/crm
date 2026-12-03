@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, Search, Phone, Mail, MapPin, X } from "lucide-react";
+import { Loader2, Plus, Search, Phone, Mail, MapPin, X, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { localList, localInsert } from "@/lib/localdb";
+import { localList, localInsert, localDelete } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 
 export default function CustomersPage() {
@@ -13,6 +13,8 @@ export default function CustomersPage() {
   const [open, setOpen] = useState(null);
   const [adding, setAdding] = useState(false);
   const [msg, setMsg] = useState("");
+  const [confirmDel, setConfirmDel] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   const cloud = account && account.mode === "cloud";
   const canWrite = canWriteWork(account);
@@ -50,6 +52,26 @@ export default function CustomersPage() {
     return null;
   }
 
+  async function remove(c) {
+    if (confirmDel !== c.id) return setConfirmDel(c.id);
+    setDeleting(true);
+    setMsg("");
+    if (!cloud) {
+      localDelete("customers", c.id);
+    } else {
+      const { error } = await supabase.from("customers").delete().eq("id", c.id);
+      if (error) {
+        setMsg(error.message);
+        setDeleting(false);
+        return;
+      }
+    }
+    setDeleting(false);
+    setConfirmDel(null);
+    setOpen(null);
+    load();
+  }
+
   return (
     <div className="page">
       <header className="page-top">
@@ -75,7 +97,7 @@ export default function CustomersPage() {
         ) : (
           <ul className="members">
             {shown.map((c) => (
-              <li key={c.id} className="cust" onClick={() => setOpen(open === c.id ? null : c.id)}>
+              <li key={c.id} className="cust" onClick={() => { setOpen(open === c.id ? null : c.id); setConfirmDel(null); }}>
                 <div className="avatar">{c.name.slice(0, 1).toUpperCase()}</div>
                 <div className="grow">
                   <b>{c.name}</b>
@@ -90,6 +112,17 @@ export default function CustomersPage() {
                         </a>
                       )}
                       {c.notes && <p className="muted small">{c.notes}</p>}
+                      {canWrite && (
+                        <div className="row-actions">
+                          {confirmDel === c.id && (
+                            <button className="ghost" onClick={() => setConfirmDel(null)}>Keep</button>
+                          )}
+                          <button className={`danger-btn${confirmDel === c.id ? " armed" : ""}`} onClick={() => remove(c)} disabled={deleting}>
+                            {deleting && confirmDel === c.id ? <Loader2 size={15} className="spin" /> : <Trash2 size={15} />}
+                            {confirmDel === c.id ? "Tap again to delete" : "Delete customer"}
+                          </button>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

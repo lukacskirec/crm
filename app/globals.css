@@ -1056,3 +1056,22 @@ a.dash-add { color: inherit; text-decoration: none; }
 .csaved { display: inline-flex !important; align-items: center; gap: 4px; color: #86efac; font-weight: 700; }
 .qdoor { display: inline-block; font-size: 11px; font-weight: 800; padding: 1px 7px; margin-right: 6px; border-radius: 8px;
   background: rgba(234,179,8,.2); color: #fde68a; }
+
+/* Delete / reschedule */
+.job-actions { display: flex; align-items: center; gap: 6px; }
+.icon-btn { width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; background: rgba(255,255,255,.08); border: 1px solid var(--line); color: var(--ink); transition: transform .12s, background .15s; }
+.icon-btn:hover { background: rgba(255,255,255,.14); }
+.icon-btn:active { transform: scale(.92); }
+.row-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+.danger-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 40px; padding: 0 14px; border-radius: 12px; font-weight: 700; font-size: 14px;
+  color: #fca5a5; background: rgba(239,68,68,.10); border: 1px solid rgba(239,68,68,.35); transition: background .15s, transform .12s, box-shadow .2s; }
+.danger-btn:hover { background: rgba(239,68,68,.18); }
+.danger-btn:active { transform: scale(.96); }
+.danger-btn.armed { color: #fff; background: #dc2626; border-color: #ef4444; box-shadow: 0 0 0 4px rgba(239,68,68,.22); animation: armPulse 1s ease-in-out infinite; }
+.danger-btn.wide { width: 100%; height: 46px; margin-top: 10px; }
+.danger-btn:disabled { opacity: .6; }
+@keyframes armPulse { 50% { box-shadow: 0 0 0 7px rgba(239,68,68,.12); } }
+.resched-now { display: flex; align-items: center; gap: 5px; margin: -4px 0 12px; }
+.resched-quick { display: flex; gap: 8px; margin-bottom: 12px; }
+.resched-quick button { flex: 1; height: 38px; border-radius: 12px; font-weight: 700; font-size: 13px; background: rgba(255,255,255,.07); border: 1px solid var(--line); color: var(--ink); transition: transform .12s, background .15s; }
+.resched-quick button:active { transform: scale(.95); background: rgba(45,212,191,.18); }

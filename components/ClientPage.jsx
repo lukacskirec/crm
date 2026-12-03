@@ -22,6 +22,8 @@ import { leadLabel, withoutNewColumns } from "@/lib/leadSources";
 import { StatusPill } from "@/components/ListTools";
 import { SegTabs } from "@/components/HubTabs";
 import ClientNotes from "@/components/ClientNotes";
+import ClientMessages from "@/components/ClientMessages";
+import { textingReady } from "@/lib/sms";
 import { useTags, TagChips, TagPicker, DoNotServiceWarning } from "@/components/Tags";
 import { isDoNotService } from "@/lib/tags";
 import { buildTimeline, timelineWhen } from "@/lib/timeline";
@@ -52,6 +54,8 @@ export default function ClientPage({ id }) {
   const [tagging, setTagging] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const tagList = useTags(account);
+  const [unread, setUnread] = useState(0);
+  const [smsReady, setSmsReady] = useState(false);
   const [noteCount, setNoteCount] = useState(0);
 
   const cloud = account && account.mode === "cloud";
@@ -84,6 +88,8 @@ export default function ClientPage({ id }) {
       ? await supabase.from("payments").select("id, invoice_id, amount, paid_on, created_at").in("invoice_id", invIds)
       : { data: [] };
     setPayments(pay.data || []);
+    const ur = await supabase.from("messages").select("id", { count: "exact", head: true }).eq("customer_id", id).eq("direction", "in").is("read_at", null);
+    setUnread(ur.error ? 0 : ur.count || 0);
     setNoteRows(nt.error ? [] : nt.data || []);
     setProps(p.data || []);
     setQuotes(qu.data || []);
@@ -91,6 +97,10 @@ export default function ClientPage({ id }) {
     setInvoices(inv.data || []);
     setUrls(await photoUrls((p.data || []).flatMap((x) => x.photos || [])));
   }
+
+  useEffect(() => {
+    if (account) textingReady(account).then(setSmsReady);
+  }, [account]);
 
   useEffect(() => {
     if (account) load();
@@ -146,6 +156,7 @@ export default function ClientPage({ id }) {
   const tabs = [
     { key: "overview", label: "Overview" },
     { key: "work", label: "Work", count: workCount || null },
+    { key: "messages", label: "Messages", count: unread || null },
     { key: "notes", label: "Notes", count: noteCount || null },
   ];
 
@@ -164,7 +175,9 @@ export default function ClientPage({ id }) {
           </div>
         </div>
         <div className="chead-btns">
-          {digits && <a className="primary-sm" href={`sms:${digits}`}><MessageSquare size={17} /> Text</a>}
+          {smsReady
+            ? <button className="primary-sm" onClick={() => setTab("messages")}><MessageSquare size={17} /> Text</button>
+            : digits && <a className="primary-sm" href={`sms:${digits}`}><MessageSquare size={17} /> Text</a>}
           {canWrite && <button className="ghost-sm" onClick={() => setEditing(true)}><Pencil size={16} /> Edit</button>}
         </div>
       </header>
@@ -331,6 +344,11 @@ export default function ClientPage({ id }) {
       )}
 
         </>
+      )}
+
+      {tab === "messages" && (
+        <ClientMessages account={account} client={c} jobs={jobs} canWrite={canWrite}
+          onClientChange={(patch) => setC((x) => ({ ...x, ...patch }))} onRead={() => setUnread(0)} />
       )}
 
       {tab === "notes" && (

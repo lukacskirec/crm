@@ -1486,3 +1486,40 @@ html[data-themed] .mini-select, html[data-themed] .qfilters button { background-
 .tag-colors { display: flex; gap: 6px; }
 .tag-colors button { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; }
 .tag-colors button.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(0,0,0,.35); }
+
+/* ---------- client messages ---------- */
+.cmsgs { display: flex; flex-direction: column; gap: 10px; }
+.cmsgs .panel { margin: 0; }
+.consent { display: flex; align-items: center; gap: 12px; }
+.consent .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.consent.c-yes > svg { color: #22c55e; }
+.consent.c-no > svg { color: #ef4444; }
+.consent.c-unknown > svg { color: #f59e0b; }
+.consent.c-unknown b { color: #fbbf24; }
+.setup-note { display: flex; align-items: center; gap: 12px; }
+.setup-note .grow { display: flex; flex-direction: column; gap: 2px; }
+.setup-note > svg { color: var(--link); flex: none; }
+.thread { display: flex; flex-direction: column; gap: 6px; max-height: 55vh; overflow-y: auto; }
+.center-pad { text-align: center; padding: 24px 0; }
+.thread-day { text-align: center; font-size: 12px; color: var(--muted); margin: 8px 0 4px; }
+.bubble { max-width: 82%; padding: 9px 12px; border-radius: 18px; margin: 2px 0; }
+.bubble p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.4; }
+.bubble.in { align-self: flex-start; background: rgba(255,255,255,.1); border-bottom-left-radius: 6px; margin-right: auto; }
+.bubble.out { align-self: flex-end; background: var(--blue); color: #fff; border-bottom-right-radius: 6px; margin-left: auto; }
+.bubble.failed { background: rgba(220,38,38,.35); }
+.bubble-meta { display: flex; align-items: center; gap: 3px; justify-content: flex-end; font-size: 11px; opacity: .75; margin-top: 3px; }
+.thread > div { display: flex; flex-direction: column; }
+.composer { display: flex; flex-direction: column; gap: 8px; }
+.composer textarea { width: 100%; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); outline: none; resize: vertical; font: inherit; }
+.composer textarea:focus { border-color: var(--blue); }
+.tmpl-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.tmpl-row button { flex: none; height: 34px; padding: 0 12px; border-radius: 17px; font-size: 13px; font-weight: 700; background: rgba(var(--accent-rgb), .16); color: var(--link); border: 1px solid rgba(var(--accent-rgb), .35); }
+.to-pick { align-self: flex-start; }
+.svc-toggle { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.svc-toggle input { width: 20px; height: 20px; accent-color: var(--blue); }
+.send-btn { align-self: flex-end; min-width: 110px; }
+.tmpl-edit { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.tmpl-item { padding: 10px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.04); display: flex; flex-direction: column; gap: 8px; }
+.tmpl-top { display: flex; gap: 8px; align-items: center; }
+.tmpl-item input, .tmpl-item textarea { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); outline: none; font: inherit; }
+.tmpl-item input { font-weight: 700; }

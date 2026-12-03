@@ -11,6 +11,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 import { SERVICES, SERVICE_BY_KEY } from "@/lib/services";
+import { offeredServices } from "@/lib/plans";
 import { quoteTotals, lineTotal, money, QUOTE_STATUS } from "@/lib/quoteMath";
 import { fireConfetti } from "@/lib/confetti";
 
@@ -46,10 +47,7 @@ export default function QuoteEditor({ id }) {
   const [suggestOpen, setSuggestOpen] = useState(false);
   const cloud = account && account.mode === "cloud";
 
-  const companyServices = useMemo(() => {
-    const keys = account && account.company && account.company.services;
-    return keys && keys.length ? SERVICES.filter((s) => keys.includes(s.key)) : SERVICES;
-  }, [account]);
+  const companyServices = useMemo(() => offeredServices(account), [account]);
 
   useEffect(() => {
     if (!account) return;

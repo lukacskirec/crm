@@ -5,11 +5,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutGrid, Clock, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
-  ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt,
+  ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt, Lock, Code2, Sparkles,
 } from "lucide-react";
 import { supabase, getAccount } from "@/lib/supabase";
 import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from "@/lib/settings";
 import { loadCounts } from "@/lib/clients";
+import { accessFor, readPreview, writePreview, PLAN_BY_KEY, TOOLS } from "@/lib/plans";
 import CrewlyLogo from "@/components/CrewlyLogo";
 
 export const PAGE_ICONS = {
@@ -37,8 +38,28 @@ const ShellContext = createContext({
   account: null,
   settings: DEFAULT_SETTINGS,
   updateSettings: async () => ({ ok: true }),
+  access: accessFor(null),
+  setPreview: () => {},
+  refreshAccount: async () => {},
 });
 export const useShell = () => useContext(ShellContext);
+// What this company's plan, services and tools allow (see lib/plans.js).
+export const useAccess = () => useContext(ShellContext).access;
+
+// Shown in place of a tool the plan doesn't include.
+export function PlanGate({ tool, compact }) {
+  const access = useAccess();
+  const t = TOOLS[tool] || { label: "This" };
+  const need = access.needs(tool) || PLAN_BY_KEY.pro;
+  return (
+    <section className={`panel plan-gate ${compact ? "compact" : ""}`}>
+      <div className="plan-gate-icon"><Lock size={compact ? 20 : 26} /></div>
+      <h2>{t.label} is on the {need.label} plan</h2>
+      <p className="muted small">You&rsquo;re on {access.planInfo.label}. Upgrade to {need.label} to unlock it: {need.perks.slice(1).join(", ").toLowerCase()}.</p>
+      <Link href="/settings#plan" className="primary slim"><Sparkles size={16} /> See plans</Link>
+    </section>
+  );
+}
 
 // The signed-in account once it's loaded. Sends people to login / onboarding when needed.
 export function useAccount() {
@@ -84,10 +105,23 @@ export default function AppShell({ children }) {
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState({});
   const [counts, setCounts] = useState({});
+  const [preview, setPreviewState] = useState("");
 
   useBrowserLayoutEffect(() => {
     setGroups(readGroups());
+    setPreviewState(readPreview());
   }, []);
+
+  function setPreview(plan) {
+    writePreview(plan);
+    setPreviewState(plan);
+  }
+
+  async function refreshAccount() {
+    setAccount(await getAccount());
+  }
+
+  const access = accessFor(account, preview);
 
   useEffect(() => {
     (async () => {
@@ -145,19 +179,26 @@ export default function AppShell({ children }) {
     router.replace("/login");
   }
 
+  const pageState = (id) => access.state(id);
+  const currentState = current ? pageState(current) : "on";
+
   const NavLink = ({ id, nested }) => {
     const Icon = PAGE_ICONS[id];
+    const st = pageState(id);
+    if (st === "hidden") return null;
     return (
-      <Link href={PAGES[id].href} className={`side-link ${nested ? "nested" : ""} ${current === id ? "on" : ""}`}
+      <Link href={PAGES[id].href} className={`side-link ${nested ? "nested" : ""} ${current === id ? "on" : ""} ${st === "locked" ? "locked" : ""}`}
         aria-current={current === id ? "page" : undefined}>
         <Icon size={19} /> <span>{id === "map" ? "Door-to-door map" : id === "team" ? "Team & invites" : PAGES[id].label}</span>
-        {counts[id] > 0 && <em className="side-badge">{counts[id] > 99 ? "99+" : counts[id]}</em>}
+        {st === "locked" ? (
+          <em className="side-lock"><Lock size={11} /> {access.needs(id).label}</em>
+        ) : counts[id] > 0 && <em className="side-badge">{counts[id] > 99 ? "99+" : counts[id]}</em>}
       </Link>
     );
   };
 
   return (
-    <ShellContext.Provider value={{ account, settings, updateSettings }}>
+    <ShellContext.Provider value={{ account, settings, updateSettings, access, setPreview, refreshAccount }}>
       <div className="shell">
 
         <button className="side-burger" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>
@@ -171,6 +212,11 @@ export default function AppShell({ children }) {
             <div className="side-name">
               <b>Crewly</b>
               {account && account.company && <span>{account.company.name}</span>}
+              {access.devAccount && (
+                <Link href="/settings#plan" className={`dev-chip ${access.previewing ? "preview" : ""}`}>
+                  <Code2 size={11} /> {access.previewing ? `Previewing ${PLAN_BY_KEY[access.previewing].label}` : "Developer mode"}
+                </Link>
+              )}
             </div>
             <button className="icon-plain side-close" onClick={() => setOpen(false)} aria-label="Close menu"><X size={20} /></button>
           </div>
@@ -178,6 +224,7 @@ export default function AppShell({ children }) {
           <nav className="side-nav">
             <NavLink id="dashboard" />
             {GROUPS.map((g) => {
+              if (g.items.every((id) => pageState(id) === "hidden")) return null;
               const GIcon = g.icon;
               const isOpen = isGroupOpen(g.key);
               return (
@@ -200,10 +247,23 @@ export default function AppShell({ children }) {
           </div>
         </aside>
 
-        <main className="shell-main">{children}</main>
+        <main className="shell-main">
+          {currentState === "on" ? children : (
+            <div className="page">
+              <header className="page-top"><h1>{PAGES[current].label}</h1></header>
+              {currentState === "locked" ? <PlanGate tool={current} /> : (
+                <section className="panel plan-gate">
+                  <h2>{PAGES[current].label} is turned off</h2>
+                  <p className="muted small">It isn&rsquo;t part of the services or tools you picked. You can turn it on in Settings.</p>
+                  <Link href="/settings#plan" className="primary slim">Open settings</Link>
+                </section>
+              )}
+            </div>
+          )}
+        </main>
 
         <nav className="tabbar" aria-label="Pinned pages">
-          {settings.bottomTabs.map((id) => {
+          {settings.bottomTabs.filter((id) => pageState(id) === "on").map((id) => {
             const Icon = PAGE_ICONS[id];
             return (
               <Link key={id} href={PAGES[id].href} className={`tab ${current === id ? "on" : ""}`}

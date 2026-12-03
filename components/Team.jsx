@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Copy, RefreshCw, Loader2, UserMinus, Check } from "lucide-react";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
+import { accessFor, readPreview } from "@/lib/plans";
 
 const ROLES = [
   { key: "owner", label: "Owner", hint: "Everything, including billing" },
@@ -41,6 +42,8 @@ export default function Team() {
 
   const me = acc.profile;
   const canManage = me && (me.role === "owner" || me.role === "manager");
+  const access = accessFor(acc, readPreview());
+  const full = members.length >= access.seats;
   const link = typeof window !== "undefined" ? `${window.location.origin}/join?code=${acc.company.invite_code || ""}` : "";
 
   async function copy() {
@@ -84,6 +87,16 @@ export default function Team() {
       {canManage && (
         <section className="panel">
           <h2>Invite people</h2>
+          <p className="seat-line">
+            <b>{members.length}</b> of {access.seats === Infinity ? "unlimited" : access.seats} {access.seats === 1 ? "seat" : "seats"} used
+            <span className="muted"> · {access.dev ? "Developer mode" : `${access.planInfo.label} plan`}</span>
+          </p>
+          {full ? (
+            <div className="plan-gate compact inline">
+              <p className="muted small">Your team is full on the {access.planInfo.label} plan. Upgrade to add more people.</p>
+              <a href="/settings#plan" className="primary slim">See plans</a>
+            </div>
+          ) : (<>
           <p className="muted small">Send this link to your partners, reps or crew. They sign up for Crewly and join {acc.company.name} as a sales rep. You can change their role below.</p>
           <div className="invite-link">
             <code>{link}</code>
@@ -95,6 +108,7 @@ export default function Team() {
             <button className="ghost" onClick={newCode}><RefreshCw size={16} /> New link</button>
           </div>
           <p className="muted small">Invite code: <b>{acc.company.invite_code}</b></p>
+          </>)}
         </section>
       )}
 

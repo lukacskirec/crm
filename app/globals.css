@@ -1603,3 +1603,46 @@ html[data-themed] .dz-toolrow button:not(.on), html[data-themed] .dz-zonerow but
   @page { margin: 12mm; }
 }
 .rel-actions { display: flex; gap: 14px; margin: -2px 0 10px 2px; } .rel-actions .rel-action { margin: 0; }
+
+/* Plans & developer mode */
+.dev-chip { display: inline-flex; align-items: center; gap: 4px; margin-top: 3px; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; letter-spacing: .02em;
+  color: #a7f3d0; background: rgba(16,185,129,.16); border: 1px solid rgba(16,185,129,.35); text-decoration: none; width: fit-content; }
+.dev-chip.preview { color: #fde68a; background: rgba(245,158,11,.16); border-color: rgba(245,158,11,.4); }
+.side-link.locked { opacity: .62; }
+.side-lock { margin-left: auto; display: inline-flex; align-items: center; gap: 3px; font-style: normal; font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+  color: #fde68a; background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.3); }
+.plan-gate { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 20px; }
+.plan-gate h2 { margin: 4px 0 0; }
+.plan-gate p { max-width: 420px; margin: 0 0 6px; }
+.plan-gate .primary { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.plan-gate-icon { width: 56px; height: 56px; border-radius: 18px; display: grid; place-items: center; color: #fde68a;
+  background: linear-gradient(145deg, rgba(245,158,11,.28), rgba(245,158,11,.08)); border: 1px solid rgba(245,158,11,.35); box-shadow: 0 10px 30px rgba(245,158,11,.15); }
+.plan-gate.compact { padding: 16px; }
+.plan-gate.compact .plan-gate-icon { width: 42px; height: 42px; border-radius: 13px; }
+.plan-gate.inline { align-items: flex-start; text-align: left; padding: 12px 0 0; }
+.seat-line { margin: 0 0 8px; font-size: 14px; }
+.dev-box { border-radius: 16px; padding: 14px; margin: 8px 0 14px; background: linear-gradient(145deg, rgba(16,185,129,.14), rgba(16,185,129,.04)); border: 1px solid rgba(16,185,129,.3); }
+.dev-box-head { display: flex; align-items: center; gap: 7px; color: #a7f3d0; }
+.dev-box p { margin: 6px 0 10px; }
+.dev-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.dev-seg button { height: 38px; border-radius: 11px; font-weight: 700; font-size: 13px; background: rgba(255,255,255,.07); border: 1px solid var(--line); color: var(--ink); transition: transform .12s, background .15s; }
+.dev-seg button.on { background: rgba(16,185,129,.28); border-color: rgba(16,185,129,.6); color: #fff; }
+.dev-seg button:active { transform: scale(.95); }
+.plan-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 10px 0 4px; }
+.plan-card { border-radius: 16px; padding: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.plan-card.current { border-color: var(--blue); background: rgba(59,130,246,.12); box-shadow: 0 0 0 3px rgba(59,130,246,.15); }
+.plan-card-top { display: flex; align-items: center; justify-content: space-between; font-size: 16px; }
+.plan-now { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; background: var(--blue); color: #fff; }
+.plan-card p { margin: 0 0 4px; }
+.plan-card ul { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 5px; font-size: 13.5px; }
+.plan-card li { display: flex; align-items: center; gap: 6px; }
+.plan-card li svg { color: #34d399; flex: none; }
+.plan-card .ghost { margin-top: auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.plan-sub { margin: 18px 0 2px; font-size: 15px; }
+.svc-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.svc-chip { display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 13px; border-radius: 999px; font-weight: 700; font-size: 13.5px;
+  background: rgba(255,255,255,.06); border: 1px solid var(--line); color: var(--muted); transition: transform .12s, background .15s, color .15s; }
+.svc-chip.on { color: #fff; background: rgba(45,212,191,.2); border-color: rgba(45,212,191,.55); }
+.svc-chip:active { transform: scale(.95); }
+.svc-chip:disabled { cursor: default; }
+.tool-list .toggle-row { gap: 10px; }

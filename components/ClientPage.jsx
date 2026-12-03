@@ -15,7 +15,7 @@ const TL_ICONS = {
 };
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
-import { useAccount, canWriteWork } from "@/components/AppShell";
+import { useAccount, useAccess, PlanGate, canWriteWork } from "@/components/AppShell";
 import { ClientForm } from "@/components/CustomersPage";
 import AddressInput from "@/components/AddressInput";
 import { leadLabel, withoutNewColumns } from "@/lib/leadSources";
@@ -38,6 +38,7 @@ import { formatJobDay } from "@/components/SchedulePage";
 
 export default function ClientPage({ id }) {
   const account = useAccount();
+  const access = useAccess();
   const router = useRouter();
   const [c, setC] = useState(null);
   const [props, setProps] = useState([]);
@@ -313,7 +314,7 @@ export default function ClientPage({ id }) {
           })}
         />
       )}
-      <DesignsSection account={account} client={c} properties={props} canWrite={canWrite} />
+      {access.state("designs") === "on" && <DesignsSection account={account} client={c} properties={props} canWrite={canWrite} />}
       <Related
         title="Jobs" icon={Hammer} count={jobs.length}
         addHref={canWrite ? `/jobs?new=1&customer=${id}` : null} addLabel="Create job"
@@ -351,7 +352,8 @@ export default function ClientPage({ id }) {
         </>
       )}
 
-      {tab === "messages" && (
+      {tab === "messages" && !access.can("texting") && <PlanGate tool="texting" />}
+      {tab === "messages" && access.can("texting") && (
         <ClientMessages account={account} client={c} jobs={jobs} canWrite={canWrite}
           onClientChange={(patch) => setC((x) => ({ ...x, ...patch }))} onRead={() => setUnread(0)} />
       )}

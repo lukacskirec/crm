@@ -2,18 +2,19 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useAccount } from "@/components/AppShell";
+import { useAccount, useAccess } from "@/components/AppShell";
 import { canSeePrices, canManageMoney } from "@/lib/clients";
 
 // Clients · Quotes · Jobs · Invoices switcher shown at the top of those four pages.
 export default function HubTabs() {
   const account = useAccount();
+  const access = useAccess();
   const path = usePathname() || "";
   const tabs = [
     { href: "/customers", label: "Clients" },
-    canSeePrices(account) && { href: "/quotes", label: "Quotes" },
+    access.can("quotes") && canSeePrices(account) && { href: "/quotes", label: "Quotes" },
     { href: "/jobs", label: "Jobs" },
-    canManageMoney(account) && { href: "/invoices", label: "Invoices" },
+    access.can("invoices") && canManageMoney(account) && { href: "/invoices", label: "Invoices" },
   ].filter(Boolean);
   return (
     <nav className="segx hub-tabs" aria-label="Clients, quotes, jobs and invoices">

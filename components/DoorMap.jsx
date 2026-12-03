@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { STATUSES, STATUS_BY_KEY, RANGES, inRange, distanceM, timeAgo } from "@/lib/statuses";
 import { SERVICES, SERVICE_BY_KEY, STATUS_PATHS } from "@/lib/services";
+import { offeredServices } from "@/lib/plans";
 import {
   loadLocal, saveLocal, loadCloud, upsertCloud, deleteCloud, fromRow, newId, samplePins,
 } from "@/lib/store";
@@ -577,9 +578,7 @@ export default function DoorMap() {
   }
 
   // Services this company offers (from onboarding); falls back to all of them.
-  const companyServices = (account && account.company && account.company.services && account.company.services.length
-    ? SERVICES.filter((s) => account.company.services.includes(s.key))
-    : SERVICES);
+  const companyServices = offeredServices(account);
   function defaultService() {
     return companyServices.length === 1 ? companyServices[0].key : "";
   }

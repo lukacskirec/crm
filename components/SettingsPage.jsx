@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound } from "lucide-react";
+import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles } from "lucide-react";
+import { PLANS, FEATURE_SWITCHES } from "@/lib/plans";
+import { SERVICES } from "@/lib/services";
 import { supabase } from "@/lib/supabase";
 import { PAGES, THEMES, MAX_TABS } from "@/lib/settings";
 import { useShell, useAccount, PAGE_ICONS } from "@/components/AppShell";
@@ -30,6 +32,8 @@ export default function SettingsPage() {
     <div className="page">
       <header className="page-top"><h1>Settings</h1></header>
       {msg && <p className="auth-msg">{msg}</p>}
+
+      <PlanSettings account={account} />
 
       <section className="panel">
         <h2>Theme</h2>
@@ -278,6 +282,117 @@ function LocationSettings() {
         </span>
       </div>
       <p className="muted small">Heads up: phones pause web apps in the background, so sharing only runs while Crewly is open on your screen.</p>
+    </section>
+  );
+}
+
+// Plan, services and tools. Services/tools: owner can change. Plan: set by us (billing comes later).
+function PlanSettings({ account }) {
+  const { access, setPreview, refreshAccount } = useShell();
+  const company = account.company || {};
+  const cloud = account.mode === "cloud";
+  const isOwner = cloud && account.profile && account.profile.role === "owner";
+  const [services, setServices] = useState(company.services || []);
+  const [features, setFeatures] = useState(company.features && company.features.length ? company.features : FEATURE_SWITCHES.map((f) => f.key));
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+
+  useEffect(() => {
+    setServices(company.services || []);
+    if (company.features && company.features.length) setFeatures(company.features);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [company.id, company.services, company.features]);
+
+  async function saveCompany(patch, okMsg) {
+    setBusy(true);
+    const { error } = await supabase.from("companies").update(patch).eq("id", company.id);
+    setBusy(false);
+    setNote(error ? error.message : okMsg);
+    setTimeout(() => setNote(""), 2500);
+    if (!error) refreshAccount();
+  }
+  function toggleService(key) {
+    const next = services.includes(key) ? services.filter((k) => k !== key) : [...services, key];
+    if (next.length === 0) return;
+    setServices(next);
+    saveCompany({ services: next }, "Services saved");
+  }
+  function toggleFeature(key) {
+    const next = features.includes(key) ? features.filter((k) => k !== key) : [...features, key];
+    setFeatures(next);
+    saveCompany({ features: next }, "Tools saved");
+  }
+
+  return (
+    <section className="panel" id="plan">
+      <h2>Plan &amp; services</h2>
+
+      {access.devAccount && (
+        <div className="dev-box">
+          <div className="dev-box-head"><Code2 size={17} /> <b>Developer mode</b></div>
+          <p className="muted small">You see every tool for every service. Preview what a customer on each plan sees (only on this device):</p>
+          <div className="dev-seg">
+            <button className={!access.previewing ? "on" : ""} onClick={() => setPreview("")}>Everything</button>
+            {PLANS.map((p) => (
+              <button key={p.key} className={access.previewing === p.key ? "on" : ""} onClick={() => setPreview(p.key)}>{p.label}</button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="plan-cards">
+        {PLANS.map((p) => {
+          const current = !access.dev && access.plan === p.key;
+          return (
+            <div key={p.key} className={`plan-card ${current ? "current" : ""}`}>
+              <div className="plan-card-top">
+                <b>{p.label}</b>
+                {current && <span className="plan-now">Your plan</span>}
+              </div>
+              <p className="muted small">{p.blurb}</p>
+              <ul>
+                {p.perks.map((perk) => <li key={perk}><Check size={14} /> {perk}</li>)}
+              </ul>
+              {!current && !access.dev && (
+                <button className="ghost slim" disabled><Sparkles size={14} /> Upgrades open soon</button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <h3 className="plan-sub">Services you offer</h3>
+      <p className="muted small">
+        Decides which services show on pins and quotes, and service tools like sprinkler designs.
+        {access.dev && " Developer mode shows them all anyway."}
+      </p>
+      <div className="svc-chips">
+        {SERVICES.map((s) => {
+          const on = services.includes(s.key);
+          return (
+            <button key={s.key} className={`svc-chip ${on ? "on" : ""}`} disabled={!isOwner || busy} onClick={() => toggleService(s.key)} aria-pressed={on}>
+              {on && <Check size={14} />} {s.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <h3 className="plan-sub">Tools</h3>
+      <div className="tool-list">
+        {FEATURE_SWITCHES.map((f) => {
+          const toolKey = f.key === "door_to_door" ? "map" : f.key === "invoicing" ? "invoices" : f.key;
+          const locked = !access.dev && access.state(toolKey) === "locked";
+          return (
+            <label key={f.key} className="toggle-row big">
+              <input type="checkbox" checked={features.includes(f.key)} disabled={!isOwner || busy} onChange={() => toggleFeature(f.key)} />
+              {f.label}
+              {locked && <span className="side-lock"><Lock size={11} /> {access.needs(toolKey).label}</span>}
+            </label>
+          );
+        })}
+      </div>
+      {!isOwner && cloud && <p className="muted small">Only the owner can change services and tools.</p>}
+      {note && <p className="muted small">{note}</p>}
     </section>
   );
 }

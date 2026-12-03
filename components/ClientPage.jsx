@@ -23,6 +23,7 @@ import { StatusPill } from "@/components/ListTools";
 import { SegTabs } from "@/components/HubTabs";
 import ClientNotes from "@/components/ClientNotes";
 import ClientMessages from "@/components/ClientMessages";
+import DesignsSection from "@/components/DesignsSection";
 import { textingReady } from "@/lib/sms";
 import { useTags, TagChips, TagPicker, DoNotServiceWarning } from "@/components/Tags";
 import { isDoNotService } from "@/lib/tags";
@@ -312,6 +313,7 @@ export default function ClientPage({ id }) {
           })}
         />
       )}
+      <DesignsSection account={account} client={c} properties={props} canWrite={canWrite} />
       <Related
         title="Jobs" icon={Hammer} count={jobs.length}
         addHref={canWrite ? `/jobs?new=1&customer=${id}` : null} addLabel="Create job"

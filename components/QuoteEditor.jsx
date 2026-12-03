@@ -1,6 +1,7 @@
 "use client";
 
 import { DoNotServiceWarning } from "@/components/Tags";
+import { quoteItemsFromDesign } from "@/lib/designs";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -64,19 +65,31 @@ export default function QuoteEditor({ id }) {
       }
       const custId = params.get("customer");
       if (custId) {
-        const { data: c } = await supabase.from("customers").select("id, name, phone, email, address").eq("id", custId).maybeSingle();
+        const { data: c } = await supabase.from("customers").select("*").eq("id", custId).maybeSingle();
         if (c) {
           const { data: props } = await supabase.from("properties").select("id, address").eq("customer_id", c.id).order("created_at").limit(1);
           const prop = props && props[0];
+          // ?design=<id>: start the quote from a sprinkler layout's parts list
+          let fromDesign = null;
+          if (params.get("design")) {
+            const { data: d } = await supabase.from("designs").select("*").eq("id", params.get("design")).maybeSingle();
+            if (d && d.customer_id === c.id) fromDesign = d;
+          }
+          const site = fromDesign && fromDesign.property_id ? fromDesign.property_id : prop ? prop.id : null;
+          const { data: siteRow } = fromDesign && fromDesign.property_id
+            ? await supabase.from("properties").select("id, address").eq("id", fromDesign.property_id).maybeSingle()
+            : { data: null };
           setQ({
             ...BLANK,
             customer_id: c.id,
-            property_id: prop ? prop.id : null,
+            property_id: site,
             client_name: c.name || "",
             phone: c.phone || "",
             email: c.email || "",
-            address: (prop && prop.address) || c.address || "",
+            address: (siteRow && siteRow.address) || (prop && prop.address) || c.address || "",
+            ...(fromDesign ? { title: fromDesign.name, items: quoteItemsFromDesign(fromDesign) } : {}),
           });
+          if (fromDesign) setMsg("Parts list added from the design. Fill in your prices.");
           return;
         }
       }

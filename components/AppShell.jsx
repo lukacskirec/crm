@@ -8,8 +8,7 @@ import {
   ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt,
 } from "lucide-react";
 import { supabase, getAccount } from "@/lib/supabase";
-import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme, lastTheme } from "@/lib/settings";
-import ThemeBackdrop from "@/components/ThemeBackdrop";
+import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from "@/lib/settings";
 import { loadCounts } from "@/lib/clients";
 import CrewlyLogo from "@/components/CrewlyLogo";
 
@@ -82,16 +81,11 @@ export default function AppShell({ children }) {
   const router = useRouter();
   const [account, setAccount] = useState(null);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [theme, setTheme] = useState("default");
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState({});
   const [counts, setCounts] = useState({});
 
-  // Paint the last-used theme straight away so there's no flash of the default look.
   useBrowserLayoutEffect(() => {
-    const t = lastTheme();
-    setTheme(t);
-    applyTheme(t);
     setGroups(readGroups());
   }, []);
 
@@ -100,9 +94,7 @@ export default function AppShell({ children }) {
       const acc = await getAccount();
       setAccount(acc);
       const s = await loadSettings(acc.user ? acc.user.id : null);
-      setSettings(s);
-      setTheme(s.theme);
-      applyTheme(s.theme);
+      setSettings(s); // the theme itself is applied app-wide by ThemeRoot
     })();
   }, []);
 
@@ -124,10 +116,7 @@ export default function AppShell({ children }) {
   async function updateSettings(patch) {
     const next = { ...settings, ...patch };
     setSettings(next);
-    if (patch.theme) {
-      setTheme(patch.theme);
-      applyTheme(patch.theme);
-    }
+    if (patch.theme) applyTheme(patch.theme); // every screen and open tab updates
     const res = await saveSettings(account && account.user ? account.user.id : null, next);
     if (res.settings) setSettings(res.settings);
     return res;
@@ -170,7 +159,6 @@ export default function AppShell({ children }) {
   return (
     <ShellContext.Provider value={{ account, settings, updateSettings }}>
       <div className="shell">
-        <ThemeBackdrop theme={theme} />
 
         <button className="side-burger" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>
           <Menu size={22} />

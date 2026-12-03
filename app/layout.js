@@ -2,6 +2,8 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import "./globals.css";
 import LocationSharer from "@/components/LocationSharer";
 import QuoteCelebrator from "@/components/QuoteCelebrator";
+import ThemeRoot from "@/components/ThemeRoot";
+import { themeBootScript } from "@/lib/themes";
 
 export const metadata = {
   title: { default: "Crewly", template: "%s · Crewly" },
@@ -21,8 +23,13 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* paints the saved theme before the page shows (no flash of the default look) */}
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript() }} />
+      </head>
       <body>
+        <ThemeRoot />
         {children}
         <LocationSharer />
         <QuoteCelebrator />

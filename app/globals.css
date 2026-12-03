@@ -515,16 +515,8 @@ input, textarea { font: inherit; font-size: 16px; }
 /* ---------- themes ---------- */
 .theme-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #0b1220; }
 .theme-bg svg { display: block; }
-html.theme-neon .dash-bg, html.theme-storm .dash-bg { display: none; }
-html.theme-neon { --blue: #ff2e88; --accent-2: #2de2e6; }
-html.theme-storm { --blue: #7c3aed; --accent-2: #fcd34d; }
-html.theme-neon .dash-card, html.theme-storm .dash-card,
-html.theme-neon .panel, html.theme-storm .panel { background-color: rgba(12, 8, 30, .62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-html.theme-neon h1 { text-shadow: 0 0 10px rgba(255,46,136,.85), 0 0 26px rgba(255,46,136,.5); }
-html.theme-neon .dash-card { border-color: rgba(45,226,230,.35); }
-html.theme-storm h1 { text-shadow: 0 3px 0 rgba(30,11,75,.8), 0 0 18px rgba(252,211,77,.35); }
-html.theme-storm .dash-card { border: 2px solid rgba(252,211,77,.35); border-radius: 24px; }
-html.theme-storm .dash-done, html.theme-storm .primary { box-shadow: 0 4px 0 #4c1d95; }
+/* Theme colours come from lib/themes.js as CSS variables on <html>; see the
+   "themes everywhere" block at the end of this file. */
 .bg-float { animation: bgFloat 6s ease-in-out infinite alternate; }
 @keyframes bgFloat { from { transform: translateY(-8px); } to { transform: translateY(10px); } }
 .bg-twinkle { animation: bgTwinkle 2.6s ease-in-out infinite alternate; }
@@ -1246,3 +1238,72 @@ a.dash-add { color: inherit; text-decoration: none; }
   .qitems li.inv-item > label.qnum:nth-of-type(2) { grid-column: 2 / 3; grid-row: 2; }
   .qitems li.inv-item .qline { grid-column: 3; grid-row: 2; }
 }
+
+
+/* ======================================================================
+   THEMES EVERYWHERE
+   The chosen theme sets these variables on <html> (lib/themes.js). Every
+   screen reads them, so one choice styles the whole app. Status colours
+   (scheduled = blue, paid = green, overdue = red…) stay the same in every
+   theme on purpose, so they always mean the same thing.
+   ====================================================================== */
+:root {
+  --accent-rgb: 59,130,246;
+  --link: #93c5fd;
+  --grad-a: #3b82f6;
+  --grad-b: #8b5cf6;
+  --card-tint: rgba(255,255,255,0);
+  --card-border: rgba(255,255,255,.12);
+  --heading-glow: none;
+}
+
+/* links and small accent text */
+.link, .card .tick, .cust-detail a, .forgot-link, .lm-pop-link, .csum, .inv-link a, .team-btn, .mini-btn,
+.afield input:focus ~ .afield-icon, .afield:focus-within .afield-icon,
+.afield input:focus + .afield-label, .afield input:not(:placeholder-shown) + .afield-label { color: var(--link); }
+
+/* accent glows and tints */
+.plus { box-shadow: 0 0 0 5px rgba(var(--accent-rgb),.35), 0 10px 28px rgba(var(--accent-rgb),.55); }
+.logo { box-shadow: 0 10px 24px rgba(var(--accent-rgb),.5); }
+.card.on { background: rgba(var(--accent-rgb),.16); }
+.team-btn { background: rgba(var(--accent-rgb),.18); }
+.mini-btn { background: rgba(var(--accent-rgb),.18); border-color: rgba(var(--accent-rgb),.4); }
+.fab.on3d { background: var(--blue); }
+.afield input:focus { border-color: var(--link); background: rgba(var(--accent-rgb),.08); box-shadow: 0 0 0 4px rgba(var(--accent-rgb),.2); }
+.ocard.on { border-color: var(--link); background: linear-gradient(140deg, rgba(var(--accent-rgb),.28), rgba(var(--accent-rgb),.1)); box-shadow: 0 12px 30px rgba(var(--accent-rgb),.25); }
+.otoggle.on { border-color: rgba(var(--accent-rgb),.6); background: rgba(var(--accent-rgb),.14); }
+.dash-icon:focus-visible, .primary:focus-visible, .abtn:focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+
+/* accent gradients (icon badges, avatars, big action buttons, progress) */
+.avatar, .aicon-badge, .obiz-icon, .ocard.on .ocard-icon, .otoggle.on .ocard-icon, .sold-btn.quote,
+.qempty-icon, .qitem-icon, .qshare-icon { background: linear-gradient(135deg, var(--grad-a), var(--grad-b)); }
+.abtn { background: linear-gradient(135deg, var(--grad-a), color-mix(in srgb, var(--grad-a) 50%, var(--grad-b)) 55%, var(--grad-b));
+  box-shadow: 0 14px 30px rgba(var(--accent-rgb),.4), inset 0 1px 0 rgba(255,255,255,.25); }
+.progress div, .odots span::after { background: linear-gradient(90deg, var(--grad-a), var(--grad-b)); }
+.ahero-word, .otitle em { background-image: linear-gradient(90deg, var(--link), var(--grad-b) 55%, #34d399); }
+
+/* ---------- any theme other than Default ---------- */
+/* the theme's scene replaces the built-in backgrounds (sign-in scene, dashboard sky) */
+html[data-themed] .scene, html[data-themed] .dash-bg { display: none; }
+html[data-themed] h1 { text-shadow: var(--heading-glow); }
+/* cards and panels get a darker glass so text stays readable over the scene */
+html[data-themed] .dash-card, html[data-themed] .panel, html[data-themed] .auth-card, html[data-themed] .acard,
+html[data-themed] .ocard, html[data-themed] .otoggle {
+  background-color: var(--card-tint); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+html[data-themed] .dash-card, html[data-themed] .panel { border-color: var(--card-border); }
+/* sign-in and onboarding pages had their own dark fill; let the theme show through */
+html[data-themed] .auth2, html[data-themed] .auth { background: transparent; }
+/* full-screen maps: the map stays; the theme styles the controls, sheets and popups */
+html[data-themed] .screen .glass, html[data-themed] .lm-title, html[data-themed] .lm-btn, html[data-themed] .lm-chip,
+html[data-themed] .lm .mapboxgl-popup-content { background: var(--glass); border-color: var(--card-border); }
+html[data-themed] .lm .mapboxgl-popup-tip { border-top-color: var(--glass); border-bottom-color: var(--glass); }
+html[data-themed] .side, html[data-themed] .tabbar { background: color-mix(in srgb, var(--glass) 92%, transparent); }
+
+/* a little extra personality per theme (optional) */
+html.theme-storm .dash-card { border-width: 2px; border-radius: 24px; }
+html.theme-storm .dash-done, html.theme-storm .primary { box-shadow: 0 4px 0 #4c1d95; }
+
+/* picture themes (public/themes/<key>.jpg) */
+.theme-photo { position: absolute; inset: 0; }
+.theme-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.theme-photo-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5,8,18,.55), rgba(5,8,18,.72) 60%, rgba(5,8,18,.85)); }

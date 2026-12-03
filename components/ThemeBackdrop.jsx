@@ -1,18 +1,33 @@
 "use client";
 
+import { themeOf } from "@/lib/themes";
+
 // Full-screen scenes drawn with SVG shapes and gradients. Both are original artwork.
 
 // The scene on its own (used for the small previews in Settings).
 export function ThemeScene({ theme }) {
-  if (theme === "neon") return <NeonNights />;
-  if (theme === "storm") return <StormDrop />;
-  return null;
+  const t = themeOf(theme);
+  if (t.backdrop === "neon") return <NeonNights />;
+  if (t.backdrop === "storm") return <StormDrop />;
+  if (t.backdrop === "image" && t.image) return <PictureScene src={t.image} />;
+  return null; // "sky": each screen draws the default look itself
 }
 
+// Behind every screen. The default theme draws nothing here (pages keep their own sky).
 export default function ThemeBackdrop({ theme }) {
-  if (theme === "neon") return <div className="theme-bg" aria-hidden="true"><NeonNights /></div>;
-  if (theme === "storm") return <div className="theme-bg" aria-hidden="true"><StormDrop /></div>;
-  return null;
+  const scene = ThemeScene({ theme });
+  if (!scene) return null;
+  return <div className="theme-bg" aria-hidden="true">{scene}</div>;
+}
+
+// A photo theme: covers the screen, with a dark wash so text stays readable.
+function PictureScene({ src }) {
+  return (
+    <div className="theme-photo">
+      <img src={src} alt="" decoding="async" />
+      <div className="theme-photo-shade" />
+    </div>
+  );
 }
 
 // ---------------- Neon Nights: 80s sunset, palms, neon grid ----------------

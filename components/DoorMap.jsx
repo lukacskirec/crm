@@ -234,6 +234,21 @@ export default function DoorMap() {
     }, 600);
   }, [pins]);
 
+  // Stop the browser from pinch-zooming the whole page (trackpad pinch / ctrl+scroll
+  // over a button). The map handles its own zoom.
+  useEffect(() => {
+    const onWheel = (e) => { if (e.ctrlKey) e.preventDefault(); };
+    const onGesture = (e) => e.preventDefault();
+    window.addEventListener("wheel", onWheel, { passive: false });
+    document.addEventListener("gesturestart", onGesture);
+    document.addEventListener("gesturechange", onGesture);
+    return () => {
+      window.removeEventListener("wheel", onWheel);
+      document.removeEventListener("gesturestart", onGesture);
+      document.removeEventListener("gesturechange", onGesture);
+    };
+  }, []);
+
   // ---------- create the map ONCE ----------
   useEffect(() => {
     if (!TOKEN || !containerRef.current) return;

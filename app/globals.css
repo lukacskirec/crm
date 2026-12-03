@@ -846,3 +846,7 @@ body { background: transparent; }
   .scene-city, .scene-pin, .scene-aurora, .ahero-word, .abtn::after, .acard, .acard-body, .ocard, .otoggle, .otitle span, .otitle em { animation: none !important; }
   .scene-pin { opacity: 1; }
 }
+
+/* the map screen never pinch-zooms the page; fingers only move the map */
+.screen { touch-action: none; }
+.screen .sheet, .screen .results { touch-action: pan-y; }

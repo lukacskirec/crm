@@ -640,3 +640,13 @@ html.theme-storm .dash-done, html.theme-storm .primary { box-shadow: 0 4px 0 #4c
 /* Let the theme scene and time-of-day sky (which sit behind the page) show through.
    The dark base colour stays on <html>, which is painted underneath them. */
 body { background: transparent; }
+
+/* ---------- passwords ---------- */
+.forgot-link { display: block; margin: 8px 0 0 auto; padding: 4px 0; font-size: 14px; font-weight: 600; color: #93c5fd; }
+.auth-msg.ok { background: rgba(34,197,94,.14); color: #bbf7d0; }
+.pw-wrap { position: relative; }
+.pw-wrap input { padding-right: 48px !important; }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center; color: var(--muted); }
+.field-hint { margin: 6px 0 0; font-size: 13px; color: #fcd34d; }
+.pw-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.pw-section h3 { margin: 0; font-size: 16px; }

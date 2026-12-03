@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun } from "lucide-react";
+import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { PAGES, THEMES, MAX_TABS } from "@/lib/settings";
 import { useShell, useAccount, PAGE_ICONS } from "@/components/AppShell";
 import { ThemeScene } from "@/components/ThemeBackdrop";
+import NewPasswordForm from "@/components/NewPasswordForm";
 
 export default function SettingsPage() {
   const account = useAccount();
@@ -171,6 +172,7 @@ function AccountSettings({ account }) {
   const cloud = account.mode === "cloud";
   const [name, setName] = useState((account.profile && account.profile.full_name) || "");
   const [note, setNote] = useState("");
+  const [changingPw, setChangingPw] = useState(false);
 
   async function saveName(e) {
     e.preventDefault();
@@ -202,6 +204,23 @@ function AccountSettings({ account }) {
               </button>
             </div>
           </form>
+
+          <div className="pw-section">
+            {!changingPw ? (
+              <button className="ghost" onClick={() => { setChangingPw(true); setNote(""); }}>
+                <KeyRound size={16} /> Change password
+              </button>
+            ) : (
+              <>
+                <h3>Change password</h3>
+                <NewPasswordForm
+                  submitLabel="Update password"
+                  onDone={() => { setChangingPw(false); setNote("Password updated"); }}
+                />
+                <button className="link" onClick={() => setChangingPw(false)}>Cancel</button>
+              </>
+            )}
+          </div>
         </>
       )}
     </section>

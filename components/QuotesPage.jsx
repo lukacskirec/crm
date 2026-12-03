@@ -1,19 +1,14 @@
 "use client";
 
+import HubTabs from "@/components/HubTabs";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Loader2, Plus, FileText, Send, CheckCircle2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAccount, canWriteWork } from "@/components/AppShell";
-import { money, QUOTE_STATUS } from "@/lib/quoteMath";
-
-const FILTERS = [
-  { key: "all", label: "All" },
-  { key: "draft", label: "Drafts" },
-  { key: "sent", label: "Waiting" },
-  { key: "accepted", label: "Approved" },
-  { key: "declined", label: "Declined" },
-];
+import { money } from "@/lib/quoteMath";
+import { SearchBar, FilterChips, StatusPill } from "@/components/ListTools";
+import { QUOTE_FILTERS, QUOTE_VIEW, quoteView, matches } from "@/lib/clients";
 
 function ago(ts) {
   if (!ts) return "";
@@ -28,6 +23,8 @@ export default function QuotesPage() {
   const account = useAccount();
   const [list, setList] = useState(null);
   const [filter, setFilter] = useState("all");
+  const [term, setTerm] = useState("");
+  const [clients, setClients] = useState({});
   const [msg, setMsg] = useState("");
   const cloud = account && account.mode === "cloud";
 
@@ -36,18 +33,23 @@ export default function QuotesPage() {
     if (!cloud) return setList([]);
     supabase
       .from("quotes")
-      .select("id, client_name, address, title, status, total, created_at, sent_at, approved_at, source")
+      .select("id, client_name, phone, email, address, title, status, total, created_at, sent_at, approved_at, viewed_at, source, customer_id")
       .order("created_at", { ascending: false })
       .then(({ data, error }) => {
         if (error) setMsg("Quotes aren't set up in the database yet.");
         setList(data || []);
       });
+    // so searching also finds a client's company name
+    supabase.from("customers").select("id, company").then(({ data }) => {
+      setClients(Object.fromEntries((data || []).map((c) => [c.id, c])));
+    });
   }, [account, cloud]);
 
-  const shown = useMemo(() => (list || []).filter((q) => filter === "all" || q.status === filter), [list, filter]);
+  const searched = useMemo(() => (list || []).filter((q) => matches(term, q, clients[q.customer_id])), [list, term, clients]);
+  const shown = useMemo(() => searched.filter((q) => filter === "all" || quoteView(q) === filter), [searched, filter]);
   const waiting = (list || []).filter((q) => q.status === "sent");
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
-  const approved = (list || []).filter((q) => q.status === "accepted" && q.approved_at && new Date(q.approved_at).getTime() >= monthStart);
+  const approved = (list || []).filter((q) => quoteView(q) === "approved" && q.approved_at && new Date(q.approved_at).getTime() >= monthStart);
 
   if (!account || !list) return <div className="auth"><Loader2 className="spin" /></div>;
 
@@ -59,6 +61,7 @@ export default function QuotesPage() {
           <Link href="/quotes/new" className="dash-add"><Plus size={16} /> New quote</Link>
         )}
       </header>
+      <HubTabs />
       {msg && <p className="auth-msg">{msg}</p>}
 
       <div className="qstats">
@@ -74,14 +77,13 @@ export default function QuotesPage() {
         </div>
       </div>
 
-      <div className="qfilters">
-        {FILTERS.map((f) => (
-          <button key={f.key} className={filter === f.key ? "on" : ""} onClick={() => setFilter(f.key)}>
-            {f.label}
-            <span>{f.key === "all" ? list.length : list.filter((q) => q.status === f.key).length}</span>
-          </button>
-        ))}
-      </div>
+      <SearchBar value={term} onChange={setTerm} />
+      <FilterChips
+        filters={QUOTE_FILTERS}
+        value={filter}
+        onChange={setFilter}
+        count={(k) => (k === "all" ? searched.length : searched.filter((q) => quoteView(q) === k).length)}
+      />
 
       <section className="panel">
         {list.length === 0 ? (
@@ -94,7 +96,7 @@ export default function QuotesPage() {
         ) : (
           <ul className="qlist">
             {shown.map((q, i) => {
-              const st = QUOTE_STATUS[q.status] || QUOTE_STATUS.draft;
+              const st = QUOTE_VIEW[quoteView(q)] || QUOTE_VIEW.draft;
               return (
                 <li key={q.id} style={{ animationDelay: `${i * 35}ms` }}>
                   <Link href={`/quotes/${q.id}`}>
@@ -108,7 +110,7 @@ export default function QuotesPage() {
                     </div>
                     <div className="qright">
                       <b>{money(q.total)}</b>
-                      <span className="qpill" style={{ "--h": st.hue }}>{st.label}</span>
+                      <StatusPill label={st.label} hue={st.hue} />
                     </div>
                   </Link>
                 </li>

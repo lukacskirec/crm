@@ -5,11 +5,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutGrid, Clock, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
-  ChevronDown, Briefcase, TrendingUp, FileText,
+  ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt,
 } from "lucide-react";
 import { supabase, getAccount } from "@/lib/supabase";
-import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme, lastTheme } from "@/lib/settings";
-import ThemeBackdrop from "@/components/ThemeBackdrop";
+import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from "@/lib/settings";
+import { loadCounts } from "@/lib/clients";
 import CrewlyLogo from "@/components/CrewlyLogo";
 
 export const PAGE_ICONS = {
@@ -18,15 +18,19 @@ export const PAGE_ICONS = {
   schedule: CalendarDays,
   customers: Contact,
   quotes: FileText,
+  jobs: Hammer,
+  invoices: Receipt,
   map: MapPin,
+  livemap: Navigation,
   team: Users,
   settings: Cog,
 };
 
 const GROUPS = [
   { key: "work", label: "Work", icon: Briefcase, items: ["today", "schedule"] },
-  { key: "sales", label: "Sales", icon: TrendingUp, items: ["customers", "quotes", "map"] },
-  { key: "people", label: "Team", icon: Users, items: ["team"] },
+  { key: "clients", label: "Clients", icon: Contact, items: ["customers", "quotes", "jobs", "invoices"] },
+  { key: "sales", label: "Sales", icon: TrendingUp, items: ["map"] },
+  { key: "people", label: "Team", icon: Users, items: ["livemap", "team"] },
 ];
 
 const ShellContext = createContext({
@@ -77,15 +81,11 @@ export default function AppShell({ children }) {
   const router = useRouter();
   const [account, setAccount] = useState(null);
   const [settings, setSettings] = useState(DEFAULT_SETTINGS);
-  const [theme, setTheme] = useState("default");
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState({});
+  const [counts, setCounts] = useState({});
 
-  // Paint the last-used theme straight away so there's no flash of the default look.
   useBrowserLayoutEffect(() => {
-    const t = lastTheme();
-    setTheme(t);
-    applyTheme(t);
     setGroups(readGroups());
   }, []);
 
@@ -94,13 +94,17 @@ export default function AppShell({ children }) {
       const acc = await getAccount();
       setAccount(acc);
       const s = await loadSettings(acc.user ? acc.user.id : null);
-      setSettings(s);
-      setTheme(s.theme);
-      applyTheme(s.theme);
+      setSettings(s); // the theme itself is applied app-wide by ThemeRoot
     })();
   }, []);
 
   useEffect(() => setOpen(false), [pathname]);
+
+  // Little count badges in the sidebar (open quotes, active jobs, unpaid invoices).
+  useEffect(() => {
+    if (!account || account.mode !== "cloud" || !account.company) return;
+    loadCounts(account).then(setCounts).catch(() => {});
+  }, [account, pathname]);
 
   useEffect(() => {
     if (!open) return;
@@ -112,10 +116,7 @@ export default function AppShell({ children }) {
   async function updateSettings(patch) {
     const next = { ...settings, ...patch };
     setSettings(next);
-    if (patch.theme) {
-      setTheme(patch.theme);
-      applyTheme(patch.theme);
-    }
+    if (patch.theme) applyTheme(patch.theme); // every screen and open tab updates
     const res = await saveSettings(account && account.user ? account.user.id : null, next);
     if (res.settings) setSettings(res.settings);
     return res;
@@ -150,6 +151,7 @@ export default function AppShell({ children }) {
       <Link href={PAGES[id].href} className={`side-link ${nested ? "nested" : ""} ${current === id ? "on" : ""}`}
         aria-current={current === id ? "page" : undefined}>
         <Icon size={19} /> <span>{id === "map" ? "Door-to-door map" : id === "team" ? "Team & invites" : PAGES[id].label}</span>
+        {counts[id] > 0 && <em className="side-badge">{counts[id] > 99 ? "99+" : counts[id]}</em>}
       </Link>
     );
   };
@@ -157,7 +159,6 @@ export default function AppShell({ children }) {
   return (
     <ShellContext.Provider value={{ account, settings, updateSettings }}>
       <div className="shell">
-        <ThemeBackdrop theme={theme} />
 
         <button className="side-burger" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>
           <Menu size={22} />

@@ -8,6 +8,10 @@ import { PAGES, THEMES, MAX_TABS } from "@/lib/settings";
 import { useShell, useAccount, PAGE_ICONS } from "@/components/AppShell";
 import { ThemeScene } from "@/components/ThemeBackdrop";
 import NewPasswordForm from "@/components/NewPasswordForm";
+import { getLocationState, subscribeLocation } from "@/lib/crewLocation";
+import { celebrate } from "@/lib/celebrate";
+import TagSettings from "@/components/TagSettings";
+import TemplateSettings from "@/components/TemplateSettings";
 
 export default function SettingsPage() {
   const account = useAccount();
@@ -38,7 +42,7 @@ export default function SettingsPage() {
               onClick={() => save({ theme: t.key }, `${t.label} theme on`)}
               aria-pressed={settings.theme === t.key}
             >
-              <div className={`theme-thumb thumb-${t.key}`}><ThemeScene theme={t.key} /></div>
+              <div className={`theme-thumb thumb-${t.key}`}><ThemeScene theme={t.key} small /></div>
               <div className="theme-name">
                 <b>{t.label}</b>
                 {settings.theme === t.key && <Check size={18} />}
@@ -49,11 +53,33 @@ export default function SettingsPage() {
         </div>
       </section>
 
+      <section className="panel">
+        <h2>Celebrations</h2>
+        <p className="muted small">When a client approves a quote, everyone with Crewly open gets confetti and a party horn.</p>
+        <label className="toggle-row big">
+          <input
+            type="checkbox"
+            checked={settings.celebrationSounds !== false}
+            onChange={(e) => save({ celebrationSounds: e.target.checked }, e.target.checked ? "Celebration sounds on" : "Celebration sounds off")}
+          />
+          Celebration sounds
+        </label>
+        <button className="ghost" style={{ marginTop: 10 }} onClick={() => celebrate({ sound: settings.celebrationSounds !== false })}>
+          🎉 Try it
+        </button>
+      </section>
+
       <BottomBarSettings tabs={settings.bottomTabs} onSave={(bottomTabs) => save({ bottomTabs }, "Bottom bar saved")} />
 
       <WeatherSettings city={settings.weatherCity} onSave={(weatherCity) => save({ weatherCity }, weatherCity ? `Weather set to ${weatherCity}` : "Weather will use your location")} />
 
+      <TagSettings account={account} />
+
+      <TemplateSettings account={account} />
+
       <AccountSettings account={account} />
+
+      {account.mode === "cloud" && <LocationSettings />}
     </div>
   );
 }
@@ -223,6 +249,35 @@ function AccountSettings({ account }) {
           </div>
         </>
       )}
+    </section>
+  );
+}
+
+const LOC_TEXT = {
+  off: { label: "Off", note: "You're not punched in, so nothing is shared." },
+  paused: { label: "Paused", note: "You're on lunch. Sharing picks up again when you end lunch." },
+  starting: { label: "Starting…", note: "Waiting for your phone to find your location." },
+  sharing: { label: "On", note: "Your managers can see where you are on the live map." },
+  denied: { label: "Blocked", note: "Location is turned off for Crewly in your phone or browser settings. You can still punch in; managers will see \"location off\"." },
+  unsupported: { label: "Not available", note: "This browser can't share location." },
+};
+
+function LocationSettings() {
+  const [loc, setLoc] = useState(getLocationState());
+  useEffect(() => subscribeLocation(setLoc), []);
+  const t = LOC_TEXT[loc.status] || LOC_TEXT.off;
+  return (
+    <section className="panel">
+      <h2>Location sharing</h2>
+      <p className="muted small">Only while you&rsquo;re punched in. It pauses for lunch and stops (and your position is deleted) when you punch out. Only your latest spot is kept, never a trail.</p>
+      <div className="loc-status">
+        <span className={`st-chip loc-${loc.status}`}>{t.label}</span>
+        <span className="muted small">
+          {t.note}
+          {loc.status === "sharing" && loc.lastSent ? ` Last sent at ${new Date(loc.lastSent).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}.` : ""}
+        </span>
+      </div>
+      <p className="muted small">Heads up: phones pause web apps in the background, so sharing only runs while Crewly is open on your screen.</p>
     </section>
   );
 }

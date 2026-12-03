@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2, LogIn, LogOut, Coffee, UtensilsCrossed } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert } from "@/lib/localdb";
+import { announcePunch, hasSeenConsent, markConsentSeen, askPermission, clearMyLocation } from "@/lib/crewLocation";
 import { useAccount, isManager } from "@/components/AppShell";
 
 const STATUS = {
@@ -62,6 +63,7 @@ export default function TodayPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [, tick] = useState(0);
+  const [consent, setConsent] = useState(false);
 
   const cloud = account && account.mode === "cloud";
   const me = cloud ? account.user.id : "me";
@@ -98,6 +100,11 @@ export default function TodayPage() {
   const mine = summarize(punches.filter((p) => p.user_id === me || (!cloud && !p.user_id)));
 
   async function punch(kind) {
+    // First time punching in: explain location sharing before the phone asks.
+    if (cloud && kind === "in" && !hasSeenConsent()) {
+      setConsent(true);
+      return;
+    }
     setBusy(true);
     setMsg("");
     if (!cloud) {
@@ -106,8 +113,17 @@ export default function TodayPage() {
       const { error } = await supabase.from("time_punches").insert({ company_id: account.company.id, user_id: me, kind });
       if (error) setMsg(error.message);
     }
+    if (cloud && kind === "out") await clearMyLocation(me);
+    if (cloud) announcePunch(kind);
     await load();
     setBusy(false);
+  }
+
+  async function acceptConsent() {
+    markConsentSeen();
+    setConsent(false);
+    await askPermission(); // shows the phone's own prompt; punching in works either way
+    punch("in");
   }
 
   const actions = {
@@ -180,6 +196,27 @@ export default function TodayPage() {
             </ul>
           )}
         </section>
+      )}
+      {consent && (
+        <div className="dash-overlay" onClick={() => setConsent(false)}>
+          <div className="dash-sheet glass loc-consent" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Location sharing">
+            <div className="grab" />
+            <div className="loc-consent-icon">📍</div>
+            <h2>Location while you&rsquo;re on the clock</h2>
+            <p>
+              While you&rsquo;re punched in, Crewly shares your location with your managers so they can see where the crew is.
+              It stops when you punch out.
+            </p>
+            <ul className="loc-consent-list">
+              <li>Only while you&rsquo;re punched in, never after hours</li>
+              <li>Paused while you&rsquo;re on lunch</li>
+              <li>Only your latest spot is kept, not a trail</li>
+              <li>You&rsquo;ll see a 📍 pill at the top whenever it&rsquo;s on</li>
+            </ul>
+            <p className="muted small">Your phone will ask for permission next. If you say no, you can still punch in.</p>
+            <button className="primary" onClick={acceptConsent}>Got it, punch me in</button>
+          </div>
+        </div>
       )}
     </div>
   );

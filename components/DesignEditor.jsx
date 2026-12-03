@@ -1,0 +1,595 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { renderToStaticMarkup } from "react-dom/server";
+import {
+  ArrowLeft, Loader2, Hand, Plus, Minus, Maximize, Undo2, ListChecks, Trash2, Copy, X, Image as ImageIcon, Printer,
+  FileText, Spline, Check, Pencil,
+} from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { localList } from "@/lib/localdb";
+import { useAccount, canWriteWork } from "@/components/AppShell";
+import DesignSvg from "@/components/DesignSvg";
+import {
+  HEAD_TYPES, PART_TYPES, ZONE_COLORS, uid, blankData, defaultRadius, pxToFt, countDesign, pipeLength,
+  getDesign, saveDesign, deleteDesign, baseImageUrl,
+} from "@/lib/designs";
+
+const TOOLS = [
+  { key: "move", label: "Move", icon: Hand },
+  { key: "spray", label: "Spray" },
+  { key: "rotor", label: "Rotor" },
+  { key: "drip", label: "Drip" },
+  { key: "pipe", label: "Pipe", icon: Spline },
+  { key: "valve", label: "Valve" },
+  { key: "controller", label: "Controller" },
+  { key: "backflow", label: "Backflow" },
+];
+const ARCS = [90, 180, 270, 360];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+export default function DesignEditor({ id }) {
+  const account = useAccount();
+  const router = useRouter();
+  const canWrite = canWriteWork(account);
+  const cloud = account && account.mode === "cloud";
+
+  const [design, setDesign] = useState(null);
+  const [missing, setMissing] = useState("");
+  const [imgUrl, setImgUrl] = useState(null);
+  const [client, setClient] = useState(null);
+  const [mode, setMode] = useState("move");
+  const [zoneId, setZoneId] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [draft, setDraft] = useState(null); // pipe being drawn
+  const [view, setView] = useState({ s: 1, tx: 0, ty: 0 });
+  const [saveState, setSaveState] = useState("saved");
+  const [sheet, setSheet] = useState(null); // "counts" | "zone"
+  const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState("");
+  const [printUrl, setPrintUrl] = useState(null);
+
+  const stage = useRef(null);
+  const pointers = useRef(new Map());
+  const gesture = useRef(null);
+  const history = useRef([]);
+  const firstSave = useRef(true);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+
+  // ---------- load ----------
+  useEffect(() => {
+    if (!account) return;
+    (async () => {
+      const d = await getDesign(account, id);
+      if (!d) return setMissing("Couldn't find that design.");
+      const data = d.data && d.data.zones ? d.data : blankData();
+      setDesign({ ...d, data });
+      setZoneId(data.zones[0] ? data.zones[0].id : null);
+      setImgUrl(await baseImageUrl(d.base));
+      if (d.customer_id) {
+        if (!cloud) setClient(localList("customers").find((c) => c.id === d.customer_id) || null);
+        else {
+          const { data: c } = await supabase.from("customers").select("id, name, address").eq("id", d.customer_id).maybeSingle();
+          setClient(c || null);
+        }
+      }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account, id]);
+
+  // fit the picture to the screen
+  const fit = useCallback(() => {
+    if (!design || !stage.current) return;
+    const r = stage.current.getBoundingClientRect();
+    const s = Math.min(r.width / design.base.w, r.height / design.base.h);
+    setView({ s, tx: (r.width - design.base.w * s) / 2, ty: (r.height - design.base.h * s) / 2 });
+  }, [design]);
+  useEffect(() => { fit(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [design && design.id]);
+
+  // ---------- autosave ----------
+  useEffect(() => {
+    if (!design || !canWrite) return;
+    if (firstSave.current) { firstSave.current = false; return; }
+    setSaveState("saving");
+    const t = setTimeout(async () => {
+      const err = await saveDesign(account, design.id, { name: design.name, data: design.data });
+      setSaveState(err ? "error" : "saved");
+      if (err) setMsg(err);
+    }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [design && design.data, design && design.name]);
+
+  const change = (fn, remember = true) => {
+    setDesign((d) => {
+      if (remember) history.current = [...history.current.slice(-49), d.data];
+      return { ...d, data: fn(d.data) };
+    });
+  };
+  const undo = () => {
+    const prev = history.current.pop();
+    if (prev) { setDesign((d) => ({ ...d, data: prev })); setSelected(null); }
+  };
+
+  // ---------- coordinates ----------
+  const toWorld = (clientX, clientY) => {
+    const r = stage.current.getBoundingClientRect();
+    const v = viewRef.current;
+    return [(clientX - r.left - v.tx) / v.s, (clientY - r.top - v.ty) / v.s];
+  };
+  const zoomAt = (factor, cx, cy) => {
+    setView((v) => {
+      const s = clamp(v.s * factor, 0.05, 12);
+      const wx = (cx - v.tx) / v.s;
+      const wy = (cy - v.ty) / v.s;
+      return { s, tx: cx - wx * s, ty: cy - wy * s };
+    });
+  };
+  const zoomCenter = (factor) => {
+    const r = stage.current.getBoundingClientRect();
+    zoomAt(factor, r.width / 2, r.height / 2);
+  };
+
+  // ---------- placing ----------
+  function place(wx, wy) {
+    const base = design.base;
+    if (wx < 0 || wy < 0 || wx > base.w || wy > base.h) return;
+    const zone = zoneId || (design.data.zones[0] && design.data.zones[0].id) || null;
+    if (HEAD_TYPES[mode]) {
+      const h = { id: uid(), type: mode, x: wx, y: wy, r: defaultRadius(mode, base), arc: mode === "drip" ? 360 : 180, rot: 0, zone };
+      change((d) => ({ ...d, heads: [...d.heads, h] }));
+      setSelected({ kind: "head", id: h.id });
+    } else if (PART_TYPES[mode]) {
+      const p = { id: uid(), type: mode, x: wx, y: wy, zone: mode === "valve" ? zone : null };
+      change((d) => ({ ...d, parts: [...d.parts, p] }));
+      setSelected({ kind: "part", id: p.id });
+    } else if (mode === "pipe") {
+      setDraft((pts) => [...(pts || []), [wx, wy]]);
+    }
+  }
+
+  // switching tools keeps a half-drawn pipe (2+ points) instead of throwing it away
+  function pickTool(key) {
+    if (draft && draft.length >= 2) finishPipe();
+    setMode(key);
+    setDraft(key === "pipe" ? [] : null);
+  }
+
+  function finishPipe() {
+    if (draft && draft.length >= 2) {
+      const p = { id: uid(), zone: zoneId, pts: draft };
+      change((d) => ({ ...d, pipes: [...d.pipes, p] }));
+      setSelected({ kind: "pipe", id: p.id });
+    }
+    setDraft(mode === "pipe" ? [] : null);
+  }
+
+  // ---------- pointer gestures: tap to place, drag to move, one finger pans, two fingers zoom ----------
+  function onPointerDown(e) {
+    if (!design) return;
+    // buttons floating over the picture (zoom, undo, parts list, pipe Done) handle their own taps
+    if (e.target.closest && e.target.closest("button, .dz-overlay-ui")) return;
+    stage.current.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const r = stage.current.getBoundingClientRect();
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      gesture.current = {
+        type: "pinch", d0: Math.hypot(a.x - b.x, a.y - b.y) || 1, v0: { ...viewRef.current },
+        mid0: [(a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top],
+      };
+      return;
+    }
+    const hit = e.target.closest && e.target.closest("[data-kind]");
+    const target = hit ? { kind: hit.getAttribute("data-kind"), id: hit.getAttribute("data-id") } : null;
+    const [wx, wy] = toWorld(e.clientX, e.clientY);
+    if (target && canWrite && mode === "move" && target.kind !== "pipe") {
+      const list = target.kind === "head" ? design.data.heads : design.data.parts;
+      const item = list.find((x) => x.id === target.id);
+      history.current = [...history.current.slice(-49), design.data];
+      gesture.current = { type: "drag", target, start: [wx, wy], orig: [item.x, item.y], moved: false, sx: e.clientX, sy: e.clientY };
+      setSelected(target);
+      return;
+    }
+    gesture.current = { type: "tap", target, sx: e.clientX, sy: e.clientY, v0: { ...viewRef.current }, moved: false };
+  }
+
+  function onPointerMove(e) {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const g = gesture.current;
+    if (!g) return;
+    const r = stage.current.getBoundingClientRect();
+    if (g.type === "pinch" && pointers.current.size >= 2) {
+      const [a, b] = [...pointers.current.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+      const mid = [(a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top];
+      const s = clamp(g.v0.s * (d / g.d0), 0.05, 12);
+      const wx = (g.mid0[0] - g.v0.tx) / g.v0.s;
+      const wy = (g.mid0[1] - g.v0.ty) / g.v0.s;
+      setView({ s, tx: mid[0] - wx * s, ty: mid[1] - wy * s });
+      return;
+    }
+    if (g.type === "drag") {
+      if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 3) g.moved = true;
+      const [wx, wy] = toWorld(e.clientX, e.clientY);
+      const nx = clamp(g.orig[0] + wx - g.start[0], 0, design.base.w);
+      const ny = clamp(g.orig[1] + wy - g.start[1], 0, design.base.h);
+      const key = g.target.kind === "head" ? "heads" : "parts";
+      setDesign((dd) => ({ ...dd, data: { ...dd.data, [key]: dd.data[key].map((x) => (x.id === g.target.id ? { ...x, x: nx, y: ny } : x)) } }));
+      return;
+    }
+    if (g.type === "tap") {
+      const dx = e.clientX - g.sx;
+      const dy = e.clientY - g.sy;
+      if (!g.moved && Math.hypot(dx, dy) > 8) g.moved = true;
+      if (g.moved) setView({ s: g.v0.s, tx: g.v0.tx + dx, ty: g.v0.ty + dy });
+    }
+  }
+
+  function onPointerUp(e) {
+    pointers.current.delete(e.pointerId);
+    const g = gesture.current;
+    if (!g) return;
+    if (g.type === "pinch") {
+      if (pointers.current.size === 0) gesture.current = null;
+      else gesture.current = { type: "idle" };
+      return;
+    }
+    if (g.type === "drag" && !g.moved) history.current.pop(); // just a tap on it: nothing changed
+    if (g.type === "tap" && !g.moved) {
+      if (g.target) setSelected(g.target);
+      else if (mode === "move" || !canWrite) setSelected(null);
+      else { const [wx, wy] = toWorld(e.clientX, e.clientY); place(wx, wy); }
+    }
+    gesture.current = null;
+  }
+
+  function onWheel(e) {
+    const r = stage.current.getBoundingClientRect();
+    zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top);
+  }
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const stop = (e) => e.preventDefault();
+    el.addEventListener("wheel", stop, { passive: false });
+    return () => el.removeEventListener("wheel", stop);
+  }, [design]);
+
+  // ---------- selected item ----------
+  const sel = useMemo(() => {
+    if (!design || !selected) return null;
+    const list = selected.kind === "head" ? design.data.heads : selected.kind === "part" ? design.data.parts : design.data.pipes;
+    return list.find((x) => x.id === selected.id) || null;
+  }, [design, selected]);
+  const listKey = selected ? (selected.kind === "head" ? "heads" : selected.kind === "part" ? "parts" : "pipes") : null;
+  const patchSel = (patch, remember = true) =>
+    change((d) => ({ ...d, [listKey]: d[listKey].map((x) => (x.id === selected.id ? { ...x, ...patch } : x)) }), remember);
+  const deleteSel = () => { change((d) => ({ ...d, [listKey]: d[listKey].filter((x) => x.id !== selected.id) })); setSelected(null); };
+  const duplicateSel = () => {
+    const copy = { ...sel, id: uid(), x: (sel.x || 0) + 30, y: (sel.y || 0) + 30 };
+    change((d) => ({ ...d, [listKey]: [...d[listKey], copy] }));
+    setSelected({ kind: selected.kind, id: copy.id });
+  };
+
+  // ---------- zones ----------
+  function addZone() {
+    const n = design.data.zones.length;
+    const z = { id: uid(), name: `Zone ${n + 1}`, color: ZONE_COLORS[n % ZONE_COLORS.length] };
+    change((d) => ({ ...d, zones: [...d.zones, z] }));
+    setZoneId(z.id);
+  }
+
+  // ---------- export ----------
+  async function exportPng() {
+    const base = design.base;
+    const counts = countDesign(design.data, base);
+    const k = Math.max(base.w, base.h) / 700;
+    const svg = renderToStaticMarkup(<DesignSvg data={design.data} base={base} k={k} />);
+    const footer = Math.round(base.h * 0.16);
+    const canvas = document.createElement("canvas");
+    canvas.width = base.w;
+    canvas.height = base.h + footer;
+    const ctx = canvas.getContext("2d");
+    const load = (src, cors) => new Promise((res, rej) => { const im = new Image(); if (cors) im.crossOrigin = "anonymous"; im.onload = () => res(im); im.onerror = rej; im.src = src; });
+    const photo = await load(imgUrl, !imgUrl.startsWith("data:"));
+    ctx.drawImage(photo, 0, 0, base.w, base.h);
+    const over = await load("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg), false);
+    ctx.drawImage(over, 0, 0, base.w, base.h);
+    // footer: who, where, what
+    ctx.fillStyle = "#0b1220";
+    ctx.fillRect(0, base.h, base.w, footer);
+    const fs = Math.round(footer / 5.2);
+    ctx.fillStyle = "#fff";
+    ctx.font = `800 ${fs}px system-ui, sans-serif`;
+    ctx.fillText(`${design.name}${client ? ` · ${client.name}` : ""}`, fs * 0.8, base.h + fs * 1.5);
+    ctx.font = `500 ${Math.round(fs * 0.8)}px system-ui, sans-serif`;
+    ctx.fillStyle = "#cbd5e1";
+    const bits = [
+      counts.byType.spray && `${counts.byType.spray} spray`, counts.byType.rotor && `${counts.byType.rotor} rotor`,
+      counts.byType.drip && `${counts.byType.drip} drip`, counts.parts.valve && `${counts.parts.valve} valves`,
+      `${design.data.zones.length} zone${design.data.zones.length === 1 ? "" : "s"}`, counts.pipeFt && `~${counts.pipeFt} ft pipe`,
+    ].filter(Boolean).join(" · ");
+    ctx.fillText(bits, fs * 0.8, base.h + fs * 2.9);
+    ctx.fillText(`${(client && client.address) || ""}  ${new Date().toLocaleDateString()}`.trim(), fs * 0.8, base.h + fs * 4.2);
+    // zone legend on the right
+    let x = base.w - fs * 0.8;
+    ctx.textAlign = "right";
+    ctx.font = `700 ${Math.round(fs * 0.75)}px system-ui, sans-serif`;
+    for (const z of [...design.data.zones].reverse()) {
+      ctx.fillStyle = "#fff";
+      ctx.fillText(z.name, x, base.h + fs * 1.5);
+      const w = ctx.measureText(z.name).width;
+      ctx.fillStyle = z.color;
+      ctx.fillRect(x - w - fs * 0.9, base.h + fs * 0.9, fs * 0.6, fs * 0.6);
+      x -= w + fs * 1.6;
+    }
+    return new Promise((res) => canvas.toBlob(res, "image/png"));
+  }
+
+  async function saveImage() {
+    setBusy("image");
+    try {
+      const blob = await exportPng();
+      const name = `${(design.name || "design").replace(/[^\w-]+/g, "-")}.png`;
+      const file = new File([blob], name, { type: "image/png" });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: design.name }).catch(() => {});
+      } else {
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      }
+    } catch {
+      setMsg("Couldn't make the image. Try again in a moment.");
+    }
+    setBusy("");
+  }
+
+  async function printPdf() {
+    setBusy("pdf");
+    try {
+      const blob = await exportPng();
+      setPrintUrl(URL.createObjectURL(blob));
+      setTimeout(() => { window.print(); setBusy(""); }, 400);
+    } catch {
+      setMsg("Couldn't make the PDF. Try again in a moment.");
+      setBusy("");
+    }
+  }
+
+  async function removeDesign() {
+    if (busy !== "armed") return setBusy("armed");
+    const err = await deleteDesign(account, design);
+    if (err) { setBusy(""); return setMsg(err); }
+    router.replace(design.customer_id ? `/customers/${design.customer_id}` : "/customers");
+  }
+
+  if (!account || (!design && !missing)) return <div className="auth"><Loader2 className="spin" /></div>;
+  if (!design) return <div className="page"><p className="auth-msg">{missing}</p><Link href="/customers" className="link">Back to clients</Link></div>;
+
+  const counts = countDesign(design.data, design.base);
+  const k = 1 / view.s;
+  const ft = (px) => { const v = pxToFt(px, design.base); return v == null ? null : Math.round(v); };
+  const zoneColor = (zid) => (design.data.zones.find((z) => z.id === zid) || {}).color || "#94a3b8";
+  const curZone = design.data.zones.find((z) => z.id === zoneId);
+
+  return (
+    <div className="page dz-page">
+      <header className="page-top dz-top">
+        <Link href={design.customer_id ? `/customers/${design.customer_id}` : "/customers"} className="icon-plain" aria-label="Back to client"><ArrowLeft size={22} /></Link>
+        <input className="dz-name grow" value={design.name} onChange={(e) => setDesign((d) => ({ ...d, name: e.target.value }))} disabled={!canWrite} aria-label="Design name" />
+        <span className={`dz-save ${saveState}`}>{saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}</span>
+      </header>
+      {client && <p className="muted small dz-client">{client.name}{client.address ? ` · ${client.address}` : ""}</p>}
+      {msg && <p className="auth-msg">{msg}</p>}
+
+      <div className="dz-stage" ref={stage} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp} onWheel={onWheel} data-mode={mode}>
+        <div className="dz-world" style={{ width: design.base.w, height: design.base.h, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` }}>
+          {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} crossOrigin={imgUrl.startsWith("data:") ? undefined : "anonymous"} /> : <div className="dz-noimg" />}
+          <DesignSvg data={design.data} base={design.base} k={k} selected={selected} draft={draft} interactive />
+        </div>
+        <div className="dz-zoom dz-overlay-ui">
+          <button onClick={() => zoomCenter(1.3)} aria-label="Zoom in"><Plus size={18} /></button>
+          <button onClick={() => zoomCenter(1 / 1.3)} aria-label="Zoom out"><Minus size={18} /></button>
+          <button onClick={fit} aria-label="Fit to screen"><Maximize size={16} /></button>
+        </div>
+        {canWrite && (
+          <div className="dz-actions dz-overlay-ui">
+            <button onClick={undo} disabled={history.current.length === 0} aria-label="Undo"><Undo2 size={18} /></button>
+            <button className="dz-counts-btn" onClick={() => setSheet("counts")}><ListChecks size={17} /> {counts.heads} heads</button>
+          </div>
+        )}
+        {draft && (
+          <div className="dz-pipe-bar dz-overlay-ui">
+            <span>{draft.length < 2 ? "Tap to add pipe points" : `${draft.length} points${ft(pipeLength(draft)) != null ? ` · ~${ft(pipeLength(draft))} ft` : ""}`}</span>
+            <button className="ghost-sm" onClick={() => setDraft(null)}>Cancel</button>
+            <button className="primary-sm" onClick={finishPipe} disabled={draft.length < 2}><Check size={15} /> Done</button>
+          </div>
+        )}
+      </div>
+
+      {/* selected item */}
+      {sel && canWrite && (
+        <section className="panel dz-props">
+          <div className="dz-props-head">
+            <b>{selected.kind === "head" ? HEAD_TYPES[sel.type].label : selected.kind === "part" ? PART_TYPES[sel.type].label : "Pipe"}</b>
+            {selected.kind === "pipe" && ft(pipeLength(sel.pts)) != null && <span className="muted small">~{ft(pipeLength(sel.pts))} ft</span>}
+            <span className="grow" />
+            {selected.kind !== "pipe" && <button className="icon-plain" onClick={duplicateSel} aria-label="Duplicate"><Copy size={17} /></button>}
+            <button className="icon-plain del" onClick={deleteSel} aria-label="Delete"><Trash2 size={17} /></button>
+            <button className="icon-plain" onClick={() => setSelected(null)} aria-label="Close"><X size={18} /></button>
+          </div>
+          {(selected.kind !== "part" || sel.type === "valve") && (
+            <div className="dz-zone-pick">
+              {design.data.zones.map((z) => (
+                <button key={z.id} className={sel.zone === z.id ? "on" : ""} style={{ "--z": z.color }} onClick={() => patchSel({ zone: z.id })}>{z.name}</button>
+              ))}
+            </div>
+          )}
+          {selected.kind === "head" && sel.type !== "drip" && (
+            <>
+              <div className="dz-row">
+                <span>Spray pattern</span>
+                <div className="dz-arcs">
+                  {ARCS.map((a) => <button key={a} className={sel.arc === a ? "on" : ""} onClick={() => patchSel({ arc: a })}>{a === 360 ? "Full" : `${a}°`}</button>)}
+                </div>
+              </div>
+              <label className="dz-slider"><span>Arc {sel.arc}°</span>
+                <input type="range" min={20} max={360} step={5} value={sel.arc} onPointerDown={() => patchSel({}, true)} onChange={(e) => patchSel({ arc: Number(e.target.value) }, false)} />
+              </label>
+              <label className="dz-slider"><span>Direction {Math.round(sel.rot)}°</span>
+                <input type="range" min={0} max={359} step={1} value={sel.rot} onPointerDown={() => patchSel({}, true)} onChange={(e) => patchSel({ rot: Number(e.target.value) }, false)} />
+              </label>
+            </>
+          )}
+          {selected.kind === "head" && (
+            <label className="dz-slider"><span>{ft(sel.r) != null ? `Throw ${ft(sel.r)} ft` : "Spray size"}</span>
+              <input type="range" min={Math.max(2, defaultRadius("drip", design.base) * 0.5)} max={defaultRadius("rotor", design.base) * 2.2} step={0.5}
+                value={sel.r} onPointerDown={() => patchSel({}, true)} onChange={(e) => patchSel({ r: Number(e.target.value) }, false)} />
+            </label>
+          )}
+        </section>
+      )}
+
+      {/* tools */}
+      {canWrite ? (
+        <div className="dz-tools">
+          <div className="dz-toolrow">
+            {TOOLS.map((t) => {
+              const Icon = t.icon;
+              return (
+                <button key={t.key} className={mode === t.key ? "on" : ""} onClick={() => pickTool(t.key)}>
+                  {Icon ? <Icon size={16} /> : <ToolGlyph type={t.key} color={curZone ? curZone.color : "#3b82f6"} />}
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="dz-zonerow">
+            {design.data.zones.map((z) => (
+              <button key={z.id} className={zoneId === z.id ? "on" : ""} style={{ "--z": z.color }}
+                onClick={() => (zoneId === z.id ? setSheet("zone") : setZoneId(z.id))}>
+                <i />{z.name}{zoneId === z.id && <Pencil size={12} />}
+              </button>
+            ))}
+            <button className="add" onClick={addZone}><Plus size={14} /> Zone</button>
+          </div>
+          <p className="dz-hint muted small">
+            {mode === "move" ? "Drag heads to move them. Tap one to change it. One finger moves the picture, two fingers zoom."
+              : mode === "pipe" ? "Tap along the pipe route, then Done."
+              : `Tap the picture to add a ${(HEAD_TYPES[mode] || PART_TYPES[mode]).label.toLowerCase()} in ${curZone ? curZone.name : "this zone"}.`}
+          </p>
+        </div>
+      ) : (
+        <p className="muted small">View only. Owners, managers and sales reps can edit designs.</p>
+      )}
+
+      {/* counts sheet */}
+      {sheet === "counts" && (
+        <div className="dash-overlay" onClick={() => { setSheet(null); if (busy === "armed") setBusy(""); }}>
+          <div className="dash-sheet glass" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Parts list">
+            <div className="grab" />
+            <button type="button" className="icon-plain sheet-x" onClick={() => setSheet(null)} aria-label="Close"><X size={22} /></button>
+            <h2>Parts list</h2>
+            <div className="dz-totals">
+              {Object.keys(HEAD_TYPES).map((t) => <div key={t}><b>{counts.byType[t]}</b><span>{HEAD_TYPES[t].plural}</span></div>)}
+              {Object.keys(PART_TYPES).map((t) => <div key={t}><b>{counts.parts[t]}</b><span>{PART_TYPES[t].plural}</span></div>)}
+              {counts.pipeFt != null && <div><b>~{counts.pipeFt}</b><span>Feet of pipe</span></div>}
+            </div>
+            {Object.keys(counts.byZone).length > 0 && (
+              <table className="dz-table">
+                <thead><tr><th>Zone</th><th>Spray</th><th>Rotor</th><th>Drip</th></tr></thead>
+                <tbody>
+                  {design.data.zones.filter((z) => counts.byZone[z.name]).map((z) => (
+                    <tr key={z.id}><td><i style={{ background: z.color }} />{z.name}</td><td>{counts.byZone[z.name].spray}</td><td>{counts.byZone[z.name].rotor}</td><td>{counts.byZone[z.name].drip}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            {counts.pipeFt == null && design.base.source === "photo" && <p className="muted small">Pipe length isn&rsquo;t measured on photos (only on satellite views).</p>}
+            <div className="dz-sheet-btns">
+              {cloud && design.customer_id ? (
+                <Link className="primary-sm" href={`/quotes/new?customer=${design.customer_id}&design=${design.id}`}><FileText size={16} /> Add to quote</Link>
+              ) : (
+                <span className="muted small">Sign in to turn this into a quote.</span>
+              )}
+              <button className="ghost-sm" onClick={saveImage} disabled={!!busy && busy !== "armed"}>{busy === "image" ? <Loader2 size={16} className="spin" /> : <ImageIcon size={16} />} Image</button>
+              <button className="ghost-sm" onClick={printPdf} disabled={!!busy && busy !== "armed"}>{busy === "pdf" ? <Loader2 size={16} className="spin" /> : <Printer size={16} />} PDF</button>
+            </div>
+            <button className={`danger-btn wide${busy === "armed" ? " armed" : ""}`} onClick={removeDesign}>
+              <Trash2 size={15} /> {busy === "armed" ? "Tap again to delete this design" : "Delete design"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {sheet === "zone" && curZone && (
+        <ZoneSheet zone={curZone} used={design.data.heads.some((h) => h.zone === curZone.id) || design.data.pipes.some((p) => p.zone === curZone.id)}
+          canDelete={design.data.zones.length > 1}
+          onClose={() => setSheet(null)}
+          onSave={(patch) => { change((d) => ({ ...d, zones: d.zones.map((z) => (z.id === curZone.id ? { ...z, ...patch } : z)) })); setSheet(null); }}
+          onDelete={() => {
+            const other = design.data.zones.find((z) => z.id !== curZone.id);
+            change((d) => ({
+              ...d, zones: d.zones.filter((z) => z.id !== curZone.id),
+              heads: d.heads.map((h) => (h.zone === curZone.id ? { ...h, zone: other.id } : h)),
+              parts: d.parts.map((p) => (p.zone === curZone.id ? { ...p, zone: other.id } : p)),
+              pipes: d.pipes.map((p) => (p.zone === curZone.id ? { ...p, zone: other.id } : p)),
+            }));
+            setZoneId(other.id);
+            setSheet(null);
+          }} />
+      )}
+
+      {printUrl && <div className="dz-print"><img src={printUrl} alt="" /></div>}
+    </div>
+  );
+}
+
+function ToolGlyph({ type, color }) {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      {type === "spray" && <><path d="M8 8 L2 8 A6 6 0 0 1 14 8 Z" fill={color} opacity=".35" /><circle cx="8" cy="8" r="3" fill="#fff" stroke={color} strokeWidth="1.5" /></>}
+      {type === "rotor" && <><circle cx="8" cy="8" r="7" fill={color} opacity=".25" /><circle cx="8" cy="8" r="3.2" fill="#fff" stroke={color} strokeWidth="1.5" /></>}
+      {type === "drip" && <path d="M8 2c-2.5 3.5-4 5.6-4 7.5a4 4 0 0 0 8 0C12 7.6 10.5 5.5 8 2z" fill={color} />}
+      {type === "valve" && <><rect x="2" y="2" width="12" height="12" rx="3" fill={color} /><text x="8" y="11.5" textAnchor="middle" fontSize="9" fontWeight="800" fill="#fff">V</text></>}
+      {type === "controller" && <><rect x="2" y="2" width="12" height="12" rx="3" fill="#0f172a" stroke="#fff" /><text x="8" y="11.5" textAnchor="middle" fontSize="9" fontWeight="800" fill="#fff">C</text></>}
+      {type === "backflow" && <><rect x="2" y="2" width="12" height="12" rx="3" fill="#7c2d12" stroke="#fff" /><text x="8" y="11.5" textAnchor="middle" fontSize="9" fontWeight="800" fill="#fff">B</text></>}
+    </svg>
+  );
+}
+
+function ZoneSheet({ zone, canDelete, onClose, onSave, onDelete }) {
+  const [name, setName] = useState(zone.name);
+  const [color, setColor] = useState(zone.color);
+  const [armed, setArmed] = useState(false);
+  return (
+    <div className="dash-overlay" onClick={onClose}>
+      <div className="dash-sheet glass" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Zone">
+        <div className="grab" />
+        <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
+        <h2>Zone</h2>
+        <label className="field"><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={30} autoFocus /></label>
+        <div className="field"><span>Colour</span>
+          <div className="tag-colors">
+            {ZONE_COLORS.map((c) => <button type="button" key={c} className={color === c ? "on" : ""} style={{ background: c }} onClick={() => setColor(c)} aria-label={`Colour ${c}`} />)}
+          </div>
+        </div>
+        <button className="primary" onClick={() => onSave({ name: name.trim() || zone.name, color })}>Save zone</button>
+        {canDelete && (
+          <button className={`danger-btn wide${armed ? " armed" : ""}`} onClick={() => (armed ? onDelete() : setArmed(true))}>
+            <Trash2 size={15} /> {armed ? "Tap again: its heads move to another zone" : "Delete zone"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

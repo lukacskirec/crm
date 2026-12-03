@@ -1,0 +1,146 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Loader2, Plus, X, Camera, Satellite, Droplets, ChevronRight } from "lucide-react";
+import DesignSvg from "@/components/DesignSvg";
+import {
+  listDesigns, createDesign, blankData, photoBase, satelliteBase, geocodeAddress, hasMapbox, baseImageUrl, countDesign,
+} from "@/lib/designs";
+
+// "Designs (n)" on the client's Work tab: sprinkler layouts for their job sites.
+export default function DesignsSection({ account, client, properties, canWrite }) {
+  const [list, setList] = useState(null);
+  const [err, setErr] = useState("");
+  const [urls, setUrls] = useState({});
+  const [adding, setAdding] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      const res = await listDesigns(account, client.id);
+      if (res && res.error) { setErr(res.error); setList([]); return; }
+      setList(res);
+      const out = {};
+      for (const d of res.slice(0, 12)) out[d.id] = await baseImageUrl(d.base);
+      setUrls(out);
+    })();
+  }, [account, client.id]);
+
+  const siteName = (pid) => { const p = properties.find((x) => x.id === pid); return p ? p.label || p.address : ""; };
+
+  return (
+    <section className="panel">
+      <div className="sec-head">
+        <h2><Droplets size={17} style={{ verticalAlign: -3, marginRight: 6 }} />Designs{list && <span className="sec-count">({list.length})</span>}</h2>
+        {canWrite && <button className="dash-add" onClick={() => setAdding(true)}><Plus size={15} /> New layout</button>}
+      </div>
+      {err && <p className="muted small">{err}</p>}
+      {list === null ? <Loader2 className="spin" size={18} /> : list.length === 0 ? (
+        !err && <p className="muted small dz-empty">No designs yet. Draw a sprinkler layout on a photo of the lawn or a satellite view.</p>
+      ) : (
+        <ul className="dz-list">
+          {list.map((d) => {
+            const c = countDesign(d.data, d.base);
+            return (
+              <li key={d.id}>
+                <Link href={`/designs/${d.id}`}>
+                  <div className="dz-thumb" style={{ aspectRatio: `${d.base.w} / ${d.base.h}` }}>
+                    {urls[d.id] && <img src={urls[d.id]} alt="" loading="lazy" />}
+                    {d.data && d.data.zones && <DesignSvg data={d.data} base={d.base} k={Math.max(d.base.w, d.base.h) / 260} />}
+                  </div>
+                  <div className="grow">
+                    <b>{d.name}</b>
+                    <span className="muted small">{[siteName(d.property_id), `${c.heads} heads`, `${(d.data.zones || []).length} zones`].filter(Boolean).join(" · ")}</span>
+                    <span className="muted small">Updated {new Date(d.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+                  </div>
+                  <ChevronRight size={18} className="muted" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {adding && <NewDesignSheet account={account} client={client} properties={properties} onClose={() => setAdding(false)} />}
+    </section>
+  );
+}
+
+function NewDesignSheet({ account, client, properties, onClose }) {
+  const router = useRouter();
+  const sites = [
+    ...properties.map((p) => ({ id: p.id, label: p.label || p.address || "Job site", address: p.address, lat: p.lat, lng: p.lng })),
+    ...(client.address && !properties.some((p) => p.address === client.address) ? [{ id: null, label: `Billing: ${client.address}`, address: client.address }] : []),
+  ];
+  const [name, setName] = useState("Sprinkler layout");
+  const [site, setSite] = useState(sites[0] || null);
+  const [zoom, setZoom] = useState(19.5);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const file = useRef(null);
+
+  async function make(base) {
+    const d = await createDesign(account, {
+      customer_id: client.id, property_id: site ? site.id : null, name: name.trim() || "Sprinkler layout", base, data: blankData(),
+    });
+    router.push(`/designs/${d.id}`);
+  }
+
+  async function fromPhoto(e) {
+    const f = e.target.files && e.target.files[0];
+    if (!f) return;
+    setBusy("photo"); setErr("");
+    try { await make(await photoBase(account, f)); }
+    catch (x) { setErr(x.message || "Couldn't use that photo."); setBusy(""); }
+  }
+
+  async function fromSatellite() {
+    setBusy("sat"); setErr("");
+    try {
+      const at = site && site.lat && site.lng ? { lat: site.lat, lng: site.lng } : await geocodeAddress(site && site.address);
+      if (!at) { setErr("Couldn't find that address on the map. Check the job site address, or use a photo."); setBusy(""); return; }
+      await make(satelliteBase(at.lng, at.lat, zoom));
+    } catch (x) { setErr(x.message || "Couldn't make the design."); setBusy(""); }
+  }
+
+  return (
+    <div className="dash-overlay" onClick={onClose}>
+      <div className="dash-sheet glass" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="New layout">
+        <div className="grab" />
+        <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
+        <h2>New sprinkler layout</h2>
+        <label className="field"><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></label>
+        {sites.length > 0 && (
+          <div className="field"><span>Job site</span>
+            <div className="lead-chips">
+              {sites.map((s) => (
+                <button type="button" key={s.id || "billing"} className={site === s ? "on" : ""} onClick={() => setSite(s)}>{s.label}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="dz-new-opts">
+          <button type="button" className="dz-opt" onClick={() => file.current && file.current.click()} disabled={!!busy}>
+            {busy === "photo" ? <Loader2 size={22} className="spin" /> : <Camera size={22} />}
+            <b>Photo</b><span>Take or upload a photo of the lawn</span>
+          </button>
+          <button type="button" className="dz-opt" onClick={fromSatellite} disabled={!!busy || !hasMapbox() || !site || !site.address}>
+            {busy === "sat" ? <Loader2 size={22} className="spin" /> : <Satellite size={22} />}
+            <b>Satellite view</b><span>{!site || !site.address ? "Needs a job site address" : "From the map, with real distances in feet"}</span>
+          </button>
+        </div>
+        {site && site.address && hasMapbox() && (
+          <div className="field"><span>Satellite view size</span>
+            <div className="lead-chips">
+              {[[18.5, "Big lot (~320 ft)"], [19.5, "Normal (~160 ft)"], [20.5, "Small yard (~80 ft)"]].map(([z, l]) => (
+                <button type="button" key={z} className={zoom === z ? "on" : ""} onClick={() => setZoom(z)}>{l}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        <input ref={file} type="file" accept="image/*" hidden onChange={fromPhoto} />
+        {err && <p className="auth-msg">{err}</p>}
+      </div>
+    </div>
+  );
+}

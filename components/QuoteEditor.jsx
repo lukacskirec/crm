@@ -1,10 +1,12 @@
 "use client";
 
+import { DoNotServiceWarning } from "@/components/Tags";
+import { quoteItemsFromDesign } from "@/lib/designs";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft, Loader2, Plus, Trash2, Send, Copy, Check, MessageSquare, Mail, ExternalLink,
-  User, Phone, MapPin, Sparkles, CalendarCheck, X, PenLine,
+  User, Phone, MapPin, Sparkles, CalendarCheck, X, PenLine, Hammer,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAccount, canWriteWork } from "@/components/AppShell";
@@ -52,7 +54,7 @@ export default function QuoteEditor({ id }) {
   useEffect(() => {
     if (!account) return;
     if (!cloud) return setMsg("Sign in to make quotes.");
-    supabase.from("customers").select("id, name, phone, email, address").order("name").then(({ data }) => setCustomers(data || []));
+    supabase.from("customers").select("*").order("name").then(({ data }) => setCustomers(data || []));
     (async () => {
       if (!isNew) {
         const { data, error } = await supabase.from("quotes").select("*").eq("id", id).maybeSingle();
@@ -60,6 +62,36 @@ export default function QuoteEditor({ id }) {
         setQ({ ...BLANK, ...data, items: Array.isArray(data.items) ? data.items : [] });
         if (params.get("shared")) setShare(true);
         return;
+      }
+      const custId = params.get("customer");
+      if (custId) {
+        const { data: c } = await supabase.from("customers").select("*").eq("id", custId).maybeSingle();
+        if (c) {
+          const { data: props } = await supabase.from("properties").select("id, address").eq("customer_id", c.id).order("created_at").limit(1);
+          const prop = props && props[0];
+          // ?design=<id>: start the quote from a sprinkler layout's parts list
+          let fromDesign = null;
+          if (params.get("design")) {
+            const { data: d } = await supabase.from("designs").select("*").eq("id", params.get("design")).maybeSingle();
+            if (d && d.customer_id === c.id) fromDesign = d;
+          }
+          const site = fromDesign && fromDesign.property_id ? fromDesign.property_id : prop ? prop.id : null;
+          const { data: siteRow } = fromDesign && fromDesign.property_id
+            ? await supabase.from("properties").select("id, address").eq("id", fromDesign.property_id).maybeSingle()
+            : { data: null };
+          setQ({
+            ...BLANK,
+            customer_id: c.id,
+            property_id: site,
+            client_name: c.name || "",
+            phone: c.phone || "",
+            email: c.email || "",
+            address: (siteRow && siteRow.address) || (prop && prop.address) || c.address || "",
+            ...(fromDesign ? { title: fromDesign.name, items: quoteItemsFromDesign(fromDesign) } : {}),
+          });
+          if (fromDesign) setMsg("Parts list added from the design. Fill in your prices.");
+          return;
+        }
       }
       const pinId = params.get("pin");
       if (pinId) {
@@ -131,6 +163,7 @@ export default function QuoteEditor({ id }) {
     }
     const row = {
       customer_id: customerId,
+      ...(q.property_id ? { property_id: q.property_id } : {}),
       source: "manual",
       client_name: q.client_name.trim(),
       phone: q.phone || "",
@@ -211,6 +244,40 @@ export default function QuoteEditor({ id }) {
     setBusy(false);
   }
 
+  // Approved quote → a job waiting to be scheduled, with the client, property and line items copied over.
+  async function createJob() {
+    setBusy(true);
+    setMsg("");
+    try {
+      let customerId = q.customer_id;
+      if (!customerId) {
+        const { data, error } = await supabase
+          .from("customers")
+          .insert({ company_id: account.company.id, created_by: account.user.id, name: q.client_name, phone: q.phone, email: q.email, address: q.address })
+          .select("id").single();
+        if (error) throw error;
+        customerId = data.id;
+        await supabase.from("quotes").update({ customer_id: customerId }).eq("id", q.id);
+      }
+      const row = {
+        company_id: account.company.id, created_by: account.user.id, customer_id: customerId, quote_id: q.id,
+        property_id: q.property_id || null, customer_name: q.client_name, address: q.address, scheduled_on: null,
+        status: "approved", price: totals.total, service: (q.items[0] && q.items[0].service) || "",
+        items: q.items, notes: q.items.map((it) => `${it.description} (${money(lineTotal(it))})`).join(", "), crew_ids: [],
+      };
+      let { data: job, error } = await supabase.from("jobs").insert(row).select("id").single();
+      if (error && /items|property_id|status|scheduled_on/.test(error.message || "")) {
+        throw new Error("Run supabase/011_clients.sql in Supabase first, then try again.");
+      }
+      if (error) throw error;
+      fireConfetti({ count: 120 });
+      router.push(`/jobs?open=${job.id}`);
+    } catch (e) {
+      setMsg(e.message || "Couldn't create the job");
+      setBusy(false);
+    }
+  }
+
   const st = QUOTE_STATUS[q.status] || QUOTE_STATUS.draft;
 
   return (
@@ -231,15 +298,21 @@ export default function QuoteEditor({ id }) {
             </div>
           </div>
           {q.signature && <img className="qsig-img" src={q.signature} alt={`Signature of ${q.signed_name}`} />}
-          <button className="sold-btn book" style={{ width: "100%", marginTop: 12 }} onClick={() => setBookOpen(true)}>
-            <CalendarCheck size={18} /> Book the job
-          </button>
+          <div className="qjob-btns">
+            <button className="sold-btn book" onClick={() => setBookOpen(true)}>
+              <CalendarCheck size={18} /> Book the job
+            </button>
+            <button className="ghost" onClick={createJob} disabled={busy}>
+              {busy ? <Loader2 size={16} className="spin" /> : <Hammer size={16} />} Create job (schedule later)
+            </button>
+          </div>
         </section>
       )}
       {q.status === "declined" && <p className="auth-msg">The client declined this quote.</p>}
 
       <section className="panel">
         <h2>Client</h2>
+        {canEdit && <DoNotServiceWarning client={customers.find((c) => c.id === q.customer_id)} />}
         <div className="field-grid">
           <label className="field csearch"><span><User size={14} /> Name</span>
             <input

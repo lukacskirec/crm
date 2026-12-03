@@ -6,10 +6,11 @@ import {
   Pencil, Plus, Minus, Map as MapIcon, Quote as QuoteIcon, TrendingUp, CalendarRange,
   Wallet, FileText, DoorOpen, Users, LogOut, Loader2, X, ChevronRight, Maximize2,
   ChevronDown, PiggyBank, Coins, CalendarDays, CloudSun, Sun, Moon, Cloud, CloudFog, CloudDrizzle,
-  CloudRain, CloudSnow, CloudLightning, Droplets, LocateFixed,
+  CloudRain, CloudSnow, CloudLightning, Droplets, LocateFixed, Navigation,
 } from "lucide-react";
 import { useShell } from "@/components/AppShell";
 import { formatJobTime } from "@/components/SchedulePage";
+import LiveMap from "@/components/LiveMap";
 import { weatherForCity, weatherForCoords, describe as describeWeather } from "@/lib/weather";
 import { supabase, getAccount } from "@/lib/supabase";
 import { quoteForDate } from "@/lib/quotes";
@@ -416,6 +417,8 @@ export default function Dashboard() {
                     onToggle={() => toggleCollapse(item.id)}
                     onAddExpense={() => setExpenseOpen(true)}
                     weatherCity={settings.weatherCity}
+                    account={account}
+                    editing={editing}
                   />
                 </div>
               </div>
@@ -523,6 +526,7 @@ const ICONS = {
   finance: Coins,
   weather: CloudSun,
   jobs: CalendarDays,
+  livemap: Navigation,
   revenue_month: TrendingUp,
   revenue_year: CalendarRange,
   owed: Wallet,
@@ -545,7 +549,7 @@ function Stat({ id, label, value, format, sub, size, reduce, win }) {
   );
 }
 
-function Widget({ id, size, collapsed, stats, now, reduce, win, profitYear, onProfitYear, onToggle, onAddExpense, weatherCity }) {
+function Widget({ id, size, collapsed, stats, now, reduce, win, profitYear, onProfitYear, onToggle, onAddExpense, weatherCity, account, editing }) {
   const s = stats;
   const loading = !s;
   const common = { id, size, reduce };
@@ -579,6 +583,8 @@ function Widget({ id, size, collapsed, stats, now, reduce, win, profitYear, onPr
       return <WeatherWidget size={size} city={weatherCity} />;
     case "jobs":
       return <JobsWidget size={size} stats={s} />;
+    case "livemap":
+      return <LiveMap account={account} compact editing={editing} />;
     case "revenue_month":
       return (
         <Stat {...common} label="Revenue this month" format={formatMoney}

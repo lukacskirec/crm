@@ -1075,3 +1075,4 @@ a.dash-add { color: inherit; text-decoration: none; }
 .resched-quick { display: flex; gap: 8px; margin-bottom: 12px; }
 .resched-quick button { flex: 1; height: 38px; border-radius: 12px; font-weight: 700; font-size: 13px; background: rgba(255,255,255,.07); border: 1px solid var(--line); color: var(--ink); transition: transform .12s, background .15s; }
 .resched-quick button:active { transform: scale(.95); background: rgba(45,212,191,.18); }
+.resched-go { display: flex; align-items: center; justify-content: center; gap: 8px; }

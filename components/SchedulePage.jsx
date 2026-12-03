@@ -126,6 +126,7 @@ export default function SchedulePage() {
       if (error) return error.message;
       await syncLinkedPin(job, { scheduled_at: `${date}T${time || "09:00"}` });
     }
+    setJobs((all) => all.map((x) => (x.id === job.id ? { ...x, scheduled_on: date, start_time: time || null } : x)));
     setEditing(null);
     await load();
     return null;
@@ -139,6 +140,7 @@ export default function SchedulePage() {
       if (error) return error.message;
       await syncLinkedPin(job, { scheduled_at: "", job_id: null });
     }
+    setJobs((all) => all.filter((x) => x.id !== job.id));
     setEditing(null);
     await load();
     return null;
@@ -336,7 +338,7 @@ function RescheduleSheet({ job, onClose, onSave, onDelete }) {
           <label className="field"><span>Start time</span><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
         </div>
         {err && <p className="auth-msg">{err}</p>}
-        <button className="primary" disabled={!!busy || !date}>
+        <button className="primary resched-go" disabled={!!busy || !date}>
           {busy === "save" ? <Loader2 size={20} className="spin" /> : <><CalendarClock size={18} /> Reschedule</>}
         </button>
         <button type="button" className={`danger-btn wide${armed ? " armed" : ""}`} onClick={del} disabled={!!busy}>

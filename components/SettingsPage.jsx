@@ -13,6 +13,7 @@ import NewPasswordForm from "@/components/NewPasswordForm";
 import { getLocationState, subscribeLocation } from "@/lib/crewLocation";
 import { celebrate } from "@/lib/celebrate";
 import TagSettings from "@/components/TagSettings";
+import QuoteSettings from "@/components/QuoteSettings";
 import TemplateSettings from "@/components/TemplateSettings";
 
 export default function SettingsPage() {
@@ -76,6 +77,8 @@ export default function SettingsPage() {
       <BottomBarSettings tabs={settings.bottomTabs} onSave={(bottomTabs) => save({ bottomTabs }, "Bottom bar saved")} />
 
       <WeatherSettings city={settings.weatherCity} onSave={(weatherCity) => save({ weatherCity }, weatherCity ? `Weather set to ${weatherCity}` : "Weather will use your location")} />
+
+      <QuoteSettings account={account} />
 
       <TagSettings account={account} />
 

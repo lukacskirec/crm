@@ -12,7 +12,13 @@ import { supabase } from "@/lib/supabase";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 import { SERVICES, SERVICE_BY_KEY } from "@/lib/services";
 import { offeredServices } from "@/lib/plans";
-import { quoteTotals, lineTotal, money, QUOTE_STATUS } from "@/lib/quoteMath";
+import { quoteTotalsFull, lineTotal, money, moneyIn, QUOTE_STATUS } from "@/lib/quoteMath";
+import ClientPicker from "@/components/quote/ClientPicker";
+import QuoteDetails from "@/components/quote/QuoteDetails";
+import LineItems, { blankLine } from "@/components/quote/LineItems";
+import {
+  loadQuoteSettings, saveQuoteSettings, loadServices, loadSalespeople, loadQuoteMemory, readColumns, addDays, QUOTE_DEFAULTS,
+} from "@/lib/quoteBuilder";
 import { fireConfetti } from "@/lib/confetti";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -29,7 +35,15 @@ function SvcIcon({ k, size = 20 }) {
 const BLANK = {
   client_name: "", phone: "", email: "", address: "", title: "", notes: "",
   items: [], tax_rate: 0.13, deposit_percent: 0, status: "draft",
+  service: "", description: "", salesperson_id: null, salesperson_name: "", valid_until: "", currency: "CAD",
+  discount_type: "amount", discount_value: 0, deposit_type: "percent", deposit_amount: 0, start_date: "", approve_within_days: null,
 };
+
+// older quotes: give every line the new fields
+const normLine = (it) => ({ unit: "each", details: "", photos: [], link: "", optional: false, ...it, id: it.id || uid() });
+// new fields added by 017_quote_builder.sql (left out of the save if that SQL hasn't been run yet)
+const NEW_QUOTE_COLS = ["service", "description", "salesperson_id", "salesperson_name", "valid_until", "currency", "discount_type",
+  "discount_value", "discount", "deposit_type", "deposit_amount", "deposit", "balance", "start_date", "approve_within_days", "columns"];
 
 export default function QuoteEditor({ id }) {
   const account = useAccount();
@@ -44,7 +58,10 @@ export default function QuoteEditor({ id }) {
   const [bookOpen, setBookOpen] = useState(false);
   const [bookWhen, setBookWhen] = useState("");
   const [customers, setCustomers] = useState([]);
-  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [settings, setSettings] = useState(QUOTE_DEFAULTS);
+  const [services, setServices] = useState([]);
+  const [salespeople, setSalespeople] = useState([]);
+  const [memory, setMemory] = useState({ items: [], descriptions: {}, salespeople: [] });
   const cloud = account && account.mode === "cloud";
 
   const companyServices = useMemo(() => offeredServices(account), [account]);
@@ -54,10 +71,22 @@ export default function QuoteEditor({ id }) {
     if (!cloud) return setMsg("Sign in to make quotes.");
     supabase.from("customers").select("*").order("name").then(({ data }) => setCustomers(data || []));
     (async () => {
+      const [st, svcs, mem] = await Promise.all([loadQuoteSettings(account), loadServices(account), loadQuoteMemory(account)]);
+      setSettings(st);
+      setServices(svcs);
+      setMemory(mem);
+      setSalespeople(await loadSalespeople(account, st, mem.salespeople));
+      // a new quote starts from the company's quote settings
+      const me = account.user ? { salesperson_id: account.user.id, salesperson_name: (account.profile && account.profile.full_name) || "" } : {};
+      const fresh = {
+        ...BLANK, ...me, tax_rate: Number(st.hst) || 0, deposit_percent: Number(st.depositPercent) || 0,
+        currency: st.currency || "CAD", valid_until: addDays(st.validDays), approve_within_days: Number(st.approveDays) || null,
+        columns: readColumns(),
+      };
       if (!isNew) {
         const { data, error } = await supabase.from("quotes").select("*").eq("id", id).maybeSingle();
         if (error || !data) return setMsg("Couldn't find that quote.");
-        setQ({ ...BLANK, ...data, items: Array.isArray(data.items) ? data.items : [] });
+        setQ({ ...BLANK, ...data, items: (Array.isArray(data.items) ? data.items : []).map(normLine) });
         if (params.get("shared")) setShare(true);
         return;
       }
@@ -78,14 +107,14 @@ export default function QuoteEditor({ id }) {
             ? await supabase.from("properties").select("id, address").eq("id", fromDesign.property_id).maybeSingle()
             : { data: null };
           setQ({
-            ...BLANK,
+            ...fresh,
             customer_id: c.id,
             property_id: site,
             client_name: c.name || "",
             phone: c.phone || "",
             email: c.email || "",
             address: (siteRow && siteRow.address) || (prop && prop.address) || c.address || "",
-            ...(fromDesign ? { title: fromDesign.name, items: quoteItemsFromDesign(fromDesign) } : {}),
+            ...(fromDesign ? { title: fromDesign.name, service: "irrigation", items: quoteItemsFromDesign(fromDesign).map(normLine) } : {}),
           });
           if (fromDesign) setMsg("Parts list added from the design. Fill in your prices.");
           return;
@@ -97,8 +126,9 @@ export default function QuoteEditor({ id }) {
         if (p) {
           const svc = SERVICE_BY_KEY[p.service];
           setQ({
-            ...BLANK,
+            ...fresh,
             pin_id: p.id,
+            service: p.service || "",
             customer_id: p.customer_id || null,
             client_name: p.name || "",
             phone: p.phone || "",
@@ -106,23 +136,22 @@ export default function QuoteEditor({ id }) {
             address: p.address || "",
             title: svc ? svc.label : "",
             notes: "",
-            items: svc || p.price ? [{ id: uid(), service: p.service || "", description: svc ? svc.label : "Service", qty: 1, price: p.price ? Number(p.price) : "" }] : [],
+            items: svc || p.price ? [{ ...blankLine(p.service || ""), description: svc ? svc.label : "Service", price: p.price ? Number(p.price) : "" }] : [],
           });
           return;
         }
       }
-      setQ({ ...BLANK });
+      setQ({ ...fresh });
     })();
   }, [account, cloud, id, isNew, params]);
 
-  const totals = useMemo(() => (q ? quoteTotals(q.items, q.tax_rate, q.deposit_percent) : null), [q]);
-  const matches = useMemo(() => {
-    const term = q ? q.client_name.trim().toLowerCase() : "";
-    if (!term) return [];
-    return customers
-      .filter((c) => [c.name, c.phone, c.address].some((v) => (v || "").toLowerCase().includes(term)))
-      .slice(0, 6);
-  }, [q, customers]);
+  // with the Qty column switched off, every line counts once
+  const priced = useMemo(() => {
+    if (!q) return null;
+    const qtyOn = !q.columns || q.columns.qty !== false;
+    return { ...q, items: (q.items || []).map((it) => (qtyOn ? it : { ...it, qty: 1 })) };
+  }, [q]);
+  const totals = useMemo(() => (priced ? quoteTotalsFull(priced, priced.chosen_optional || []) : null), [priced]);
 
   if (!account) return <div className="auth"><Loader2 className="spin" /></div>;
   if (!q) return <div className="page">{msg ? <p className="auth-msg">{msg}</p> : <div className="auth"><Loader2 className="spin" /></div>}</div>;
@@ -130,19 +159,15 @@ export default function QuoteEditor({ id }) {
   const locked = q.status === "accepted" || q.status === "declined";
   const canEdit = canWriteWork(account) && !locked;
   const set = (patch) => setQ((cur) => ({ ...cur, ...patch }));
-  const setItem = (itemId, patch) => set({ items: q.items.map((it) => (it.id === itemId ? { ...it, ...patch } : it)) });
-  const addItem = (svcKey) => {
-    const svc = SERVICE_BY_KEY[svcKey];
-    set({ items: [...q.items, { id: uid(), service: svcKey || "", description: svc ? svc.label : "", qty: 1, price: "" }] });
-  };
-  const upsells = companyServices.filter((s) => !q.items.some((it) => it.service === s.key));
+  const cur = q.currency || "CAD";
+  const fm = (n) => moneyIn(n, cur);
   const link = q.token && typeof window !== "undefined" ? `${window.location.origin}/q/${q.token}` : "";
   const first = (q.client_name || "").trim().split(" ")[0] || "there";
   const shareText = `Hi ${first}, here's your quote from ${account.company.name}: ${link}`;
 
   async function save(status) {
     if (!q.client_name.trim()) return setMsg("Add the client's name first.");
-    if (status === "sent" && !q.items.some((it) => lineTotal(it) > 0)) return setMsg("Add at least one item with a price.");
+    if (status === "sent" && !priced.items.some((it) => !it.optional && lineTotal(it) > 0)) return setMsg("Add at least one item with a price.");
     setBusy(true);
     setMsg("");
     // every quote is linked to a customer: use the picked one, or save a new one
@@ -151,14 +176,14 @@ export default function QuoteEditor({ id }) {
       const same = customers.find((c) => c.name.trim().toLowerCase() === q.client_name.trim().toLowerCase() && (c.phone || "") === (q.phone || ""));
       if (same) customerId = same.id;
       else {
-        const { data: nc, error: ce } = await supabase
-          .from("customers")
-          .insert({ company_id: account.company.id, created_by: account.user.id, name: q.client_name.trim(), phone: q.phone || "", email: q.email || "", address: q.address || "" })
-          .select("id, name, phone, email, address")
-          .single();
-        if (!ce && nc) { customerId = nc.id; setCustomers((cur) => [...cur, nc]); }
+        const base = { company_id: account.company.id, created_by: account.user.id, name: q.client_name.trim(), phone: q.phone || "", email: q.email || "", address: q.address || "" };
+        const extra = q._nc ? { company: (q._nc.company || "").trim(), lead_source: q._nc.lead_source || "" } : {};
+        let { data: nc, error: ce } = await supabase.from("customers").insert({ ...base, ...extra }).select("*").single();
+        if (ce && /company|lead_source|column/.test(ce.message || "")) ({ data: nc, error: ce } = await supabase.from("customers").insert(base).select("*").single());
+        if (!ce && nc) { customerId = nc.id; setCustomers((all) => [...all, nc]); }
       }
     }
+    const cleanItems = priced.items.map(({ _linkOpen, ...it }) => ({ ...it, qty: Number(it.qty) || 0, price: Number(it.price) || 0 }));
     const row = {
       customer_id: customerId,
       ...(q.property_id ? { property_id: q.property_id } : {}),
@@ -167,9 +192,9 @@ export default function QuoteEditor({ id }) {
       phone: q.phone || "",
       email: q.email || "",
       address: q.address || "",
-      title: q.title || (q.items[0] && q.items[0].description) || "",
+      title: q.title || (cleanItems[0] && cleanItems[0].description) || "",
       notes: q.notes || "",
-      items: q.items.map((it) => ({ ...it, qty: Number(it.qty) || 0, price: Number(it.price) || 0 })),
+      items: cleanItems,
       tax_rate: Number(q.tax_rate) || 0,
       deposit_percent: Number(q.deposit_percent) || 0,
       subtotal: totals.subtotal,
@@ -178,27 +203,55 @@ export default function QuoteEditor({ id }) {
       status: status || q.status,
       updated_at: new Date().toISOString(),
       ...(status === "sent" && !q.sent_at ? { sent_at: new Date().toISOString() } : {}),
+      service: q.service || "",
+      description: q.description || "",
+      salesperson_id: q.salesperson_id || null,
+      salesperson_name: q.salesperson_name || "",
+      valid_until: q.valid_until || null,
+      currency: q.currency || "CAD",
+      discount_type: q.discount_type || "amount",
+      discount_value: Number(q.discount_value) || 0,
+      discount: totals.discount,
+      deposit_type: q.deposit_type || "percent",
+      deposit_amount: Number(q.deposit_amount) || 0,
+      deposit: totals.deposit,
+      balance: totals.balance,
+      start_date: q.start_date || null,
+      approve_within_days: q.approve_within_days || null,
+      columns: q.columns || { details: true, qty: true, unit: true },
     };
+    const oldRow = Object.fromEntries(Object.entries(row).filter(([k]) => !NEW_QUOTE_COLS.includes(k)));
+    const needsSql = (e) => e && /column|schema cache/.test(e.message || "") && NEW_QUOTE_COLS.some((c) => (e.message || "").includes(c));
     let saved;
+    let note = "";
     if (isNew || !q.id) {
-      const { data, error } = await supabase
-        .from("quotes")
-        .insert({ ...row, company_id: account.company.id, created_by: account.user.id, pin_id: q.pin_id || null })
-        .select("*")
-        .single();
+      const ins = (r) => supabase.from("quotes").insert({ ...r, company_id: account.company.id, created_by: account.user.id, pin_id: q.pin_id || null }).select("*").single();
+      let { data, error } = await ins(row);
+      if (needsSql(error)) { ({ data, error } = await ins(oldRow)); note = " (run supabase/017_quote_builder.sql to keep the new details)"; }
       if (error) { setBusy(false); return setMsg(error.message); }
       saved = data;
     } else {
-      const { data, error } = await supabase.from("quotes").update(row).eq("id", q.id).select("*").single();
+      const upd = (r) => supabase.from("quotes").update(r).eq("id", q.id).select("*").single();
+      let { data, error } = await upd(row);
+      if (needsSql(error)) { ({ data, error } = await upd(oldRow)); note = " (run supabase/017_quote_builder.sql to keep the new details)"; }
       if (error) { setBusy(false); return setMsg(error.message); }
       saved = data;
     }
+    // a salesperson typed in by hand is remembered for next time (owners/managers save it to settings)
+    if (q._newSalesperson && !(settings.salespeople || []).includes(q._newSalesperson)) {
+      const list = [...(settings.salespeople || []), q._newSalesperson];
+      if (!(await saveQuoteSettings(account, { salespeople: list }))) setSettings((s) => ({ ...s, salespeople: list }));
+    }
     setBusy(false);
-    setQ({ ...BLANK, ...saved, items: saved.items || [] });
+    setQ({ ...BLANK, ...q, ...saved, _newClient: false, _nc: null, _newSalesperson: null, items: (saved.items || []).map(normLine) });
+    if (note) setMsg("Saved" + note);
     if (isNew) router.replace(`/quotes/${saved.id}${status === "sent" ? "?shared=1" : ""}`);
     if (status === "sent") setShare(true);
-    else setMsg("Saved");
+    else if (!note) setMsg("Saved");
   }
+
+  // lines that go on the job: everything except optional add-ons the client didn't pick
+  const jobLines = priced.items.filter((it) => !it.optional || (q.chosen_optional || []).includes(it.id));
 
   async function copy() {
     try {
@@ -229,7 +282,7 @@ export default function QuoteEditor({ id }) {
         company_id: account.company.id, created_by: account.user.id, customer_id: customerId, quote_id: q.id,
         customer_name: q.client_name, address: q.address, scheduled_on: date, start_time: time ? time.slice(0, 5) : null,
         price: totals.total, service: (q.items[0] && q.items[0].service) || "",
-        notes: q.items.map((it) => `${it.description} (${money(lineTotal(it))})`).join(", "), crew_ids: [],
+        notes: jobLines.map((it) => `${it.description} (${fm(lineTotal(it))})`).join(", "), crew_ids: [],
       });
       if (error) throw error;
       setBookOpen(false);
@@ -261,7 +314,7 @@ export default function QuoteEditor({ id }) {
         company_id: account.company.id, created_by: account.user.id, customer_id: customerId, quote_id: q.id,
         property_id: q.property_id || null, customer_name: q.client_name, address: q.address, scheduled_on: null,
         status: "approved", price: totals.total, service: (q.items[0] && q.items[0].service) || "",
-        items: q.items, notes: q.items.map((it) => `${it.description} (${money(lineTotal(it))})`).join(", "), crew_ids: [],
+        items: jobLines, notes: jobLines.map((it) => `${it.description} (${fm(lineTotal(it))})`).join(", "), crew_ids: [],
       };
       let { data: job, error } = await supabase.from("jobs").insert(row).select("id").single();
       if (error && /items|property_id|status|scheduled_on/.test(error.message || "")) {
@@ -308,116 +361,66 @@ export default function QuoteEditor({ id }) {
       )}
       {q.status === "declined" && <p className="auth-msg">The client declined this quote.</p>}
 
-      <section className="panel">
-        <h2>Client</h2>
-        {canEdit && <DoNotServiceWarning client={customers.find((c) => c.id === q.customer_id)} />}
-        <div className="field-grid">
-          <label className="field csearch"><span><User size={14} /> Name</span>
-            <input
-              value={q.client_name}
-              onChange={(e) => { set({ client_name: e.target.value, customer_id: null }); setSuggestOpen(true); }}
-              onFocus={() => setSuggestOpen(true)}
-              onBlur={() => setTimeout(() => setSuggestOpen(false), 150)}
-              disabled={!canEdit}
-              placeholder="Start typing a name"
-              autoComplete="off"
-            />
-            {q.customer_id && <small className="csaved"><Check size={12} /> Saved customer</small>}
-            {canEdit && suggestOpen && !q.customer_id && matches.length > 0 && (
-              <ul className="csuggest">
-                {matches.map((c) => (
-                  <li key={c.id}>
-                    <button
-                      type="button"
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => {
-                        set({ client_name: c.name, phone: c.phone || "", email: c.email || "", address: c.address || "", customer_id: c.id });
-                        setSuggestOpen(false);
-                      }}
-                    >
-                      <span className="avatar sm">{c.name.slice(0, 1).toUpperCase()}</span>
-                      <span className="grow">
-                        <b>{c.name}</b>
-                        <span className="muted small">{[c.phone, c.address].filter(Boolean).join(" · ") || "No phone or address"}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </label>
-          <label className="field"><span><Phone size={14} /> Phone</span>
-            <input type="tel" value={q.phone || ""} onChange={(e) => set({ phone: e.target.value })} disabled={!canEdit} placeholder="Phone" /></label>
-        </div>
-        <label className="field"><span><MapPin size={14} /> Address</span>
-          <input value={q.address || ""} onChange={(e) => set({ address: e.target.value })} disabled={!canEdit} placeholder="Job address" /></label>
-        <label className="field"><span><Mail size={14} /> Email <em className="opt">optional</em></span>
-          <input type="email" value={q.email || ""} onChange={(e) => set({ email: e.target.value })} disabled={!canEdit} placeholder="name@email.com" /></label>
-      </section>
+      <ClientPicker q={q} set={set} customers={customers} canEdit={canEdit} />
 
-      <section className="panel">
-        <h2>What&rsquo;s included</h2>
-        <ul className="qitems">
-          {q.items.map((it, i) => (
-            <li key={it.id} style={{ animationDelay: `${i * 40}ms` }}>
-              <span className="qitem-icon"><SvcIcon k={it.service} /></span>
-              <input className="qdesc" value={it.description} onChange={(e) => setItem(it.id, { description: e.target.value })} disabled={!canEdit} placeholder="Description" />
-              <label className="qnum"><span>Qty</span>
-                <input type="number" inputMode="decimal" min="0" value={it.qty} onChange={(e) => setItem(it.id, { qty: e.target.value })} disabled={!canEdit} /></label>
-              <label className="qnum"><span>Price</span>
-                <input type="number" inputMode="decimal" min="0" step="1" value={it.price} onChange={(e) => setItem(it.id, { price: e.target.value })} disabled={!canEdit} placeholder="0" /></label>
-              <b className="qline">{money(lineTotal(it))}</b>
-              {canEdit && <button className="icon-plain qdel" onClick={() => set({ items: q.items.filter((x) => x.id !== it.id) })} aria-label="Remove line"><Trash2 size={17} /></button>}
-            </li>
-          ))}
-        </ul>
-        {canEdit && (
-          <>
-            <button className="qadd" onClick={() => addItem("")}><Plus size={17} /> Add a line</button>
-            {upsells.length > 0 && (
-              <div className="qupsell">
-                <p><Sparkles size={15} /> {q.items.length ? "Upsell while you're there" : "Pick a service"}</p>
-                <div className="svc-chips">
-                  {upsells.map((sv) => (
-                    <button key={sv.key} className="svc-chip" onClick={() => addItem(sv.key)}>
-                      <SvcIcon k={sv.key} size={18} /> + {sv.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </>
-        )}
-      </section>
+      <QuoteDetails q={q} set={set} canEdit={canEdit} account={account} services={services} setServices={setServices}
+        salespeople={salespeople} setSalespeople={setSalespeople} memory={memory} />
 
-      <section className="panel qtotals">
-        <div className="qrow"><span>Subtotal</span><b>{money(totals.subtotal)}</b></div>
+      <LineItems q={q} set={set} canEdit={canEdit} account={account} memory={memory} services={services} />
+
+      <section className="panel qtotals qb-totals">
+        <div className="qrow"><span>Subtotal</span><b>{fm(totals.subtotal)}</b></div>
+        {totals.optional > 0 && <div className="qrow muted small"><span>Optional add-ons (not in total)</span><span>{fm(totals.optional)}</span></div>}
         <div className="qrow">
-          <span>
-            HST{" "}
+          <span className="qb-inline">Discount
             {canEdit && (
-              <button className={`qtoggle ${Number(q.tax_rate) > 0 ? "on" : ""}`} onClick={() => set({ tax_rate: Number(q.tax_rate) > 0 ? 0 : 0.13 })} role="switch" aria-checked={Number(q.tax_rate) > 0}>
-                <span />
-              </button>
+              <span className="qb-amt">
+                <input type="number" inputMode="decimal" min="0" step="0.01" value={q.discount_value || ""} placeholder="0"
+                  onChange={(e) => set({ discount_value: e.target.value })} aria-label="Discount" />
+                <span className="qseg sm">
+                  <button type="button" className={q.discount_type !== "percent" ? "on" : ""} onClick={() => set({ discount_type: "amount" })}>$</button>
+                  <button type="button" className={q.discount_type === "percent" ? "on" : ""} onClick={() => set({ discount_type: "percent" })}>%</button>
+                </span>
+              </span>
             )}
-            <small className="muted"> {Number(q.tax_rate) > 0 ? `${Math.round(q.tax_rate * 100)}%` : "off"}</small>
           </span>
-          <b>{money(totals.tax)}</b>
+          <b>{totals.discount > 0 ? `−${fm(totals.discount)}` : fm(0)}</b>
         </div>
-        <div className="qrow qgrand"><span>Total</span><b>{money(totals.total)}</b></div>
         <div className="qrow">
-          <span>Deposit on approval</span>
-          <div className="qseg">
-            {[0, 25, 50].map((p) => (
-              <button key={p} className={Number(q.deposit_percent) === p ? "on" : ""} onClick={() => canEdit && set({ deposit_percent: p })} disabled={!canEdit}>
-                {p ? `${p}%` : "None"}
-              </button>
-            ))}
-          </div>
+          <span className="qb-inline">HST
+            {canEdit ? (
+              <span className="qb-amt">
+                <input type="number" inputMode="decimal" min="0" max="100" step="0.5" value={Math.round((Number(q.tax_rate) || 0) * 1000) / 10}
+                  onChange={(e) => set({ tax_rate: (Number(e.target.value) || 0) / 100 })} aria-label="HST rate" />
+                <span className="muted">%</span>
+              </span>
+            ) : <small className="muted"> {Math.round((Number(q.tax_rate) || 0) * 1000) / 10}%</small>}
+          </span>
+          <b>{fm(totals.tax)}</b>
         </div>
-        {totals.deposit > 0 && <div className="qrow"><span className="muted">Deposit due</span><b>{money(totals.deposit)}</b></div>}
-        <label className="field"><span>Note to the client <em className="opt">optional</em></span>
-          <textarea rows={3} value={q.notes || ""} onChange={(e) => set({ notes: e.target.value })} disabled={!canEdit} placeholder="e.g. Includes inside and outside of all windows, screens wiped." /></label>
+        <div className="qrow qgrand"><span>Total</span><b>{fm(totals.total)}</b></div>
+        <div className="qrow">
+          <span className="qb-inline">Deposit required
+            {canEdit && (
+              <span className="qb-amt">
+                <input type="number" inputMode="decimal" min="0" step="0.01"
+                  value={q.deposit_type === "amount" ? q.deposit_amount || "" : q.deposit_percent || ""} placeholder="0"
+                  onChange={(e) => set(q.deposit_type === "amount" ? { deposit_amount: e.target.value } : { deposit_percent: e.target.value })} aria-label="Deposit" />
+                <span className="qseg sm">
+                  <button type="button" className={q.deposit_type !== "amount" ? "on" : ""} onClick={() => set({ deposit_type: "percent" })}>%</button>
+                  <button type="button" className={q.deposit_type === "amount" ? "on" : ""} onClick={() => set({ deposit_type: "amount" })}>$</button>
+                </span>
+              </span>
+            )}
+          </span>
+          <b>{fm(totals.deposit)}</b>
+        </div>
+        <div className="qrow"><span>Balance after deposit</span><b>{fm(totals.balance)}</b></div>
+
+        <label className="field qb-start">
+          <span>Next available start date{q.approve_within_days ? ` if approved within ${q.approve_within_days} days` : ""}</span>
+          <input type="date" value={q.start_date || ""} onChange={(e) => set({ start_date: e.target.value })} disabled={!canEdit} />
+        </label>
       </section>
 
       {msg && <p className={`auth-msg ${/saved|booked/i.test(msg) ? "ok" : ""}`}>{msg}</p>}

@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Check, RotateCcw, ShieldCheck, FileText } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { SERVICE_BY_KEY } from "@/lib/services";
-import { lineTotal, money } from "@/lib/quoteMath";
+import { lineTotal, moneyIn } from "@/lib/quoteMath";
+import { mediaUrl } from "@/lib/quoteBuilder";
 import { fireConfetti } from "@/lib/confetti";
 
 function SignaturePad({ onChange }) {
@@ -112,8 +113,38 @@ export default function PublicQuote({ token }) {
   }
 
   const items = Array.isArray(q.items) ? q.items : [];
-  const deposit = Math.round(Number(q.total) * (Number(q.deposit_percent) / 100) * 100) / 100;
+  // quotes made before the new builder have no stored deposit: work it out from the %
+  const deposit = q.deposit != null && (Number(q.deposit) > 0 || q.deposit_type === "amount")
+    ? Number(q.deposit) : Math.round(Number(q.total) * (Number(q.deposit_percent) / 100) * 100) / 100;
   const first = (q.client_name || "").split(" ")[0];
+  const money = (n) => moneyIn(n, q.currency || "CAD");
+  const cols = { details: true, qty: true, unit: true, ...(q.columns || {}) };
+  const fmtDay = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString("en-CA", { dateStyle: "long" }) : "");
+  const mainItems = items.filter((it) => !it.optional);
+  const optItems = items.filter((it) => it.optional);
+  const Line = ({ it, i }) => {
+    const svc = SERVICE_BY_KEY[it.service];
+    const qty = cols.qty ? Number(it.qty) : 1;
+    return (
+      <li style={{ animationDelay: `${i * 60}ms` }}>
+        <span className="pq-ico">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d={svc ? svc.path : "M4 6h16M4 12h16M4 18h10"} />
+          </svg>
+        </span>
+        <span className="pq-desc">
+          {it.description}
+          {cols.qty && qty !== 1 && <small> × {qty}{cols.unit && it.unit && it.unit !== "each" ? ` ${it.unit}` : ""}</small>}
+          {cols.details && it.details && <span className="pq-details">{it.details}</span>}
+          {it.link && <a className="pq-link" href={it.link} target="_blank" rel="noreferrer">View product</a>}
+          {(it.photos || []).length > 0 && (
+            <span className="pq-photos">{it.photos.map((p) => <a key={p} href={mediaUrl(p)} target="_blank" rel="noreferrer"><img src={mediaUrl(p)} alt="" loading="lazy" /></a>)}</span>
+          )}
+        </span>
+        <b>{money(lineTotal({ ...it, qty }))}</b>
+      </li>
+    );
+  };
 
   return (
     <div className="pq">
@@ -129,29 +160,36 @@ export default function PublicQuote({ token }) {
         <h1 className="pq-title">{first ? `Hi ${first}, here’s your quote` : "Your quote"}</h1>
         {q.address && <p className="pq-addr">{q.address}</p>}
 
+        {q.description && <p className="pq-notes pq-descr">{q.description}</p>}
+
         <ul className="pq-items">
-          {items.map((it, i) => {
-            const svc = SERVICE_BY_KEY[it.service];
-            return (
-              <li key={it.id || i} style={{ animationDelay: `${i * 60}ms` }}>
-                <span className="pq-ico">
-                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d={svc ? svc.path : "M4 6h16M4 12h16M4 18h10"} />
-                  </svg>
-                </span>
-                <span className="pq-desc">{it.description}{Number(it.qty) !== 1 && <small> × {it.qty}</small>}</span>
-                <b>{money(lineTotal(it))}</b>
-              </li>
-            );
-          })}
+          {mainItems.map((it, i) => <Line key={it.id || i} it={it} i={i} />)}
         </ul>
+        {optItems.length > 0 && (
+          <>
+            <h3 className="pq-sub">Optional add-ons <small>not included in the total</small></h3>
+            <ul className="pq-items optional">
+              {optItems.map((it, i) => <Line key={it.id || i} it={it} i={i} />)}
+            </ul>
+          </>
+        )}
 
         <div className="pq-totals">
           <div><span>Subtotal</span><span>{money(q.subtotal)}</span></div>
+          {Number(q.discount) > 0 && <div><span>Discount</span><span>−{money(q.discount)}</span></div>}
           {Number(q.tax) > 0 && <div><span>HST ({Math.round(Number(q.tax_rate) * 100)}%)</span><span>{money(q.tax)}</span></div>}
           <div className="pq-grand"><span>Total</span><b>{money(q.total)}</b></div>
-          {deposit > 0 && <div className="pq-dep"><span>Deposit to book ({Number(q.deposit_percent)}%)</span><b>{money(deposit)}</b></div>}
+          {deposit > 0 && <div className="pq-dep"><span>Deposit to book{q.deposit_type !== "amount" && Number(q.deposit_percent) ? ` (${Number(q.deposit_percent)}%)` : ""}</span><b>{money(deposit)}</b></div>}
+          {deposit > 0 && <div><span>Balance after deposit</span><span>{money(Number(q.total) - deposit)}</span></div>}
         </div>
+
+        {(q.start_date || q.valid_until || q.salesperson_name) && (
+          <div className="pq-meta">
+            {q.start_date && <p><b>Next available start:</b> {fmtDay(q.start_date)}{q.approve_within_days ? ` if approved within ${q.approve_within_days} days` : ""}</p>}
+            {q.valid_until && <p><b>Quote valid until:</b> {fmtDay(q.valid_until)}</p>}
+            {q.salesperson_name && <p><b>Your contact:</b> {q.salesperson_name}</p>}
+          </div>
+        )}
 
         {q.notes && <p className="pq-notes">{q.notes}</p>}
 

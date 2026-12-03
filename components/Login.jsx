@@ -79,7 +79,9 @@ export default function Login() {
         });
         if (error) throw error;
         if (!data.session) {
-          setMsg("Check your email to confirm your account, then sign in.");
+          // Supabase answers this way when the email already has an account.
+          const exists = data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0;
+          setMsg(exists ? "You already have an account with that email. Sign in instead." : "Account created. Sign in to continue.");
           setMode("signin");
           return;
         }

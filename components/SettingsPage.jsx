@@ -40,7 +40,7 @@ export default function SettingsPage() {
               onClick={() => save({ theme: t.key }, `${t.label} theme on`)}
               aria-pressed={settings.theme === t.key}
             >
-              <div className={`theme-thumb thumb-${t.key}`}><ThemeScene theme={t.key} /></div>
+              <div className={`theme-thumb thumb-${t.key}`}><ThemeScene theme={t.key} small /></div>
               <div className="theme-name">
                 <b>{t.label}</b>
                 {settings.theme === t.key && <Check size={18} />}

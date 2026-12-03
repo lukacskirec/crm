@@ -5,11 +5,11 @@ import { themeOf } from "@/lib/themes";
 // Full-screen scenes drawn with SVG shapes and gradients. Both are original artwork.
 
 // The scene on its own (used for the small previews in Settings).
-export function ThemeScene({ theme }) {
+export function ThemeScene({ theme, small = false }) {
   const t = themeOf(theme);
   if (t.backdrop === "neon") return <NeonNights />;
   if (t.backdrop === "storm") return <StormDrop />;
-  if (t.backdrop === "image" && t.image) return <PictureScene src={t.image} />;
+  if (t.backdrop === "image" && t.image) return <PictureScene src={small && t.thumb ? t.thumb : t.image} lazy={small} />;
   return null; // "sky": each screen draws the default look itself
 }
 
@@ -21,10 +21,10 @@ export default function ThemeBackdrop({ theme }) {
 }
 
 // A photo theme: covers the screen, with a dark wash so text stays readable.
-function PictureScene({ src }) {
+function PictureScene({ src, lazy = false }) {
   return (
     <div className="theme-photo">
-      <img src={src} alt="" decoding="async" />
+      <img src={src} alt="" decoding="async" loading={lazy ? "lazy" : undefined} />
       <div className="theme-photo-shade" />
     </div>
   );

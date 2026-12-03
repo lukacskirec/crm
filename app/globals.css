@@ -536,6 +536,7 @@ input, textarea { font: inherit; font-size: 16px; }
 .theme-card.on { border-color: var(--blue); box-shadow: 0 0 0 4px color-mix(in srgb, var(--blue) 25%, transparent); }
 .theme-thumb { height: 120px; border-radius: 12px; overflow: hidden; position: relative; }
 .theme-thumb svg { width: 100%; height: 100%; display: block; }
+.theme-thumb .theme-photo-shade { background: linear-gradient(180deg, transparent 40%, rgba(5,8,18,.45)); }
 .thumb-default { background: radial-gradient(90% 70% at 15% 0%, rgba(14,165,233,.8), transparent 60%),
   radial-gradient(80% 60% at 95% 5%, rgba(59,130,246,.7), transparent 62%), linear-gradient(180deg, #0c2a4d, #0b1220); }
 .theme-name { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }

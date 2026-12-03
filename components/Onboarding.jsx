@@ -5,7 +5,11 @@ import { useRouter } from "next/navigation";
 import {
   Sparkles, Home, Droplets, TreePine, Leaf, Lightbulb, Snowflake, Plus,
   FileText, CalendarDays, Receipt, Repeat, MapPin, Users, User, ArrowLeft, Check, Loader2,
+  ArrowRight, Building2, UsersRound,
 } from "lucide-react";
+import AuthScene from "@/components/AuthScene";
+import AuthField from "@/components/AuthField";
+import { fireConfetti } from "@/lib/confetti";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
 import CrewlyLogo from "@/components/CrewlyLogo";
 
@@ -20,9 +24,15 @@ const SERVICES = [
   { key: "other", label: "Other", icon: Plus },
 ];
 const TEAM = [
-  { key: "solo", label: "Just me", icon: User },
-  { key: "small", label: "2–5 people", icon: Users },
-  { key: "large", label: "6+ people", icon: Users },
+  { key: "solo", label: "Just me", hint: "Solo operator", icon: User },
+  { key: "small", label: "2–5 people", hint: "A small crew", icon: Users },
+  { key: "large", label: "6+ people", hint: "Multiple crews", icon: UsersRound },
+];
+const TITLES = [
+  ["Let\u2019s build your", "Crewly"],
+  ["What do you", "offer?"],
+  ["How big is your", "crew?"],
+  ["What should we", "turn on?"],
 ];
 const FEATURES = [
   { key: "door_to_door", label: "Door-to-door map", icon: MapPin },
@@ -46,6 +56,7 @@ export default function Onboarding() {
   const [features, setFeatures] = useState(["door_to_door", "quotes", "scheduling", "invoicing"]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [built, setBuilt] = useState(-1); // -1 = not finished; 0..n = build steps ticked
 
   useEffect(() => {
     if (!hasSupabase) {
@@ -90,96 +101,153 @@ export default function Onboarding() {
       setBusy(false);
       return;
     }
-    router.replace("/dashboard");
+    // Celebrate: tick through what we just set up, then go to the dashboard.
+    setBuilt(0);
+    [1, 2, 3, 4].forEach((n, i) => setTimeout(() => setBuilt(n), 450 * (i + 1)));
+    setTimeout(() => fireConfetti({ count: 180 }), 1900);
+    setTimeout(() => router.replace("/dashboard"), 3400);
   }
 
-  if (!user) return <div className="auth"><Loader2 className="spin" /></div>;
+  if (!user) return <div className="auth2"><AuthScene /><Loader2 className="spin center-spin" /></div>;
+
+  const name = business.trim() || "Your business";
+  const initials = name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
+
+  if (built >= 0) {
+    const steps = [
+      `Creating ${name}`,
+      `Setting up ${services.length} service${services.length === 1 ? "" : "s"}`,
+      features.includes("door_to_door") ? "Dropping you on the door-to-door map" : "Turning on your tools",
+      "Building your dashboard",
+    ];
+    return (
+      <div className="auth2">
+        <AuthScene />
+        <div className="obuild">
+          <div className="obiz-icon big pop">{initials}</div>
+          <h1>{built >= 4 ? `Welcome to Crewly, ${fullName.trim().split(" ")[0] || "boss"}!` : "Setting things up\u2026"}</h1>
+          <ul>
+            {steps.map((t, i) => (
+              <li key={t} className={built > i ? "done" : built === i ? "now" : ""}>
+                <span className="obuild-dot">{built > i ? <Check size={14} /> : <Loader2 size={14} className="spin" />}</span>
+                {t}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    );
+  }
+
+  const [t1, t2] = TITLES[step];
 
   return (
-    <div className="onb">
-      <div className="onb-top">
-        {step > 0 ? (
-          <button className="icon-plain" onClick={() => go(step - 1)} aria-label="Back"><ArrowLeft size={22} /></button>
-        ) : <span style={{ width: 44 }} />}
-        <div className="progress"><div style={{ width: `${((step + 1) / STEPS) * 100}%` }} /></div>
-        <span className="muted small">{step + 1}/{STEPS}</span>
-      </div>
+    <div className="auth2">
+      <AuthScene />
+      <div className="onb2">
+        <div className="onb2-top">
+          {step > 0 ? (
+            <button className="icon-plain" onClick={() => go(step - 1)} aria-label="Back"><ArrowLeft size={22} /></button>
+          ) : <CrewlyLogo size={36} className="auth-logo" />}
+          <div className="odots">
+            {Array.from({ length: STEPS }).map((_, i) => (
+              <span key={i} className={i < step ? "done" : i === step ? "now" : ""} />
+            ))}
+          </div>
+          <span className="muted small">{step + 1} of {STEPS}</span>
+        </div>
 
-      <div key={step} className={`onb-step ${dir > 0 ? "in-right" : "in-left"}`}>
-        {step === 0 && (
-          <>
-            <CrewlyLogo size={48} className="auth-logo onb-logo" />
-            <h1>Let&rsquo;s set up your business on Crewly</h1>
-            <p className="muted">This takes about 30 seconds.</p>
-            <label className="field">
-              <span>Business name</span>
-              <input value={business} onChange={(e) => setBusiness(e.target.value)} placeholder="Wazey Window Cleaning" autoFocus />
-            </label>
-            <label className="field">
-              <span>Your name</span>
-              <input value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="Lucas" />
-            </label>
-            <button className="link" onClick={() => router.push("/join")}>Joining someone else&rsquo;s team? Use an invite code</button>
-          </>
-        )}
+        <div key={step} className={`onb2-step ${dir > 0 ? "in-right" : "in-left"}`}>
+          <h1 className="otitle">
+            <span>{t1}</span> <em>{t2}</em>
+          </h1>
 
-        {step === 1 && (
-          <>
-            <h1>What services do you offer?</h1>
-            <p className="muted">Pick all that apply. We&rsquo;ll set up job types for you.</p>
-            <div className="cards">
-              {SERVICES.map(({ key, label, icon: Icon }) => (
-                <button key={key} className={`card ${services.includes(key) ? "on" : ""}`} onClick={() => toggle(services, setServices, key)}>
-                  {services.includes(key) && <Check size={16} className="tick" />}
-                  <Icon size={28} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
+          {step === 0 && (
+            <>
+              <p className="muted">Takes about 30 seconds. You can change all of this later.</p>
+              <div className="obiz">
+                <div className="obiz-icon" key={initials}>{initials || <Building2 size={22} />}</div>
+                <div>
+                  <b>{name}</b>
+                  <span className="muted small">{fullName.trim() ? `Owner: ${fullName.trim()}` : "Your crew\u2019s new home"}</span>
+                </div>
+              </div>
+              <AuthField icon={Building2} label="Business name" value={business} onChange={setBusiness} autoFocus />
+              <AuthField icon={User} label="Your name" value={fullName} onChange={setFullName} />
+              <button className="link" onClick={() => router.push("/join")}>Joining someone else&rsquo;s team? Use an invite code</button>
+            </>
+          )}
 
-        {step === 2 && (
-          <>
-            <h1>How big is your team?</h1>
-            <p className="muted">You can add teammates later.</p>
-            <div className="cards one">
-              {TEAM.map(({ key, label, icon: Icon }) => (
-                <button key={key} className={`card row ${team === key ? "on" : ""}`} onClick={() => setTeam(key)}>
-                  <Icon size={24} /> <span>{label}</span>
-                  {team === key && <Check size={18} className="tick" />}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
+          {step === 1 && (
+            <>
+              <p className="muted">Pick everything you do. We&rsquo;ll set up job types and pricing for each.</p>
+              <div className="ocards">
+                {SERVICES.map(({ key, label, icon: Icon }, i) => {
+                  const on = services.includes(key);
+                  return (
+                    <button key={key} style={{ animationDelay: `${i * 45}ms` }} className={`ocard ${on ? "on" : ""}`} onClick={() => toggle(services, setServices, key)}>
+                      <span className="ocard-icon" key={on ? "on" : "off"}><Icon size={24} /></span>
+                      <span>{label}</span>
+                      <span className="ocheck"><Check size={14} /></span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
 
-        {step === 3 && (
-          <>
-            <h1>What do you want turned on?</h1>
-            <p className="muted">Turn things on or off anytime.</p>
-            <div className="cards">
-              {FEATURES.map(({ key, label, icon: Icon }) => (
-                <button key={key} className={`card ${features.includes(key) ? "on" : ""}`} onClick={() => toggle(features, setFeatures, key)}>
-                  {features.includes(key) && <Check size={16} className="tick" />}
-                  <Icon size={28} />
-                  <span>{label}</span>
-                </button>
-              ))}
-            </div>
-            {err && <p className="auth-msg">{err}</p>}
-          </>
-        )}
-      </div>
+          {step === 2 && (
+            <>
+              <p className="muted">You can invite teammates anytime.</p>
+              <div className="ocards one">
+                {TEAM.map(({ key, label, hint, icon: Icon }, i) => {
+                  const on = team === key;
+                  return (
+                    <button key={key} style={{ animationDelay: `${i * 70}ms` }} className={`ocard row ${on ? "on" : ""}`} onClick={() => setTeam(key)}>
+                      <span className="ocard-icon" key={on ? "on" : "off"}><Icon size={24} /></span>
+                      <span className="grow"><b>{label}</b><span className="muted small">{hint}</span></span>
+                      <span className="ocheck"><Check size={14} /></span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          )}
 
-      <div className="onb-bottom">
-        <button
-          className="primary"
-          disabled={!canNext || busy}
-          onClick={() => (step < STEPS - 1 ? go(step + 1) : finish())}
-        >
-          {busy ? <Loader2 size={20} className="spin" /> : step < STEPS - 1 ? "Continue" : "Finish setup"}
-        </button>
+          {step === 3 && (
+            <>
+              <p className="muted">Flip things on or off anytime in Settings.</p>
+              <div className="otoggles">
+                {FEATURES.map(({ key, label, icon: Icon }, i) => {
+                  const on = features.includes(key);
+                  return (
+                    <button key={key} style={{ animationDelay: `${i * 50}ms` }} className={`otoggle ${on ? "on" : ""}`} onClick={() => toggle(features, setFeatures, key)} role="switch" aria-checked={on}>
+                      <span className="ocard-icon small"><Icon size={19} /></span>
+                      <span className="grow">{label}</span>
+                      <span className="oswitch"><span /></span>
+                    </button>
+                  );
+                })}
+              </div>
+              {err && <p className="auth-msg">{err}</p>}
+            </>
+          )}
+        </div>
+
+        <div className="onb2-bottom">
+          <button
+            className="abtn"
+            disabled={!canNext || busy}
+            onClick={() => (step < STEPS - 1 ? go(step + 1) : finish())}
+          >
+            {busy ? <Loader2 size={20} className="spin" /> : (
+              <>
+                {step < STEPS - 1 ? "Continue" : "Launch my Crewly"}
+                <ArrowRight size={19} className="abtn-arrow" />
+              </>
+            )}
+          </button>
+        </div>
       </div>
     </div>
   );

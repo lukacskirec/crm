@@ -2,9 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, MailCheck } from "lucide-react";
+import { Loader2, MailCheck, Mail, Lock, User, ArrowRight, MapPin, FileText, CalendarCheck, Sparkles } from "lucide-react";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
 import CrewlyLogo from "@/components/CrewlyLogo";
+import AuthScene from "@/components/AuthScene";
+import AuthField from "@/components/AuthField";
+
+const WORDS = ["Knock.", "Quote.", "Schedule.", "Get paid."];
 
 export default function Login() {
   const router = useRouter();
@@ -15,6 +19,18 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [resetSent, setResetSent] = useState(false);
+  const [shake, setShake] = useState(0);
+  const [word, setWord] = useState(0);
+
+  // Cycle the headline word.
+  useEffect(() => {
+    const t = setInterval(() => setWord((w) => (w + 1) % WORDS.length), 2200);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    if (msg && !msg.startsWith("Check your email")) setShake((n) => n + 1);
+  }, [msg]);
   const [cooldownUntil, setCooldownUntil] = useState(0);
   const [, tick] = useState(0);
   const cooldown = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
@@ -105,78 +121,98 @@ export default function Login() {
     setResetSent(false);
   }
 
-  if (mode === "forgot") {
-    return (
-      <div className="auth">
-        <div className="auth-card glass">
-          <CrewlyLogo size={56} className="auth-logo" />
-          <h1>Reset your password</h1>
-          <p className="muted">Enter your email and we&rsquo;ll send you a link to pick a new password.</p>
-          <form onSubmit={sendReset}>
-            <label className="field">
-              <span>Email</span>
-              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" autoFocus />
-            </label>
-            {msg && <p className="auth-msg">{msg}</p>}
-            {resetSent && (
-              <p className="auth-msg ok">
-                <MailCheck size={16} style={{ verticalAlign: -3, marginRight: 6 }} />
-                If there&rsquo;s an account for that email, we&rsquo;ve sent a link to reset your password. Check your inbox (and spam).
-              </p>
-            )}
-            <button className="primary" disabled={busy || cooldown > 0 || !email.trim()}>
-              {busy ? <Loader2 size={20} className="spin" /> : cooldown > 0 ? `Send again in ${cooldown}s` : resetSent ? "Send again" : "Send reset link"}
-            </button>
-          </form>
-          <button className="link" onClick={goSignIn}>Back to sign in</button>
-        </div>
+  const hero = (
+    <section className="ahero">
+      <div className="ahero-brand">
+        <CrewlyLogo size={44} className="auth-logo" />
+        <span>Crewly</span>
       </div>
-    );
-  }
+      <h1 className="ahero-title">
+        One app to{" "}
+        <span className="ahero-word" key={word}>{WORDS[word]}</span>
+      </h1>
+      <p className="ahero-sub">Door-to-door, quotes, jobs and payments for home service crews. All in one place.</p>
+      <ul className="ahero-chips">
+        <li style={{ animationDelay: ".35s" }}><MapPin size={16} /> Door-to-door map</li>
+        <li style={{ animationDelay: ".5s" }}><FileText size={16} /> Instant quotes</li>
+        <li style={{ animationDelay: ".65s" }}><CalendarCheck size={16} /> Crew schedule</li>
+      </ul>
+    </section>
+  );
+
+  const isAuth = mode === "signin" || mode === "signup";
 
   return (
-    <div className="auth">
-      <div className="auth-card glass">
-        <CrewlyLogo size={56} className="auth-logo" />
-        <h1>{mode === "signup" ? "Create your Crewly account" : "Welcome back to Crewly"}</h1>
-        <p className="muted">
-          {mode === "signup" ? "Set up your crew in under a minute." : "Sign in to Crewly."}
-        </p>
-        <form onSubmit={submit}>
-          {mode === "signup" && (
-            <label className="field">
-              <span>Your name</span>
-              <input value={name} onChange={(e) => setName(e.target.value)} required autoComplete="name" />
-            </label>
+    <div className="auth2">
+      <AuthScene />
+      <div className="auth2-wrap">
+        {hero}
+        <div className={`acard ${shake ? "shake" : ""}`} key={`card-${shake}`}>
+          {isAuth ? (
+            <>
+              <div className="aseg" data-mode={mode}>
+                <span className="aseg-pill" />
+                <button type="button" className={mode === "signin" ? "on" : ""} onClick={() => { setMode("signin"); setMsg(""); }}>Sign in</button>
+                <button type="button" className={mode === "signup" ? "on" : ""} onClick={() => { setMode("signup"); setMsg(""); }}>Create account</button>
+              </div>
+              <div className="acard-body" key={mode}>
+                <h2>{mode === "signup" ? "Start your crew" : "Welcome back"}</h2>
+                <p className="muted">{mode === "signup" ? "Free to start. Set up takes under a minute." : "Good to see you. Let\u2019s get to work."}</p>
+                <form onSubmit={submit}>
+                  {mode === "signup" && (
+                    <AuthField icon={User} label="Your name" value={name} onChange={setName} required autoComplete="name" />
+                  )}
+                  <AuthField icon={Mail} label="Email" type="email" value={email} onChange={setEmail} required autoComplete="email" />
+                  <AuthField
+                    icon={Lock}
+                    label="Password"
+                    type="password"
+                    value={password}
+                    onChange={setPassword}
+                    required
+                    minLength={mode === "signup" ? 8 : 6}
+                    autoComplete={mode === "signup" ? "new-password" : "current-password"}
+                  />
+                  {mode === "signin" && (
+                    <button type="button" className="forgot-link" onClick={() => { setMode("forgot"); setMsg(""); }}>
+                      Forgot password?
+                    </button>
+                  )}
+                  {mode === "signup" && <p className="afine">At least 8 characters.</p>}
+                  {msg && <p className={`auth-msg ${msg.startsWith("Check your email") ? "ok" : ""}`}>{msg}</p>}
+                  <button className="abtn" disabled={busy}>
+                    {busy ? <Loader2 size={20} className="spin" /> : (
+                      <>
+                        {mode === "signup" ? "Create account" : "Sign in"}
+                        <ArrowRight size={19} className="abtn-arrow" />
+                      </>
+                    )}
+                  </button>
+                </form>
+              </div>
+            </>
+          ) : (
+            <div className="acard-body" key="forgot">
+              <div className="aicon-badge"><Sparkles size={22} /></div>
+              <h2>Reset your password</h2>
+              <p className="muted">Enter your email and we&rsquo;ll send you a link to pick a new one.</p>
+              <form onSubmit={sendReset}>
+                <AuthField icon={Mail} label="Email" type="email" value={email} onChange={setEmail} required autoComplete="email" autoFocus />
+                {msg && <p className="auth-msg">{msg}</p>}
+                {resetSent && (
+                  <p className="auth-msg ok">
+                    <MailCheck size={16} style={{ verticalAlign: -3, marginRight: 6 }} />
+                    If there&rsquo;s an account for that email, we&rsquo;ve sent a reset link. Check your inbox (and spam).
+                  </p>
+                )}
+                <button className="abtn" disabled={busy || cooldown > 0 || !email.trim()}>
+                  {busy ? <Loader2 size={20} className="spin" /> : cooldown > 0 ? `Send again in ${cooldown}s` : resetSent ? "Send again" : "Send reset link"}
+                </button>
+              </form>
+              <button className="link" onClick={goSignIn}>Back to sign in</button>
+            </div>
           )}
-          <label className="field">
-            <span>Email</span>
-            <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" />
-          </label>
-          <label className="field">
-            <span>Password</span>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={mode === "signup" ? 8 : 6}
-              autoComplete={mode === "signup" ? "new-password" : "current-password"}
-            />
-          </label>
-          {mode === "signin" && (
-            <button type="button" className="forgot-link" onClick={() => { setMode("forgot"); setMsg(""); }}>
-              Forgot password?
-            </button>
-          )}
-          {msg && <p className="auth-msg">{msg}</p>}
-          <button className="primary" disabled={busy}>
-            {busy ? <Loader2 size={20} className="spin" /> : mode === "signup" ? "Create account" : "Sign in"}
-          </button>
-        </form>
-        <button className="link" onClick={() => { setMode(mode === "signup" ? "signin" : "signup"); setMsg(""); }}>
-          {mode === "signup" ? "Already have an account? Sign in" : "New here? Create an account"}
-        </button>
+        </div>
       </div>
     </div>
   );

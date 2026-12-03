@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, Plus, MapPin, Users, CalendarClock, Receipt, Check, Clock } from "lucide-react";
@@ -27,6 +27,7 @@ export default function JobsPage() {
   const [rescheduling, setRescheduling] = useState(null);
   const [openId, setOpenId] = useState(null);
   const [msg, setMsg] = useState("");
+  const handledUrl = useRef(null); // act on ?new / ?open only once per address
 
   const cloud = account && account.mode === "cloud";
   const canWrite = canWriteWork(account);
@@ -58,6 +59,9 @@ export default function JobsPage() {
   // /jobs?new=1&customer=<id> opens the form for that client; /jobs?open=<id> highlights a job
   useEffect(() => {
     if (!jobs) return;
+    const key = params.toString();
+    if (handledUrl.current === key) return;
+    handledUrl.current = key;
     const open = params.get("open");
     if (open) {
       setOpenId(open);

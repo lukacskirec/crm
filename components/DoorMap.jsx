@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Search, SlidersHorizontal, Info, Route, Plus, Sparkles, Layers,
   LocateFixed, X, Trash2, Phone, Clock, MapPin, LogOut, Users, LayoutGrid, Box,
-  Mail, DollarSign, CalendarClock, Wrench, User, Crosshair,
+  Mail, DollarSign, CalendarClock, Wrench, User, Crosshair, CalendarCheck, FileText, Loader2, Check,
 } from "lucide-react";
 import { STATUSES, STATUS_BY_KEY, RANGES, inRange, distanceM, timeAgo } from "@/lib/statuses";
 import { SERVICES, SERVICE_BY_KEY, STATUS_PATHS } from "@/lib/services";
@@ -13,6 +13,7 @@ import {
   loadLocal, saveLocal, loadCloud, upsertCloud, deleteCloud, fromRow, newId, samplePins,
 } from "@/lib/store";
 import { supabase, getAccount } from "@/lib/supabase";
+import { bookSoldPin, splitDateTime } from "@/lib/booking";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 // Satellite photos come from Esri (free). With an ArcGIS key set, it uses the
@@ -564,6 +565,25 @@ export default function DoorMap() {
     return companyServices.length === 1 ? companyServices[0].key : "";
   }
 
+  const [booking, setBooking] = useState(false);
+  async function bookPin(pin) {
+    const acc = accountRef.current;
+    if (!acc || acc.mode !== "cloud") return flash("Sign in to book jobs");
+    setBooking(true);
+    try {
+      // make sure the pin itself is saved first
+      dirtyRef.current.delete(pin.id);
+      await upsertCloud([pin], acc.company.id, acc.user.id);
+      const ids = await bookSoldPin(pin, acc);
+      updatePin(pin.id, ids);
+      flash(ids.jobId ? "Booked! It's on the schedule" : "Customer saved");
+    } catch (e) {
+      flash("Couldn't book it: " + (e.message || "try again"));
+    } finally {
+      setBooking(false);
+    }
+  }
+
   async function recheckAddress(pin) {
     flash("Checking the address from GPS…");
     const address = await reverseGeocode(pin.lng, pin.lat);
@@ -885,6 +905,30 @@ export default function DoorMap() {
                     <input type="datetime-local" value={selected.scheduledAt || ""} onChange={(e) => updatePin(selected.id, { scheduledAt: e.target.value })} />
                   </label>
                 </div>
+
+                {(selected.status === "sold" || selected.status === "client") && (
+                  <div className="sold-box">
+                    {selected.jobId && selected.scheduledAt ? (
+                      <p className="sold-ok">
+                        <CalendarCheck size={18} /> On the schedule ·{" "}
+                        {new Date(selected.scheduledAt).toLocaleString("en-CA", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                      </p>
+                    ) : selected.customerId ? (
+                      <p className="sold-ok"><Check size={18} /> Saved to customers</p>
+                    ) : (
+                      <p className="muted small">{selected.scheduledAt ? "Save the customer and put this job on the schedule in one tap." : "Pick a scheduled date above to also put it on the schedule."}</p>
+                    )}
+                    <div className="sold-actions">
+                      <button className="sold-btn book" onClick={() => bookPin(selected)} disabled={booking}>
+                        {booking ? <Loader2 size={18} className="spin" /> : <CalendarCheck size={18} />}
+                        {selected.jobId ? "Update booking" : splitDateTime(selected.scheduledAt).date ? "Book job" : "Save customer"}
+                      </button>
+                      <button className="sold-btn quote" onClick={() => router.push(`/quotes/new?pin=${selected.id}`)}>
+                        <FileText size={18} /> Make a quote
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <label className="field">
                   <span><Mail size={14} /> Email <em className="opt">optional</em></span>

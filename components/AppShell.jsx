@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutGrid, Clock, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
-  ChevronDown, Briefcase, TrendingUp,
+  ChevronDown, Briefcase, TrendingUp, FileText,
 } from "lucide-react";
 import { supabase, getAccount } from "@/lib/supabase";
 import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme, lastTheme } from "@/lib/settings";
@@ -17,6 +17,7 @@ export const PAGE_ICONS = {
   today: Clock,
   schedule: CalendarDays,
   customers: Contact,
+  quotes: FileText,
   map: MapPin,
   team: Users,
   settings: Cog,
@@ -24,7 +25,7 @@ export const PAGE_ICONS = {
 
 const GROUPS = [
   { key: "work", label: "Work", icon: Briefcase, items: ["today", "schedule"] },
-  { key: "sales", label: "Sales", icon: TrendingUp, items: ["customers", "map"] },
+  { key: "sales", label: "Sales", icon: TrendingUp, items: ["customers", "quotes", "map"] },
   { key: "people", label: "Team", icon: Users, items: ["team"] },
 ];
 

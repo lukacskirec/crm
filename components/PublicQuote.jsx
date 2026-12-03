@@ -1,0 +1,189 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { Loader2, Check, RotateCcw, ShieldCheck, FileText } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { SERVICE_BY_KEY } from "@/lib/services";
+import { lineTotal, money } from "@/lib/quoteMath";
+import { fireConfetti } from "@/lib/confetti";
+
+function SignaturePad({ onChange }) {
+  const ref = useRef(null);
+  const drawing = useRef(false);
+  const last = useRef(null);
+  const [empty, setEmpty] = useState(true);
+
+  useEffect(() => {
+    const cv = ref.current;
+    const fit = () => {
+      const r = cv.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cv.width = r.width * dpr;
+      cv.height = r.height * dpr;
+      const ctx = cv.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.strokeStyle = "#0f172a";
+      ctx.lineWidth = 2.6;
+    };
+    fit();
+    const ro = new ResizeObserver(() => { fit(); setEmpty(true); onChange(""); });
+    ro.observe(cv);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const pos = (e) => {
+    const r = ref.current.getBoundingClientRect();
+    return [e.clientX - r.left, e.clientY - r.top];
+  };
+  function down(e) {
+    e.preventDefault();
+    ref.current.setPointerCapture(e.pointerId);
+    drawing.current = true;
+    last.current = pos(e);
+  }
+  function move(e) {
+    if (!drawing.current) return;
+    const ctx = ref.current.getContext("2d");
+    const p = pos(e);
+    ctx.beginPath();
+    ctx.moveTo(last.current[0], last.current[1]);
+    ctx.lineTo(p[0], p[1]);
+    ctx.stroke();
+    last.current = p;
+    if (empty) setEmpty(false);
+  }
+  function up() {
+    if (!drawing.current) return;
+    drawing.current = false;
+    onChange(ref.current.toDataURL("image/png"));
+  }
+  function clear() {
+    const cv = ref.current;
+    cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+    setEmpty(true);
+    onChange("");
+  }
+
+  return (
+    <div className="pq-sig">
+      <canvas ref={ref} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerLeave={up} aria-label="Sign here" />
+      {empty && <span className="pq-sig-hint">Sign here with your finger</span>}
+      <span className="pq-sig-line" />
+      {!empty && <button type="button" className="pq-clear" onClick={clear}><RotateCcw size={14} /> Clear</button>}
+    </div>
+  );
+}
+
+export default function PublicQuote({ token }) {
+  const [q, setQ] = useState(undefined);
+  const [name, setName] = useState("");
+  const [sig, setSig] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    supabase.rpc("get_public_quote", { p_token: token }).then(({ data, error }) => setQ(error ? null : data));
+  }, [token]);
+
+  async function respond(accept) {
+    setBusy(true);
+    setErr("");
+    const { data, error } = await supabase.rpc("respond_to_quote", { p_token: token, p_accept: accept, p_name: name, p_signature: sig });
+    setBusy(false);
+    if (error) return setErr(error.message);
+    setQ({ ...q, status: data, signed_name: name, approved_at: new Date().toISOString() });
+    if (data === "accepted") setTimeout(() => fireConfetti({ count: 200 }), 150);
+  }
+
+  if (q === undefined) return <div className="pq"><Loader2 className="spin pq-center" /></div>;
+  if (!q) {
+    return (
+      <div className="pq">
+        <div className="pq-card pq-missing">
+          <FileText size={34} />
+          <h1>Quote not found</h1>
+          <p>This link may be old. Ask the business to send it again.</p>
+        </div>
+      </div>
+    );
+  }
+
+  const items = Array.isArray(q.items) ? q.items : [];
+  const deposit = Math.round(Number(q.total) * (Number(q.deposit_percent) / 100) * 100) / 100;
+  const first = (q.client_name || "").split(" ")[0];
+
+  return (
+    <div className="pq">
+      <div className="pq-card">
+        <header className="pq-head">
+          <div className="pq-logo">{(q.company || "?").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</div>
+          <div>
+            <b>{q.company}</b>
+            <span>Quote{q.sent_at ? ` · ${new Date(q.sent_at).toLocaleDateString("en-CA", { dateStyle: "medium" })}` : ""}</span>
+          </div>
+        </header>
+
+        <h1 className="pq-title">{first ? `Hi ${first}, here’s your quote` : "Your quote"}</h1>
+        {q.address && <p className="pq-addr">{q.address}</p>}
+
+        <ul className="pq-items">
+          {items.map((it, i) => {
+            const svc = SERVICE_BY_KEY[it.service];
+            return (
+              <li key={it.id || i} style={{ animationDelay: `${i * 60}ms` }}>
+                <span className="pq-ico">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d={svc ? svc.path : "M4 6h16M4 12h16M4 18h10"} />
+                  </svg>
+                </span>
+                <span className="pq-desc">{it.description}{Number(it.qty) !== 1 && <small> × {it.qty}</small>}</span>
+                <b>{money(lineTotal(it))}</b>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="pq-totals">
+          <div><span>Subtotal</span><span>{money(q.subtotal)}</span></div>
+          {Number(q.tax) > 0 && <div><span>HST ({Math.round(Number(q.tax_rate) * 100)}%)</span><span>{money(q.tax)}</span></div>}
+          <div className="pq-grand"><span>Total</span><b>{money(q.total)}</b></div>
+          {deposit > 0 && <div className="pq-dep"><span>Deposit to book ({Number(q.deposit_percent)}%)</span><b>{money(deposit)}</b></div>}
+        </div>
+
+        {q.notes && <p className="pq-notes">{q.notes}</p>}
+
+        {q.status === "accepted" ? (
+          <div className="pq-done">
+            <div className="pq-check"><Check size={30} /></div>
+            <h2>Approved, thank you{q.signed_name ? `, ${q.signed_name.split(" ")[0]}` : ""}!</h2>
+            <p>{q.company} has your approval and will reach out to book your date{deposit > 0 ? ` and collect the ${money(deposit)} deposit` : ""}.</p>
+          </div>
+        ) : q.status === "declined" ? (
+          <div className="pq-done declined">
+            <h2>Quote declined</h2>
+            <p>No problem. If you change your mind, just reach out to {q.company}.</p>
+          </div>
+        ) : (
+          <div className="pq-approve">
+            <h2>Approve &amp; sign</h2>
+            <label className="pq-field">
+              <span>Your full name</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Full name" />
+            </label>
+            <SignaturePad onChange={setSig} />
+            {err && <p className="pq-err">{err}</p>}
+            <button className="pq-btn" disabled={busy || !name.trim() || !sig} onClick={() => respond(true)}>
+              {busy ? <Loader2 size={20} className="spin" /> : <><Check size={20} /> Approve {money(q.total)}</>}
+            </button>
+            <p className="pq-legal"><ShieldCheck size={14} /> By signing you approve this quote from {q.company}.</p>
+            <button className="pq-decline" onClick={() => respond(false)} disabled={busy}>Decline quote</button>
+          </div>
+        )}
+      </div>
+      <p className="pq-foot">Sent with Crewly</p>
+    </div>
+  );
+}

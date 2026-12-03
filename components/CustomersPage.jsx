@@ -141,7 +141,9 @@ const cleanExtras = (rows) =>
 
 // One extra phone or email: label menu, the value, and a remove button.
 function ExtraRows({ rows, labels, type, onChange, addText }) {
-  const update = (i, patch) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  // onChange gets a function of the latest rows, so quick taps never undo each other
+  const change = (fn) => onChange(fn);
+  const update = (i, patch) => change((cur) => cur.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
     <>
       {rows.map((r, i) => (
@@ -151,12 +153,12 @@ function ExtraRows({ rows, labels, type, onChange, addText }) {
           </select>
           <input type={type} value={r.value} onChange={(e) => update(i, { value: e.target.value })}
             autoFocus={!r.value && i === rows.length - 1} aria-label={`${r.label} ${type === "tel" ? "phone" : "email"}`} />
-          <button type="button" className="icon-plain" onClick={() => onChange(rows.filter((_, j) => j !== i))} aria-label="Remove">
+          <button type="button" className="icon-plain" onClick={() => change((cur) => cur.filter((_, j) => j !== i))} aria-label="Remove">
             <Trash2 size={17} />
           </button>
         </div>
       ))}
-      <button type="button" className="add-more" onClick={() => onChange([...rows, { label: labels[1] || labels[0], value: "" }])}>
+      <button type="button" className="add-more" onClick={() => change((cur) => [...cur, { label: labels[1] || labels[0], value: "" }])}>
         <Plus size={15} /> {addText}
       </button>
     </>
@@ -173,7 +175,7 @@ export function ClientForm({ title, initial, onClose, onSave }) {
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const set = (k) => (e) => { const v = e.target.value; setF((p) => ({ ...p, [k]: v })); };
   const src = LEAD_BY_KEY[f.lead_source];
 
   async function submit(e) {
@@ -208,11 +210,11 @@ export function ClientForm({ title, initial, onClose, onSave }) {
 
         <label className="field"><span>Phone</span><input type="tel" value={f.phone || ""} onChange={set("phone")} /></label>
         <ExtraRows rows={f.extra_phones} labels={PHONE_LABELS} type="tel" addText="Add another phone"
-          onChange={(rows) => setF({ ...f, extra_phones: rows })} />
+          onChange={(fn) => setF((p) => ({ ...p, extra_phones: fn(p.extra_phones) }))} />
 
         <label className="field"><span>Email</span><input type="email" value={f.email || ""} onChange={set("email")} /></label>
         <ExtraRows rows={f.extra_emails} labels={EMAIL_LABELS} type="email" addText="Add another email"
-          onChange={(rows) => setF({ ...f, extra_emails: rows })} />
+          onChange={(fn) => setF((p) => ({ ...p, extra_emails: fn(p.extra_emails) }))} />
 
         <div className="field"><span>Billing address</span>
           <AddressInput value={f.address || ""} onChange={(v) => setF((p) => ({ ...p, address: v }))} />
@@ -223,7 +225,7 @@ export function ClientForm({ title, initial, onClose, onSave }) {
             {LEAD_SOURCES.map((s) => (
               <button type="button" key={s.key} role="radio" aria-checked={f.lead_source === s.key}
                 className={f.lead_source === s.key ? "on" : ""}
-                onClick={() => setF({ ...f, lead_source: f.lead_source === s.key ? "" : s.key })}>
+                onClick={() => setF((p) => ({ ...p, lead_source: p.lead_source === s.key ? "" : s.key }))}>
                 {s.label}
               </button>
             ))}

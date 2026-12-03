@@ -108,7 +108,7 @@ function makePinImage(status, service) {
   ctx.fillStyle = "rgba(255,255,255,0.18)";
   ctx.beginPath(); ctx.ellipse(cx, cy - 16, 22, 11, 0, 0, Math.PI * 2); ctx.fill();
   // main icon: the service if we know it, otherwise the status symbol
-  drawIcon(ctx, svc ? svc.path : STATUS_PATHS[status] || "", cx, cy, 40, "#fff", 2.3);
+  drawIcon(ctx, svc ? svc.path : STATUS_PATHS[status] || "", cx, cy, svc ? 48 : 42, "#fff", svc ? 2.4 : 2.6);
   // status badge
   if (svc) {
     const bx = 86, by = 22, br = 19;

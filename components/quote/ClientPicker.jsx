@@ -17,7 +17,7 @@ export default function ClientPicker({ q, set, customers, canEdit }) {
 
   // job sites for the picked client
   useEffect(() => {
-    if (!q.customer_id) { setSites([]); return; }
+    if (!q.customer_id || !supabase) { setSites([]); return; }
     supabase.from("properties").select("id, label, address").eq("customer_id", q.customer_id).order("created_at")
       .then(({ data }) => setSites(data || []));
   }, [q.customer_id]);

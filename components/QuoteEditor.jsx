@@ -9,6 +9,7 @@ import {
   User, Phone, MapPin, Sparkles, CalendarCheck, X, PenLine, Hammer,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { localList } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 import { SERVICES, SERVICE_BY_KEY } from "@/lib/services";
 import { offeredServices } from "@/lib/plans";
@@ -68,7 +69,17 @@ export default function QuoteEditor({ id }) {
 
   useEffect(() => {
     if (!account) return;
-    if (!cloud) return setMsg("Sign in to make quotes.");
+    if (!cloud) {
+      // no database (preview): show the builder so it can be tried, but nothing saves
+      (async () => {
+        setServices(await loadServices(account));
+        setSalespeople([{ id: null, name: "Me", team: true }]);
+        setCustomers(localList("customers"));
+        setQ({ ...BLANK, salesperson_name: "Me", valid_until: addDays(QUOTE_DEFAULTS.validDays), approve_within_days: QUOTE_DEFAULTS.approveDays, columns: readColumns() });
+        setMsg("Preview only: sign in to save and send quotes.");
+      })();
+      return;
+    }
     supabase.from("customers").select("*").order("name").then(({ data }) => setCustomers(data || []));
     (async () => {
       const [st, svcs, mem] = await Promise.all([loadQuoteSettings(account), loadServices(account), loadQuoteMemory(account)]);
@@ -163,7 +174,7 @@ export default function QuoteEditor({ id }) {
   const fm = (n) => moneyIn(n, cur);
   const link = q.token && typeof window !== "undefined" ? `${window.location.origin}/q/${q.token}` : "";
   const first = (q.client_name || "").trim().split(" ")[0] || "there";
-  const shareText = `Hi ${first}, here's your quote from ${account.company.name}: ${link}`;
+  const shareText = `Hi ${first}, here's your quote from ${(account.company && account.company.name) || "us"}: ${link}`;
 
   async function save(status) {
     if (!q.client_name.trim()) return setMsg("Add the client's name first.");
@@ -425,7 +436,7 @@ export default function QuoteEditor({ id }) {
 
       {msg && <p className={`auth-msg ${/saved|booked/i.test(msg) ? "ok" : ""}`}>{msg}</p>}
 
-      {canWriteWork(account) && (
+      {canWriteWork(account) && cloud && (
         <div className="qbar">
           {!locked && (
             <button className="ghost" onClick={() => save()} disabled={busy}>Save</button>
@@ -453,7 +464,7 @@ export default function QuoteEditor({ id }) {
             <div className="qshare-btns">
               <button onClick={copy}>{copied ? <Check size={20} /> : <Copy size={20} />}<span>{copied ? "Copied" : "Copy link"}</span></button>
               <a href={`sms:${q.phone || ""}?&body=${encodeURIComponent(shareText)}`}><MessageSquare size={20} /><span>Text</span></a>
-              <a href={`mailto:${q.email || ""}?subject=${encodeURIComponent(`Your quote from ${account.company.name}`)}&body=${encodeURIComponent(shareText)}`}><Mail size={20} /><span>Email</span></a>
+              <a href={`mailto:${q.email || ""}?subject=${encodeURIComponent(`Your quote from ${(account.company && account.company.name) || "us"}`)}&body=${encodeURIComponent(shareText)}`}><Mail size={20} /><span>Email</span></a>
               <a href={link} target="_blank" rel="noreferrer"><ExternalLink size={20} /><span>Preview</span></a>
             </div>
             {q.phone && <p className="muted small">Texting goes to {q.phone}.</p>}

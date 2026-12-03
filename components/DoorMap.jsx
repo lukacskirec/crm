@@ -21,6 +21,13 @@ function esriTiles(path) {
     ? `https://ibasemaps-api.arcgis.com/arcgis/rest/services/${path}/MapServer/tile/{z}/{y}/{x}?token=${ARCGIS_KEY}`
     : `https://server.arcgisonline.com/ArcGIS/rest/services/${path}/MapServer/tile/{z}/{y}/{x}`;
 }
+// On sharp (retina) screens, ask for tiles one level more detailed so photos aren't stretched.
+const HI_DPI = typeof window !== "undefined" && (window.devicePixelRatio || 1) > 1.25;
+const SAT_TILE = HI_DPI ? 128 : 256;
+// Past this zoom the free photos have no more detail, so we stop there instead of stretching.
+const SAT_MAX_ZOOM = HI_DPI ? 18.6 : 19.4;
+const STREET_MAX_ZOOM = 22;
+
 const SATELLITE_STYLE = {
   version: 8,
   glyphs: "mapbox://fonts/mapbox/{fontstack}/{range}.pbf",
@@ -28,12 +35,12 @@ const SATELLITE_STYLE = {
     imagery: {
       type: "raster",
       tiles: [esriTiles("World_Imagery")],
-      tileSize: 256,
+      tileSize: SAT_TILE,
       maxzoom: 19,
       attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
     },
-    roads: { type: "raster", tiles: [esriTiles("Reference/World_Transportation")], tileSize: 256, maxzoom: 19 },
-    places: { type: "raster", tiles: [esriTiles("Reference/World_Boundaries_and_Places")], tileSize: 256, maxzoom: 19 },
+    roads: { type: "raster", tiles: [esriTiles("Reference/World_Transportation")], tileSize: SAT_TILE, maxzoom: 19 },
+    places: { type: "raster", tiles: [esriTiles("Reference/World_Boundaries_and_Places")], tileSize: SAT_TILE, maxzoom: 19 },
   },
   layers: [
     { id: "imagery", type: "raster", source: "imagery", paint: { "raster-fade-duration": 150 } },
@@ -246,6 +253,7 @@ export default function DoorMap() {
         zoom: 12,
         pitch: 50,
         maxPitch: 75,
+        maxZoom: SAT_MAX_ZOOM,
         antialias: true,
       });
       mapRef.current = map;
@@ -266,7 +274,7 @@ export default function DoorMap() {
         userPosRef.current = pos;
         if (firstFix) {
           firstFix = false;
-          map.flyTo({ center: pos, zoom: 18.5, pitch: 50, duration: 1800 });
+          map.flyTo({ center: pos, zoom: Math.min(18.5, SAT_MAX_ZOOM), pitch: 50, duration: 1800 });
           try {
             if (!localStorage.getItem("d2d_seeded")) {
               localStorage.setItem("d2d_seeded", "1");
@@ -544,7 +552,10 @@ export default function DoorMap() {
   function toggleStyle() {
     const next = styleMode === "satellite" ? "color" : "satellite";
     setStyleMode(next);
-    mapRef.current && mapRef.current.setStyle(STYLES[next]);
+    if (mapRef.current) {
+      mapRef.current.setMaxZoom(next === "satellite" ? SAT_MAX_ZOOM : STREET_MAX_ZOOM);
+      mapRef.current.setStyle(STYLES[next]);
+    }
   }
 
   function toggleRoute() {

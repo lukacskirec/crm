@@ -1307,3 +1307,6 @@ html.theme-storm .dash-done, html.theme-storm .primary { box-shadow: 0 4px 0 #4c
 .theme-photo { position: absolute; inset: 0; }
 .theme-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .theme-photo-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5,8,18,.55), rgba(5,8,18,.72) 60%, rgba(5,8,18,.85)); }
+/* maps are see-through until their tiles draw: keep a solid base so the theme scene
+   never shows through the map itself (only the controls and sheets are themed) */
+.screen .map, .lm-map { background: #0b1220; }

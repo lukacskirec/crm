@@ -5,8 +5,12 @@ import { useRouter } from "next/navigation";
 import {
   Pencil, Plus, Minus, Map as MapIcon, Quote as QuoteIcon, TrendingUp, CalendarRange,
   Wallet, FileText, DoorOpen, Users, LogOut, Loader2, X, ChevronRight, Maximize2,
-  ChevronDown, PiggyBank,
+  ChevronDown, PiggyBank, Coins, CalendarDays, CloudSun, Sun, Moon, Cloud, CloudFog, CloudDrizzle,
+  CloudRain, CloudSnow, CloudLightning, Droplets, LocateFixed,
 } from "lucide-react";
+import { useShell } from "@/components/AppShell";
+import { formatJobTime } from "@/components/SchedulePage";
+import { weatherForCity, weatherForCoords, describe as describeWeather } from "@/lib/weather";
 import { supabase, getAccount } from "@/lib/supabase";
 import { quoteForDate } from "@/lib/quotes";
 import { fireConfetti } from "@/lib/confetti";
@@ -80,6 +84,7 @@ export default function Dashboard() {
   const [profitYear, setProfitYear] = useState(() => new Date().getFullYear());
   const [expenseOpen, setExpenseOpen] = useState(false);
   const reduce = useReducedMotion();
+  const { settings } = useShell();
 
   const gridRef = useRef(null);
   const itemEls = useRef(new Map());
@@ -339,6 +344,7 @@ export default function Dashboard() {
       return;
     }
     if (id === "map") router.push("/doors");
+    if (id === "jobs") router.push("/schedule");
   }
 
   // ---------- render ----------
@@ -392,10 +398,10 @@ export default function Dashboard() {
             >
               <div className="dash-pop" style={{ "--i": Math.min(idx, 9) }}>
                 <div
-                  className={`dash-card w-${item.id} ${editing ? "wiggle" : ""} ${item.id === "map" && !editing ? "tappable" : ""}`}
+                  className={`dash-card w-${item.id} ${editing ? "wiggle" : ""} ${TAPPABLE.includes(item.id) && !editing ? "tappable" : ""}`}
                   style={{ animationDelay: `${(idx % 3) * -0.09}s` }}
                   onClick={() => openWidget(item.id)}
-                  role={item.id === "map" && !editing ? "button" : undefined}
+                  role={TAPPABLE.includes(item.id) && !editing ? "button" : undefined}
                 >
                   <Widget
                     id={item.id}
@@ -409,6 +415,7 @@ export default function Dashboard() {
                     onProfitYear={setProfitYear}
                     onToggle={() => toggleCollapse(item.id)}
                     onAddExpense={() => setExpenseOpen(true)}
+                    weatherCity={settings.weatherCity}
                   />
                 </div>
               </div>
@@ -445,24 +452,18 @@ export default function Dashboard() {
         </p>
       )}
 
+      {stats && stats.missingAppTables && (
+        <p className="dash-note muted small">
+          Upcoming jobs need the schedule set up in the database. Run <code>supabase/005_app.sql</code> in Supabase&rsquo;s SQL Editor.
+        </p>
+      )}
+
       {stats && stats.missingTables && canSeeMoney && (
         <p className="dash-note muted small">
           Quotes and invoices aren&rsquo;t set up in the database yet, so money shows $0. Run <code>supabase/003_dashboard.sql</code> in Supabase&rsquo;s SQL Editor.
         </p>
       )}
 
-      {!editing && (
-        <footer className="dash-foot">
-          {account.mode === "cloud" && (
-            <button className="ghost" onClick={() => router.push("/team")}><Users size={18} /> Team &amp; invites</button>
-          )}
-          {account.mode === "cloud" && (
-            <button className="link" onClick={async () => { await supabase.auth.signOut(); router.replace("/login"); }}>
-              <LogOut size={16} /> Sign out
-            </button>
-          )}
-        </footer>
-      )}
 
       {gallery && (
         <div className="dash-overlay" onClick={() => setGallery(false)}>
@@ -514,9 +515,14 @@ export default function Dashboard() {
   );
 }
 
+const TAPPABLE = ["map", "jobs"];
+
 const ICONS = {
   quote: QuoteIcon,
   profit: PiggyBank,
+  finance: Coins,
+  weather: CloudSun,
+  jobs: CalendarDays,
   revenue_month: TrendingUp,
   revenue_year: CalendarRange,
   owed: Wallet,
@@ -539,7 +545,7 @@ function Stat({ id, label, value, format, sub, size, reduce, win }) {
   );
 }
 
-function Widget({ id, size, collapsed, stats, now, reduce, win, profitYear, onProfitYear, onToggle, onAddExpense }) {
+function Widget({ id, size, collapsed, stats, now, reduce, win, profitYear, onProfitYear, onToggle, onAddExpense, weatherCity }) {
   const s = stats;
   const loading = !s;
   const common = { id, size, reduce };
@@ -567,6 +573,12 @@ function Widget({ id, size, collapsed, stats, now, reduce, win, profitYear, onPr
           reduce={reduce}
         />
       );
+    case "finance":
+      return <FinanceWidget size={size} collapsed={collapsed} stats={s} onToggle={onToggle} reduce={reduce} />;
+    case "weather":
+      return <WeatherWidget size={size} city={weatherCity} />;
+    case "jobs":
+      return <JobsWidget size={size} stats={s} />;
     case "revenue_month":
       return (
         <Stat {...common} label="Revenue this month" format={formatMoney}
@@ -795,6 +807,192 @@ function ExpenseSheet({ onClose, onSave }) {
           {busy ? <Loader2 size={20} className="spin" /> : "Save expense"}
         </button>
       </form>
+    </div>
+  );
+}
+
+// ---------------- Financial summary: Paid, Outstanding, Labour, Materials ----------------
+function FinanceWidget({ size, collapsed, stats, onToggle, reduce }) {
+  const year = new Date().getFullYear();
+  const y = stats && stats.profit.years[year];
+  const cat = (k) => (y && y.byCat[k]) || 0;
+  const boxes = stats
+    ? [
+        { key: "paid", label: "Paid", value: stats.revenueYear, hint: `${year} so far` },
+        { key: "out", label: "Outstanding", value: stats.owed, hint: stats.overdueCount ? `${stats.overdueCount} overdue` : "unpaid invoices" },
+        { key: "labour", label: "Labour", value: cat("labour"), hint: `${year} expenses` },
+        { key: "materials", label: "Materials", value: cat("materials"), hint: `${year} expenses` },
+      ]
+    : [];
+  return (
+    <div className={`fw fw-${size} ${collapsed ? "fw-collapsed" : ""}`}>
+      <div className="pw-head">
+        <Coins size={16} />
+        <span className="pw-title">Financial summary</span>
+        <span className="grow" />
+        <button
+          className="pw-toggle w-ctl"
+          {...stop}
+          onClick={(e) => { e.stopPropagation(); onToggle(); }}
+          aria-label={collapsed ? "Show financial summary" : "Hide financial summary"}
+          aria-expanded={!collapsed}
+        >
+          <ChevronDown size={20} />
+        </button>
+      </div>
+      {!stats ? (
+        <div className="stat-value">—</div>
+      ) : collapsed ? (
+        <p className="fw-line">Paid <b>{formatMoney(stats.revenueYear)}</b> · Outstanding <b>{formatMoney(stats.owed)}</b></p>
+      ) : (
+        <div className="fw-grid pw-details">
+          {boxes.map((b) => (
+            <div key={b.key} className={`fw-box fw-${b.key}`}>
+              <span className="fw-label">{b.label}</span>
+              <b className="fw-value"><CountUp value={b.value} format={formatMoney} reduce={reduce} /></b>
+              {size === "large" && <span className="fw-hint">{b.hint}</span>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------- Weather ----------------
+const WEATHER_ICONS = {
+  sun: Sun, partly: CloudSun, cloud: Cloud, fog: CloudFog, drizzle: CloudDrizzle, rain: CloudRain, snow: CloudSnow, storm: CloudLightning,
+};
+
+function WeatherWidget({ size, city }) {
+  const [state, setState] = useState({ status: "idle" }); // idle | loading | ask | denied | ready | error
+
+  async function fromLocation() {
+    if (!navigator.geolocation) return setState({ status: "denied" });
+    setState({ status: "loading" });
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          setState({ status: "ready", data: await weatherForCoords(pos.coords.latitude, pos.coords.longitude) });
+        } catch (e) {
+          setState({ status: "error", message: e.message });
+        }
+      },
+      () => setState({ status: "denied" }),
+      { maximumAge: 30 * 60 * 1000, timeout: 15000 }
+    );
+  }
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      if (city) {
+        setState({ status: "loading" });
+        try {
+          const data = await weatherForCity(city);
+          if (alive) setState({ status: "ready", data });
+        } catch (e) {
+          if (alive) setState({ status: "error", message: e.message });
+        }
+        return;
+      }
+      // Only ask for location automatically if they've already allowed it.
+      try {
+        const perm = navigator.permissions && (await navigator.permissions.query({ name: "geolocation" }));
+        if (!alive) return;
+        if (perm && perm.state === "granted") return fromLocation();
+        if (perm && perm.state === "denied") return setState({ status: "denied" });
+      } catch {}
+      if (alive) setState({ status: "ask" });
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [city]);
+
+  const head = (
+    <div className="stat-label"><CloudSun size={16} /> <span>{state.data && state.data.place ? state.data.place : "Weather"}</span></div>
+  );
+
+  if (state.status === "ready") {
+    const d = state.data;
+    const w = describeWeather(d.code);
+    const Icon = w.icon === "sun" && !d.isDay ? Moon : WEATHER_ICONS[w.icon];
+    return (
+      <div className={`ww ww-${size} wx-${w.icon}`}>
+        {head}
+        <div className="ww-main">
+          <Icon size={size === "small" ? 30 : 40} className="ww-icon" />
+          <span className="ww-temp">{d.temp}°</span>
+          {size !== "small" && (
+            <div className="ww-side">
+              <b>{w.label}</b>
+              <span>H {d.high}° · L {d.low}°</span>
+              <span><Droplets size={12} /> {d.rain}% rain</span>
+            </div>
+          )}
+        </div>
+        {size === "small" && <span className="stat-sub">{w.label} · {d.rain}% rain</span>}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`ww ww-${size}`}>
+      {head}
+      <div className="ww-msg">
+        {state.status === "loading" || state.status === "idle" ? (
+          <Loader2 size={22} className="spin" />
+        ) : state.status === "ask" ? (
+          <button className="pw-add w-ctl" {...stop} onClick={(e) => { e.stopPropagation(); fromLocation(); }}>
+            <LocateFixed size={15} /> Show my weather
+          </button>
+        ) : state.status === "denied" ? (
+          <span className="stat-sub">Location is off. Set your city in Settings.</span>
+        ) : (
+          <span className="stat-sub">{state.message}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------- Upcoming jobs ----------------
+function shortDay(iso) {
+  if (iso === todayISO()) return "Today";
+  if (iso === todayISO(new Date(Date.now() + 86400000))) return "Tomorrow";
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
+function JobsWidget({ size, stats }) {
+  const list = stats ? stats.jobs.slice(0, size === "large" ? 5 : 2) : [];
+  return (
+    <div className={`jw jw-${size}`}>
+      <div className="stat-label"><CalendarDays size={16} /> <span>Upcoming jobs</span></div>
+      {!stats ? (
+        <div className="stat-value">—</div>
+      ) : list.length === 0 ? (
+        <div className="jw-empty">
+          <b>No jobs scheduled</b>
+          <span className="pw-add">+ Add job</span>
+        </div>
+      ) : (
+        <ul className="jw-list">
+          {list.map((j) => (
+            <li key={j.id}>
+              <div className="jw-when">
+                <b>{shortDay(j.scheduled_on)}</b>
+                <span>{formatJobTime(j.start_time)}</span>
+              </div>
+              <div className="grow">
+                <b>{j.customer_name || "Job"}</b>
+                <span>
+                  {[j.address, (j.crew_ids || []).map((id) => stats.crewNames[id]).filter(Boolean).join(", ")].filter(Boolean).join(" · ")}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

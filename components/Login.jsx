@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MapPin, Loader2 } from "lucide-react";
+import { Loader2, MailCheck } from "lucide-react";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
+import CrewlyLogo from "@/components/CrewlyLogo";
 
 export default function Login() {
   const router = useRouter();
@@ -13,6 +14,20 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [resetSent, setResetSent] = useState(false);
+  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [, tick] = useState(0);
+  const cooldown = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
+
+  // Count down "Send again in 42s".
+  useEffect(() => {
+    if (!cooldownUntil) return;
+    const t = setInterval(() => {
+      tick((n) => n + 1);
+      if (Date.now() >= cooldownUntil) clearInterval(t);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [cooldownUntil]);
 
   function nextPath(acc) {
     let code = null;
@@ -23,7 +38,8 @@ export default function Login() {
 
   useEffect(() => {
     try {
-      if (new URLSearchParams(window.location.search).get("mode") === "signup") setMode("signup");
+      const m = new URLSearchParams(window.location.search).get("mode");
+      if (m === "signup" || m === "forgot") setMode(m);
     } catch {}
     if (!hasSupabase) {
       router.replace("/dashboard");
@@ -65,13 +81,66 @@ export default function Login() {
     }
   }
 
+  async function sendReset(e) {
+    e.preventDefault();
+    if (cooldown > 0) return;
+    setBusy(true);
+    setMsg("");
+    // Same message either way, so nobody can use this to find out who has an account.
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
+    setBusy(false);
+    // Only a "too many emails" error is shown; it says nothing about whether the account exists.
+    if (error && (error.status === 429 || /rate limit|too many/i.test(error.message || ""))) {
+      setMsg("Too many reset emails were sent. Wait a few minutes and try again.");
+      setCooldownUntil(Date.now() + 60000);
+      return;
+    }
+    setResetSent(true);
+    setCooldownUntil(Date.now() + 60000);
+  }
+
+  function goSignIn() {
+    setMode("signin");
+    setMsg("");
+    setResetSent(false);
+  }
+
+  if (mode === "forgot") {
+    return (
+      <div className="auth">
+        <div className="auth-card glass">
+          <CrewlyLogo size={56} className="auth-logo" />
+          <h1>Reset your password</h1>
+          <p className="muted">Enter your email and we&rsquo;ll send you a link to pick a new password.</p>
+          <form onSubmit={sendReset}>
+            <label className="field">
+              <span>Email</span>
+              <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" autoFocus />
+            </label>
+            {msg && <p className="auth-msg">{msg}</p>}
+            {resetSent && (
+              <p className="auth-msg ok">
+                <MailCheck size={16} style={{ verticalAlign: -3, marginRight: 6 }} />
+                If there&rsquo;s an account for that email, we&rsquo;ve sent a link to reset your password. Check your inbox (and spam).
+              </p>
+            )}
+            <button className="primary" disabled={busy || cooldown > 0 || !email.trim()}>
+              {busy ? <Loader2 size={20} className="spin" /> : cooldown > 0 ? `Send again in ${cooldown}s` : resetSent ? "Send again" : "Send reset link"}
+            </button>
+          </form>
+          <button className="link" onClick={goSignIn}>Back to sign in</button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="auth">
       <div className="auth-card glass">
-        <div className="logo"><MapPin size={28} /></div>
-        <h1>{mode === "signup" ? "Create your account" : "Welcome back"}</h1>
+        <CrewlyLogo size={56} className="auth-logo" />
+        <h1>{mode === "signup" ? "Create your Crewly account" : "Welcome back to Crewly"}</h1>
         <p className="muted">
-          {mode === "signup" ? "Set up your crew in under a minute." : "Sign in to your CRM."}
+          {mode === "signup" ? "Set up your crew in under a minute." : "Sign in to Crewly."}
         </p>
         <form onSubmit={submit}>
           {mode === "signup" && (
@@ -91,10 +160,15 @@ export default function Login() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              minLength={6}
+              minLength={mode === "signup" ? 8 : 6}
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
             />
           </label>
+          {mode === "signin" && (
+            <button type="button" className="forgot-link" onClick={() => { setMode("forgot"); setMsg(""); }}>
+              Forgot password?
+            </button>
+          )}
           {msg && <p className="auth-msg">{msg}</p>}
           <button className="primary" disabled={busy}>
             {busy ? <Loader2 size={20} className="spin" /> : mode === "signup" ? "Create account" : "Sign in"}

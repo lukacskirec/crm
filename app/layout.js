@@ -2,9 +2,10 @@ import "mapbox-gl/dist/mapbox-gl.css";
 import "./globals.css";
 
 export const metadata = {
-  title: "CRM",
-  description: "CRM for home service businesses",
-  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "CRM" },
+  title: { default: "Crewly", template: "%s · Crewly" },
+  description: "Crewly: run your crew, jobs, customers and money in one app.",
+  applicationName: "Crewly",
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "Crewly" },
 };
 
 export const viewport = {

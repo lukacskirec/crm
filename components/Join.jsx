@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Users, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
+import CrewlyLogo from "@/components/CrewlyLogo";
 
 export const PENDING_KEY = "pending_join_code";
 
@@ -54,7 +55,7 @@ export default function Join() {
   return (
     <div className="auth">
       <div className="auth-card glass">
-        <div className="logo"><Users size={28} /></div>
+        <CrewlyLogo size={56} className="auth-logo" />
         {!code || company === "" ? (
           <>
             <h1>Invite not found</h1>
@@ -78,7 +79,7 @@ export default function Join() {
           </>
         ) : (
           <>
-            <h1>Join {valid ? company : "your team"}</h1>
+            <h1>Join {valid ? company : "your team"} on Crewly</h1>
             {!account.user ? (
               <>
                 <p className="muted">Create an account (or sign in), then you&rsquo;ll join the team automatically.</p>

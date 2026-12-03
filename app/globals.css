@@ -1711,3 +1711,5 @@ html[data-themed] .dz-toolrow button:not(.on), html[data-themed] .dz-zonerow but
 .pq-meta { margin: 14px 0 0; font-size: 14px; color: #334155; }
 .pq-meta p { margin: 4px 0; }
 .pq-descr { white-space: pre-wrap; }
+.qb-nums { grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); }
+.qb-linetotal { align-items: flex-end; }

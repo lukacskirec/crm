@@ -445,3 +445,7 @@ input, textarea { font: inherit; font-size: 16px; }
   .dash-top, .dash-emoji, .dash-pop, .win-tag, .pw-details, .w-quote::before { animation: none; }
   .dash-bg { transition: none; }
 }
+/* phone fit: medium quote drops the quote mark so 4 full lines fit */
+.qw-medium .qw-mark { display: none; }
+.qw-medium .qw-text { margin-top: 0; font-size: 16px; -webkit-line-clamp: 4; }
+@media (max-width: 480px) { .dash-top h1 { font-size: 26px; } }

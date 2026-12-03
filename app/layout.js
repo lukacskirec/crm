@@ -1,5 +1,6 @@
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./globals.css";
+import LocationSharer from "@/components/LocationSharer";
 
 export const metadata = {
   title: { default: "Crewly", template: "%s · Crewly" },
@@ -20,7 +21,10 @@ export const viewport = {
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <LocationSharer />
+      </body>
     </html>
   );
 }

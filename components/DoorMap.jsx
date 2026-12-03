@@ -803,18 +803,25 @@ export default function DoorMap() {
             )}
             {draft && <p className="muted">How did this door go?</p>}
 
-            <div className="status-grid">
-              {STATUSES.map((s) => (
-                <button
-                  key={s.key}
-                  className={`status-btn ${selected && selected.status === s.key ? "active" : ""}`}
-                  style={{ "--c": s.color }}
-                  onClick={() => setStatus(s.key)}
-                >
-                  <span className="dot" style={{ background: s.color }} />
-                  {s.label}
-                </button>
-              ))}
+            <div className="status-grid" key={draft ? "draft" : selected ? selected.id : "none"}>
+              {STATUSES.map((s, i) => {
+                const active = selected && selected.status === s.key;
+                return (
+                  <button
+                    key={s.key}
+                    className={`status-btn ${active ? "active" : ""}`}
+                    style={{ "--c": s.color, animationDelay: `${i * 40}ms` }}
+                    onClick={() => setStatus(s.key)}
+                  >
+                    <span className="st-ico" key={active ? "on" : "off"}>
+                      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                        <path d={STATUS_PATHS[s.key]} />
+                      </svg>
+                    </span>
+                    <span className="st-label">{s.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
             {selected && (

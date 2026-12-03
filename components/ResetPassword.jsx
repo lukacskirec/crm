@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { KeyRound, Loader2, CheckCircle2 } from "lucide-react";
+import { Loader2, CheckCircle2 } from "lucide-react";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
 import NewPasswordForm from "@/components/NewPasswordForm";
+import CrewlyLogo from "@/components/CrewlyLogo";
 
 // Where the reset email link lands. Supabase signs the person in with a short-lived
 // recovery session; then they pick a new password.
@@ -54,7 +55,7 @@ export default function ResetPassword() {
   return (
     <div className="auth">
       <div className="auth-card glass">
-        <div className="logo"><KeyRound size={28} /></div>
+        <CrewlyLogo size={56} className="auth-logo" />
         {state === "checking" && (
           <>
             <h1>Checking your link…</h1>

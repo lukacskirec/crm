@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MapPin, Loader2, KeyRound, MailCheck } from "lucide-react";
+import { Loader2, MailCheck } from "lucide-react";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
+import CrewlyLogo from "@/components/CrewlyLogo";
 
 export default function Login() {
   const router = useRouter();
@@ -108,7 +109,7 @@ export default function Login() {
     return (
       <div className="auth">
         <div className="auth-card glass">
-          <div className="logo"><KeyRound size={28} /></div>
+          <CrewlyLogo size={56} className="auth-logo" />
           <h1>Reset your password</h1>
           <p className="muted">Enter your email and we&rsquo;ll send you a link to pick a new password.</p>
           <form onSubmit={sendReset}>
@@ -136,10 +137,10 @@ export default function Login() {
   return (
     <div className="auth">
       <div className="auth-card glass">
-        <div className="logo"><MapPin size={28} /></div>
-        <h1>{mode === "signup" ? "Create your account" : "Welcome back"}</h1>
+        <CrewlyLogo size={56} className="auth-logo" />
+        <h1>{mode === "signup" ? "Create your Crewly account" : "Welcome back to Crewly"}</h1>
         <p className="muted">
-          {mode === "signup" ? "Set up your crew in under a minute." : "Sign in to your CRM."}
+          {mode === "signup" ? "Set up your crew in under a minute." : "Sign in to Crewly."}
         </p>
         <form onSubmit={submit}>
           {mode === "signup" && (

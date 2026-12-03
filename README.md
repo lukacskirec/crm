@@ -1,6 +1,6 @@
-# CRM
+# Crewly
 
-CRM for home service businesses (window cleaning, gutters, pressure washing, landscaping, lawn care, holiday lighting).
+Crewly: run your crew, jobs, customers and money in one app. Built for home service businesses (window cleaning, gutters, pressure washing, landscaping, lawn care, holiday lighting).
 
 ## What's built
 

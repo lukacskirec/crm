@@ -7,6 +7,7 @@ import {
   FileText, CalendarDays, Receipt, Repeat, MapPin, Users, User, ArrowLeft, Check, Loader2,
 } from "lucide-react";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
+import CrewlyLogo from "@/components/CrewlyLogo";
 
 const SERVICES = [
   { key: "window_cleaning", label: "Window cleaning", icon: Sparkles },
@@ -107,7 +108,8 @@ export default function Onboarding() {
       <div key={step} className={`onb-step ${dir > 0 ? "in-right" : "in-left"}`}>
         {step === 0 && (
           <>
-            <h1>Let&rsquo;s set up your business</h1>
+            <CrewlyLogo size={48} className="auth-logo onb-logo" />
+            <h1>Let&rsquo;s set up your business on Crewly</h1>
             <p className="muted">This takes about 30 seconds.</p>
             <label className="field">
               <span>Business name</span>

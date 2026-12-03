@@ -10,6 +10,7 @@ import {
 import { supabase, getAccount } from "@/lib/supabase";
 import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme, lastTheme } from "@/lib/settings";
 import ThemeBackdrop from "@/components/ThemeBackdrop";
+import CrewlyLogo from "@/components/CrewlyLogo";
 
 export const PAGE_ICONS = {
   dashboard: LayoutGrid,
@@ -164,8 +165,11 @@ export default function AppShell({ children }) {
 
         <aside className={`side ${open ? "open" : ""}`} aria-label="Main menu">
           <div className="side-brand">
-            <span className="side-logo"><MapPin size={18} /></span>
-            <b>{account && account.company ? account.company.name : "CRM"}</b>
+            <CrewlyLogo size={36} />
+            <div className="side-name">
+              <b>Crewly</b>
+              {account && account.company && <span>{account.company.name}</span>}
+            </div>
             <button className="icon-plain side-close" onClick={() => setOpen(false)} aria-label="Close menu"><X size={20} /></button>
           </div>
 

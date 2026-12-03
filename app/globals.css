@@ -650,3 +650,11 @@ body { background: transparent; }
 .field-hint { margin: 6px 0 0; font-size: 13px; color: #fcd34d; }
 .pw-section { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
 .pw-section h3 { margin: 0; font-size: 16px; }
+
+/* ---------- Crewly logo ---------- */
+.crewly-logo { display: block; flex: none; }
+.auth-logo { filter: drop-shadow(0 10px 22px color-mix(in srgb, var(--blue) 55%, transparent)); }
+.onb-logo { margin-bottom: 14px; }
+.side-name { display: flex; flex-direction: column; flex: 1; min-width: 0; line-height: 1.2; }
+.side-name b { font-size: 18px; letter-spacing: -.01em; }
+.side-name span { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

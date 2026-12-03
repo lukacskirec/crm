@@ -153,7 +153,7 @@ export default function ClientPage({ id }) {
     if (error) setMsg(/tags|column/.test(error.message) ? "Run supabase/013_tags_rebook.sql in Supabase to save tags." : error.message);
   }
 
-  const workCount = (prices ? quotes.length : 0) + jobs.length + (money_ && cloud ? invoices.length : 0);
+  const workCount = (prices ? quotes.length : 0) + jobs.length + (money_ ? invoices.length : 0);
   const tabs = [
     { key: "overview", label: "Overview" },
     { key: "work", label: "Work", count: workCount || null },
@@ -324,15 +324,18 @@ export default function ClientPage({ id }) {
             key: j.id, href: `/jobs?open=${j.id}`, title: j.service || j.address || "Job",
             sub: j.scheduled_on ? formatJobDay(j.scheduled_on) : "Not scheduled",
             right: prices && j.price != null ? money(j.price) : "", pill: st,
-            action: canWrite && j.status === "done" ? { href: `/jobs?new=1&copy=${j.id}`, label: "Book again" } : null,
+            actions: j.status === "done" ? [
+              money_ && cloud && { href: `/invoices/new?job=${j.id}`, label: "Create invoice", icon: Receipt },
+              canWrite && { href: `/jobs?new=1&copy=${j.id}`, label: "Book again", icon: RotateCcw },
+            ].filter(Boolean) : [],
           };
         })}
       />
-      {money_ && cloud && (
+      {money_ && (
         <Related
           title="Invoices" icon={Receipt} count={invoices.length}
-          addHref={`/invoices/new?customer=${id}`} addLabel="Create invoice"
-          empty="No invoices yet."
+          addHref={cloud ? `/invoices/new?customer=${id}` : null} addLabel="Create invoice"
+          empty={cloud ? "No invoices yet. Create one here, or from a completed job." : "Sign in to make invoices."}
           rows={invoices.map((inv) => {
             const v = INVOICE_VIEW[invoiceView(inv)];
             const bal = invoiceBalance(inv);
@@ -415,7 +418,11 @@ function Related({ title, icon: Icon, rows, addHref, addLabel, empty, count }) {
                   <StatusPill label={r.pill.label} hue={r.pill.hue} />
                 </div>
               </Link>
-              {r.action && <Link className="rel-action" href={r.action.href}><RotateCcw size={14} /> {r.action.label}</Link>}
+              {r.actions && r.actions.length > 0 && (
+                <div className="rel-actions">
+                  {r.actions.map((a) => { const I = a.icon; return <Link key={a.label} className="rel-action" href={a.href}><I size={14} /> {a.label}</Link>; })}
+                </div>
+              )}
             </li>
           ))}
         </ul>

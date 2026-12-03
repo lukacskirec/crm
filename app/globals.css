@@ -1602,3 +1602,4 @@ html[data-themed] .dz-toolrow button:not(.on), html[data-themed] .dz-zonerow but
   .dz-print img { width: 100%; height: auto; }
   @page { margin: 12mm; }
 }
+.rel-actions { display: flex; gap: 14px; margin: -2px 0 10px 2px; } .rel-actions .rel-action { margin: 0; }

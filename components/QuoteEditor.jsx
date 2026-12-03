@@ -40,6 +40,8 @@ export default function QuoteEditor({ id }) {
   const [copied, setCopied] = useState(false);
   const [bookOpen, setBookOpen] = useState(false);
   const [bookWhen, setBookWhen] = useState("");
+  const [customers, setCustomers] = useState([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
   const cloud = account && account.mode === "cloud";
 
   const companyServices = useMemo(() => {
@@ -50,6 +52,7 @@ export default function QuoteEditor({ id }) {
   useEffect(() => {
     if (!account) return;
     if (!cloud) return setMsg("Sign in to make quotes.");
+    supabase.from("customers").select("id, name, phone, email, address").order("name").then(({ data }) => setCustomers(data || []));
     (async () => {
       if (!isNew) {
         const { data, error } = await supabase.from("quotes").select("*").eq("id", id).maybeSingle();
@@ -83,6 +86,13 @@ export default function QuoteEditor({ id }) {
   }, [account, cloud, id, isNew, params]);
 
   const totals = useMemo(() => (q ? quoteTotals(q.items, q.tax_rate, q.deposit_percent) : null), [q]);
+  const matches = useMemo(() => {
+    const term = q ? q.client_name.trim().toLowerCase() : "";
+    if (!term) return [];
+    return customers
+      .filter((c) => [c.name, c.phone, c.address].some((v) => (v || "").toLowerCase().includes(term)))
+      .slice(0, 6);
+  }, [q, customers]);
 
   if (!account) return <div className="auth"><Loader2 className="spin" /></div>;
   if (!q) return <div className="page">{msg ? <p className="auth-msg">{msg}</p> : <div className="auth"><Loader2 className="spin" /></div>}</div>;
@@ -105,7 +115,23 @@ export default function QuoteEditor({ id }) {
     if (status === "sent" && !q.items.some((it) => lineTotal(it) > 0)) return setMsg("Add at least one item with a price.");
     setBusy(true);
     setMsg("");
+    // every quote is linked to a customer: use the picked one, or save a new one
+    let customerId = q.customer_id || null;
+    if (!customerId) {
+      const same = customers.find((c) => c.name.trim().toLowerCase() === q.client_name.trim().toLowerCase() && (c.phone || "") === (q.phone || ""));
+      if (same) customerId = same.id;
+      else {
+        const { data: nc, error: ce } = await supabase
+          .from("customers")
+          .insert({ company_id: account.company.id, created_by: account.user.id, name: q.client_name.trim(), phone: q.phone || "", email: q.email || "", address: q.address || "" })
+          .select("id, name, phone, email, address")
+          .single();
+        if (!ce && nc) { customerId = nc.id; setCustomers((cur) => [...cur, nc]); }
+      }
+    }
     const row = {
+      customer_id: customerId,
+      source: "manual",
       client_name: q.client_name.trim(),
       phone: q.phone || "",
       email: q.email || "",
@@ -126,7 +152,7 @@ export default function QuoteEditor({ id }) {
     if (isNew || !q.id) {
       const { data, error } = await supabase
         .from("quotes")
-        .insert({ ...row, company_id: account.company.id, created_by: account.user.id, pin_id: q.pin_id || null, customer_id: q.customer_id || null })
+        .insert({ ...row, company_id: account.company.id, created_by: account.user.id, pin_id: q.pin_id || null })
         .select("*")
         .single();
       if (error) { setBusy(false); return setMsg(error.message); }
@@ -200,7 +226,7 @@ export default function QuoteEditor({ id }) {
           <div className="qapproved-top">
             <div className="qapproved-icon"><Check size={22} /></div>
             <div>
-              <b>Approved by {q.signed_name}</b>
+              <b>{q.signature ? `Approved by ${q.signed_name}` : q.signed_name || "Approved"}</b>
               <span className="muted small">{q.approved_at ? new Date(q.approved_at).toLocaleString("en-CA", { dateStyle: "medium", timeStyle: "short" }) : ""}</span>
             </div>
           </div>
@@ -215,8 +241,40 @@ export default function QuoteEditor({ id }) {
       <section className="panel">
         <h2>Client</h2>
         <div className="field-grid">
-          <label className="field"><span><User size={14} /> Name</span>
-            <input value={q.client_name} onChange={(e) => set({ client_name: e.target.value })} disabled={!canEdit} placeholder="Client name" /></label>
+          <label className="field csearch"><span><User size={14} /> Name</span>
+            <input
+              value={q.client_name}
+              onChange={(e) => { set({ client_name: e.target.value, customer_id: null }); setSuggestOpen(true); }}
+              onFocus={() => setSuggestOpen(true)}
+              onBlur={() => setTimeout(() => setSuggestOpen(false), 150)}
+              disabled={!canEdit}
+              placeholder="Start typing a name"
+              autoComplete="off"
+            />
+            {q.customer_id && <small className="csaved"><Check size={12} /> Saved customer</small>}
+            {canEdit && suggestOpen && !q.customer_id && matches.length > 0 && (
+              <ul className="csuggest">
+                {matches.map((c) => (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        set({ client_name: c.name, phone: c.phone || "", email: c.email || "", address: c.address || "", customer_id: c.id });
+                        setSuggestOpen(false);
+                      }}
+                    >
+                      <span className="avatar sm">{c.name.slice(0, 1).toUpperCase()}</span>
+                      <span className="grow">
+                        <b>{c.name}</b>
+                        <span className="muted small">{[c.phone, c.address].filter(Boolean).join(" · ") || "No phone or address"}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </label>
           <label className="field"><span><Phone size={14} /> Phone</span>
             <input type="tel" value={q.phone || ""} onChange={(e) => set({ phone: e.target.value })} disabled={!canEdit} placeholder="Phone" /></label>
         </div>

@@ -36,7 +36,7 @@ export default function QuotesPage() {
     if (!cloud) return setList([]);
     supabase
       .from("quotes")
-      .select("id, client_name, address, title, status, total, created_at, sent_at, approved_at")
+      .select("id, client_name, address, title, status, total, created_at, sent_at, approved_at, source")
       .order("created_at", { ascending: false })
       .then(({ data, error }) => {
         if (error) setMsg("Quotes aren't set up in the database yet.");
@@ -101,7 +101,10 @@ export default function QuotesPage() {
                     <div className="avatar">{(q.client_name || "?").slice(0, 1).toUpperCase()}</div>
                     <div className="grow">
                       <b>{q.client_name || "No name"}</b>
-                      <span className="muted small">{q.title || q.address || "Quote"} · {ago(q.sent_at || q.created_at)}</span>
+                      <span className="muted small">
+                        {q.source === "door" && <span className="qdoor">Door</span>}
+                        {q.title || q.address || "Quote"} · {ago(q.sent_at || q.created_at)}
+                      </span>
                     </div>
                     <div className="qright">
                       <b>{money(q.total)}</b>

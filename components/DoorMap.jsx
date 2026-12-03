@@ -13,7 +13,7 @@ import {
   loadLocal, saveLocal, loadCloud, upsertCloud, deleteCloud, fromRow, newId, samplePins,
 } from "@/lib/store";
 import { supabase, getAccount } from "@/lib/supabase";
-import { bookSoldPin, splitDateTime } from "@/lib/booking";
+import { syncPin } from "@/lib/booking";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 // Satellite photos come from Esri (free). With an ArcGIS key set, it uses the
@@ -193,6 +193,7 @@ export default function DoorMap() {
 
   const toastTimer = useRef(null);
   const lastServiceRef = useRef("");
+  const linkingRef = useRef(new Set());
   function flash(msg) {
     setToast(msg);
     clearTimeout(toastTimer.current);
@@ -256,7 +257,25 @@ export default function DoorMap() {
       const ids = new Set(dirtyRef.current);
       dirtyRef.current.clear();
       try {
-        await upsertCloud(pins.filter((p) => ids.has(p.id)), acc.company.id, acc.user.id);
+        const saved = pins.filter((p) => ids.has(p.id));
+        await upsertCloud(saved, acc.company.id, acc.user.id);
+        // link sold doors to customers / jobs, and priced doors to quotes
+        for (const p of saved) {
+          const needs = ["sold", "client"].includes(p.status) || Number(p.price) > 0;
+          if (!needs || linkingRef.current.has(p.id)) continue;
+          linkingRef.current.add(p.id);
+          syncPin(p, acc)
+            .then((got) => {
+              if (got.customerId !== (p.customerId || null) || got.jobId !== (p.jobId || null) || got.quoteId !== (p.quoteId || null)) {
+                updatePin(p.id, got);
+                if (got.jobId && !p.jobId) flash("Added to Customers and the Schedule");
+                else if (got.customerId && !p.customerId) flash("Added to Customers");
+                else if (got.quoteId && !p.quoteId) flash("Quote added to the Quotes tab");
+              }
+            })
+            .catch(() => {})
+            .finally(() => linkingRef.current.delete(p.id));
+        }
       } catch {
         ids.forEach((id) => dirtyRef.current.add(id));
         flash("Not saved yet, will retry");
@@ -563,25 +582,6 @@ export default function DoorMap() {
     : SERVICES);
   function defaultService() {
     return companyServices.length === 1 ? companyServices[0].key : "";
-  }
-
-  const [booking, setBooking] = useState(false);
-  async function bookPin(pin) {
-    const acc = accountRef.current;
-    if (!acc || acc.mode !== "cloud") return flash("Sign in to book jobs");
-    setBooking(true);
-    try {
-      // make sure the pin itself is saved first
-      dirtyRef.current.delete(pin.id);
-      await upsertCloud([pin], acc.company.id, acc.user.id);
-      const ids = await bookSoldPin(pin, acc);
-      updatePin(pin.id, ids);
-      flash(ids.jobId ? "Booked! It's on the schedule" : "Customer saved");
-    } catch (e) {
-      flash("Couldn't book it: " + (e.message || "try again"));
-    } finally {
-      setBooking(false);
-    }
   }
 
   async function recheckAddress(pin) {
@@ -906,27 +906,34 @@ export default function DoorMap() {
                   </label>
                 </div>
 
-                {(selected.status === "sold" || selected.status === "client") && (
+                {(["sold", "client"].includes(selected.status) || Number(selected.price) > 0) && (
                   <div className="sold-box">
-                    {selected.jobId && selected.scheduledAt ? (
-                      <p className="sold-ok">
-                        <CalendarCheck size={18} /> On the schedule ·{" "}
-                        {new Date(selected.scheduledAt).toLocaleString("en-CA", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-                      </p>
-                    ) : selected.customerId ? (
-                      <p className="sold-ok"><Check size={18} /> Saved to customers</p>
-                    ) : (
-                      <p className="muted small">{selected.scheduledAt ? "Save the customer and put this job on the schedule in one tap." : "Pick a scheduled date above to also put it on the schedule."}</p>
-                    )}
-                    <div className="sold-actions">
-                      <button className="sold-btn book" onClick={() => bookPin(selected)} disabled={booking}>
-                        {booking ? <Loader2 size={18} className="spin" /> : <CalendarCheck size={18} />}
-                        {selected.jobId ? "Update booking" : splitDateTime(selected.scheduledAt).date ? "Book job" : "Save customer"}
-                      </button>
-                      <button className="sold-btn quote" onClick={() => router.push(`/quotes/new?pin=${selected.id}`)}>
-                        <FileText size={18} /> Make a quote
-                      </button>
+                    <p className="link-title">Linked automatically</p>
+                    <div className="link-chips">
+                      {["sold", "client"].includes(selected.status) && (
+                        <button className={`link-chip ${selected.customerId ? "on" : ""}`} onClick={() => selected.customerId && router.push("/customers")}>
+                          {selected.customerId ? <Check size={16} /> : <Loader2 size={16} className="spin" />} Customer
+                        </button>
+                      )}
+                      {["sold", "client"].includes(selected.status) && (
+                        <button className={`link-chip ${selected.jobId ? "on" : ""}`} onClick={() => selected.jobId && router.push("/schedule")} disabled={!selected.scheduledAt}>
+                          {selected.jobId ? <Check size={16} /> : <CalendarCheck size={16} />}
+                          {selected.jobId && selected.scheduledAt
+                            ? new Date(selected.scheduledAt).toLocaleString("en-CA", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
+                            : selected.scheduledAt ? "Scheduling…" : "Add a date to schedule"}
+                        </button>
+                      )}
+                      {Number(selected.price) > 0 && (
+                        <button className={`link-chip ${selected.quoteId ? "on" : ""}`} onClick={() => selected.quoteId && router.push(`/quotes/${selected.quoteId}`)}>
+                          {selected.quoteId ? <Check size={16} /> : <Loader2 size={16} className="spin" />} Quote ${Number(selected.price).toLocaleString()}
+                        </button>
+                      )}
                     </div>
+                    {selected.quoteId && selected.status !== "sold" && selected.status !== "client" && (
+                      <button className="sold-btn quote" style={{ width: "100%", marginTop: 10 }} onClick={() => router.push(`/quotes/${selected.quoteId}`)}>
+                        <FileText size={18} /> Open quote to send it
+                      </button>
+                    )}
                   </div>
                 )}
 

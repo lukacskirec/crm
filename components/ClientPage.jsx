@@ -118,7 +118,7 @@ export default function ClientPage({ id }) {
 
   return (
     <div className="page">
-      <Link href="/customers" className="back-link"><ArrowLeft size={17} /> Clients</Link>
+      <div className="page-top back-row"><Link href="/customers" className="back-link"><ArrowLeft size={17} /> Clients</Link></div>
       <header className="chead">
         <div className="avatar xl">{(c.name || "?").slice(0, 1).toUpperCase()}</div>
         <div className="grow chead-text">

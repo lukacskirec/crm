@@ -1435,3 +1435,7 @@ html[data-themed] .crow-top { padding: 8px 12px; border-radius: 14px; border: 1p
 html[data-themed] .cquick { padding: 12px 14px; border-radius: 16px; border: 1px solid var(--card-border); }
 html[data-themed] .crow-top .muted, html[data-themed] .pick-all { color: var(--ink); }
 html[data-themed] .segx a:not(.on), html[data-themed] .segx button:not(.on) { color: var(--ink); }
+.back-row { min-height: 44px; margin-bottom: 4px; }
+.back-row .back-link { margin: 0; }
+html[data-themed] .ccompany { color: var(--link); text-shadow: var(--text-shadow, none); }
+.chead .qpill { font-size: 13px; padding: 3px 10px; }

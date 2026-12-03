@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Search, SlidersHorizontal, Info, Route, Plus, Sparkles, Layers,
-  LocateFixed, X, Trash2, Phone, Clock, MapPin, LogOut, Users, LayoutGrid,
+  LocateFixed, X, Trash2, Phone, Clock, MapPin, LogOut, Users, LayoutGrid, Box,
 } from "lucide-react";
 import { STATUSES, STATUS_BY_KEY, RANGES, inRange, distanceM, timeAgo } from "@/lib/statuses";
 import {
@@ -14,7 +14,7 @@ import { supabase, getAccount } from "@/lib/supabase";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 const STYLES = {
-  satellite: "mapbox://styles/mapbox/satellite-streets-v12",
+  satellite: "mapbox://styles/mapbox/standard-satellite",
   color: "mapbox://styles/mapbox/standard",
 };
 const DEFAULT_CENTER = [-79.3832, 43.6532];
@@ -25,6 +25,41 @@ const statusColorExpr = [
   ...STATUSES.flatMap((s) => [s.key, s.color]),
   "#ffffff",
 ];
+
+// Round pins with a white icon, like the sample: one image per status.
+const PIN_ICON_PATHS = {
+  sold: '<path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+  not_interested: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+  come_back: '<path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/>',
+  not_home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  client: '<path d="M20 6 9 17l-5-5"/>',
+  dnk: '<circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/>',
+};
+
+function pinSvg(color, inner) {
+  return (
+    '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80">' +
+    '<circle cx="40" cy="43" r="31" fill="rgba(0,0,0,0.3)"/>' +
+    `<circle cx="40" cy="39" r="31" fill="${color}" stroke="#ffffff" stroke-width="4"/>` +
+    '<g transform="translate(23,22) scale(1.42)" fill="none" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' +
+    inner +
+    "</g></svg>"
+  );
+}
+
+function loadPinIcons(map) {
+  STATUSES.forEach((st) => {
+    const id = `pin-${st.key}`;
+    if (map.hasImage(id)) return;
+    const img = new Image(80, 80);
+    img.onload = () => {
+      try {
+        if (!map.hasImage(id)) map.addImage(id, img, { pixelRatio: 2 });
+      } catch {}
+    };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(pinSvg(st.color, PIN_ICON_PATHS[st.key] || ""));
+  });
+}
 
 function toGeojson(pins) {
   return {
@@ -180,7 +215,9 @@ export default function DoorMap() {
         style: STYLES.satellite,
         center: DEFAULT_CENTER,
         zoom: 12,
-        pitchWithRotate: false,
+        pitch: 50,
+        maxPitch: 75,
+        antialias: true,
       });
       mapRef.current = map;
 
@@ -200,7 +237,7 @@ export default function DoorMap() {
         userPosRef.current = pos;
         if (firstFix) {
           firstFix = false;
-          map.flyTo({ center: pos, zoom: 18, duration: 1600 });
+          map.flyTo({ center: pos, zoom: 18.5, pitch: 50, duration: 1800 });
           try {
             if (!localStorage.getItem("d2d_seeded")) {
               localStorage.setItem("d2d_seeded", "1");
@@ -229,6 +266,12 @@ export default function DoorMap() {
   }, []);
 
   function addLayers(map) {
+    loadPinIcons(map);
+    // cleaner satellite: no shop/transit labels cluttering the houses
+    try {
+      map.setConfigProperty("basemap", "showPointOfInterestLabels", false);
+      map.setConfigProperty("basemap", "showTransitLabels", false);
+    } catch {}
     if (!map.getSource("pins")) {
       map.addSource("pins", {
         type: "geojson",
@@ -261,10 +304,11 @@ export default function DoorMap() {
         filter: ["has", "point_count"],
         paint: {
           "circle-color": "#0B1220",
-          "circle-opacity": 0.88,
-          "circle-radius": ["step", ["get", "point_count"], 18, 10, 24, 50, 30],
-          "circle-stroke-width": 2,
+          "circle-opacity": 0.9,
+          "circle-radius": ["step", ["get", "point_count"], 20, 10, 26, 50, 32],
+          "circle-stroke-width": 3,
           "circle-stroke-color": "#ffffff",
+          "circle-pitch-alignment": "viewport",
         },
       });
     }
@@ -289,24 +333,28 @@ export default function DoorMap() {
         source: "pins",
         filter: ["==", ["get", "id"], "__none__"],
         paint: {
-          "circle-radius": 17,
-          "circle-color": "rgba(255,255,255,0.25)",
+          "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 14, 16, 22, 19, 30],
+          "circle-color": "rgba(255,255,255,0.35)",
           "circle-stroke-width": 3,
           "circle-stroke-color": "#ffffff",
+          "circle-pitch-alignment": "viewport",
+          "circle-translate": [0, -2],
         },
       });
     }
     if (!map.getLayer("pins")) {
       map.addLayer({
         id: "pins",
-        type: "circle",
+        type: "symbol",
         source: "pins",
         filter: ["!", ["has", "point_count"]],
-        paint: {
-          "circle-color": statusColorExpr,
-          "circle-radius": ["interpolate", ["linear"], ["zoom"], 12, 5, 16, 8, 19, 11],
-          "circle-stroke-width": 2.5,
-          "circle-stroke-color": "#ffffff",
+        layout: {
+          "icon-image": ["concat", "pin-", ["get", "status"]],
+          "icon-size": ["interpolate", ["linear"], ["zoom"], 12, 0.45, 16, 0.75, 19, 1.05],
+          "icon-allow-overlap": true,
+          "icon-ignore-placement": true,
+          "icon-pitch-alignment": "viewport",
+          "icon-rotation-alignment": "viewport",
         },
       });
     }
@@ -455,6 +503,15 @@ export default function DoorMap() {
     startDraft(lng, lat);
   }
 
+  const [is3d, setIs3d] = useState(true);
+  function toggle3d() {
+    const map = mapRef.current;
+    if (!map) return;
+    const next = !is3d;
+    setIs3d(next);
+    map.easeTo({ pitch: next ? 50 : 0, bearing: next ? map.getBearing() : 0, duration: 800 });
+  }
+
   function toggleStyle() {
     const next = styleMode === "satellite" ? "color" : "satellite";
     setStyleMode(next);
@@ -555,7 +612,7 @@ export default function DoorMap() {
       <div ref={containerRef} className="map" />
 
       {/* Search */}
-      <form className="search glass" onSubmit={runSearch}>
+      <form className="search light" onSubmit={runSearch}>
         <Search size={20} className="search-icon" />
         <input
           value={query}
@@ -571,7 +628,7 @@ export default function DoorMap() {
         <button type="submit" className="search-btn">Search</button>
       </form>
       {results.length > 0 && (
-        <div className="results glass">
+        <div className="results light">
           {results.map((r) => (
             <button key={r.id} onClick={() => goTo(r)}>
               <MapPin size={16} /> <span>{r.label}</span>
@@ -584,6 +641,9 @@ export default function DoorMap() {
       <div className="stack-left">
         <button className="fab glass" onClick={() => router.push("/dashboard")} aria-label="Dashboard">
           <LayoutGrid size={22} />
+        </button>
+        <button className={`fab glass ${is3d ? "on3d" : ""}`} onClick={toggle3d} aria-label="Toggle 3D">
+          <Box size={22} />
         </button>
         <button className="pill glass" onClick={toggleStyle}>
           <Layers size={18} /> {styleMode === "satellite" ? "Street view" : "Satellite"}

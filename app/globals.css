@@ -319,3 +319,13 @@ input, textarea { font: inherit; font-size: 16px; }
 @media (prefers-reduced-motion: reduce) {
   .wiggle, .dash-overlay, .dash-sheet { animation: none; }
 }
+
+/* light search bar over satellite, like the sample */
+.light { background: rgba(255,255,255,0.96); color: #0b1220; border: 0; box-shadow: 0 8px 24px rgba(0,0,0,0.28); }
+.search.light input { color: #0b1220; }
+.search.light input::placeholder { color: #64748b; }
+.search.light .search-icon { color: #64748b; opacity: 1; }
+.search.light .search-btn { background: #0b1220; color: #fff; }
+.search.light .icon-plain { color: #64748b; }
+.results.light button { border-bottom-color: #e2e8f0; color: #0b1220; }
+.fab.on3d { background: #2563eb; }

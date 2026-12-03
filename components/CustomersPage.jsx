@@ -2,13 +2,15 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, Plus, X, Building2, ChevronRight } from "lucide-react";
+import { Loader2, Plus, X, Building2, ChevronRight, Trash2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 import { SearchBar } from "@/components/ListTools";
 import { matches, invoiceBalance, ACTIVE_JOB, canSeePrices } from "@/lib/clients";
 import { money } from "@/lib/quoteMath";
+import AddressInput from "@/components/AddressInput";
+import { LEAD_SOURCES, LEAD_BY_KEY, PHONE_LABELS, EMAIL_LABELS, withoutNewColumns } from "@/lib/leadSources";
 
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
@@ -72,10 +74,9 @@ export default function CustomersPage() {
       localInsert("customers", form);
     } else {
       let { error } = await supabase.from("customers").insert({ ...form, company_id: account.company.id, created_by: account.user.id });
-      if (error && /company/.test(error.message || "")) {
-        // 011_clients.sql not run yet: save without the company name
-        const { company, ...rest } = form;
-        ({ error } = await supabase.from("customers").insert({ ...rest, company_id: account.company.id, created_by: account.user.id }));
+      if (error && /company|extra_|lead_source|column/.test(error.message || "")) {
+        // 011/012 SQL not run yet: save the basics
+        ({ error } = await supabase.from("customers").insert({ ...withoutNewColumns(form), company_id: account.company.id, created_by: account.user.id }));
       }
       if (error) return error.message;
     }
@@ -135,20 +136,61 @@ export default function CustomersPage() {
   );
 }
 
+const cleanExtras = (rows) =>
+  (rows || []).map((r) => ({ label: r.label || "", value: (r.value || "").trim() })).filter((r) => r.value);
+
+// One extra phone or email: label menu, the value, and a remove button.
+function ExtraRows({ rows, labels, type, onChange, addText }) {
+  const update = (i, patch) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  return (
+    <>
+      {rows.map((r, i) => (
+        <div className="extra-row" key={i}>
+          <select value={r.label} onChange={(e) => update(i, { label: e.target.value })} aria-label="Label">
+            {labels.map((l) => <option key={l}>{l}</option>)}
+          </select>
+          <input type={type} value={r.value} onChange={(e) => update(i, { value: e.target.value })}
+            autoFocus={!r.value && i === rows.length - 1} aria-label={`${r.label} ${type === "tel" ? "phone" : "email"}`} />
+          <button type="button" className="icon-plain" onClick={() => onChange(rows.filter((_, j) => j !== i))} aria-label="Remove">
+            <Trash2 size={17} />
+          </button>
+        </div>
+      ))}
+      <button type="button" className="add-more" onClick={() => onChange([...rows, { label: labels[1] || labels[0], value: "" }])}>
+        <Plus size={15} /> {addText}
+      </button>
+    </>
+  );
+}
+
 export function ClientForm({ title, initial, onClose, onSave }) {
   const [f, setF] = useState({
     name: "", company: "", phone: "", email: "", address: "", notes: "",
+    lead_source: "", lead_source_detail: "",
     ...(initial || {}),
+    extra_phones: (initial && Array.isArray(initial.extra_phones)) ? initial.extra_phones : [],
+    extra_emails: (initial && Array.isArray(initial.extra_emails)) ? initial.extra_emails : [],
   });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const src = LEAD_BY_KEY[f.lead_source];
 
   async function submit(e) {
     e.preventDefault();
     setBusy(true);
-    const { name, company, phone, email, address, notes } = f;
-    const problem = await onSave({ name: name.trim(), company: (company || "").trim(), phone, email, address, notes });
+    const problem = await onSave({
+      name: f.name.trim(),
+      company: (f.company || "").trim(),
+      phone: f.phone || "",
+      email: (f.email || "").trim(),
+      address: (f.address || "").trim(),
+      notes: f.notes || "",
+      extra_phones: cleanExtras(f.extra_phones),
+      extra_emails: cleanExtras(f.extra_emails),
+      lead_source: f.lead_source || "",
+      lead_source_detail: src && src.detail ? (f.lead_source_detail || "").trim() : "",
+    });
     if (problem) {
       setErr(problem);
       setBusy(false);
@@ -163,11 +205,36 @@ export function ClientForm({ title, initial, onClose, onSave }) {
         <h2>{title}</h2>
         <label className="field"><span>Name</span><input value={f.name} onChange={set("name")} required autoFocus /></label>
         <label className="field"><span>Company (optional)</span><input value={f.company || ""} onChange={set("company")} /></label>
-        <div className="form-2">
-          <label className="field"><span>Phone</span><input type="tel" value={f.phone || ""} onChange={set("phone")} /></label>
-          <label className="field"><span>Email</span><input type="email" value={f.email || ""} onChange={set("email")} /></label>
+
+        <label className="field"><span>Phone</span><input type="tel" value={f.phone || ""} onChange={set("phone")} /></label>
+        <ExtraRows rows={f.extra_phones} labels={PHONE_LABELS} type="tel" addText="Add another phone"
+          onChange={(rows) => setF({ ...f, extra_phones: rows })} />
+
+        <label className="field"><span>Email</span><input type="email" value={f.email || ""} onChange={set("email")} /></label>
+        <ExtraRows rows={f.extra_emails} labels={EMAIL_LABELS} type="email" addText="Add another email"
+          onChange={(rows) => setF({ ...f, extra_emails: rows })} />
+
+        <div className="field"><span>Billing address</span>
+          <AddressInput value={f.address || ""} onChange={(v) => setF((p) => ({ ...p, address: v }))} />
         </div>
-        <label className="field"><span>Billing address</span><input value={f.address || ""} onChange={set("address")} /></label>
+
+        <div className="field"><span>How did they hear about you?</span>
+          <div className="lead-chips" role="radiogroup">
+            {LEAD_SOURCES.map((s) => (
+              <button type="button" key={s.key} role="radio" aria-checked={f.lead_source === s.key}
+                className={f.lead_source === s.key ? "on" : ""}
+                onClick={() => setF({ ...f, lead_source: f.lead_source === s.key ? "" : s.key })}>
+                {s.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {src && src.detail && (
+          <label className="field"><span>{src.detail}</span>
+            <input value={f.lead_source_detail || ""} onChange={set("lead_source_detail")} autoFocus={!f.lead_source_detail} />
+          </label>
+        )}
+
         <label className="field"><span>Notes</span><textarea rows={3} value={f.notes || ""} onChange={set("notes")} /></label>
         {err && <p className="auth-msg">{err}</p>}
         <button className="primary" disabled={busy || !f.name.trim()}>{busy ? <Loader2 size={20} className="spin" /> : "Save client"}</button>

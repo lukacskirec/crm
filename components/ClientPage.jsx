@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -11,6 +11,8 @@ import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 import { ClientForm } from "@/components/CustomersPage";
+import AddressInput from "@/components/AddressInput";
+import { leadLabel, withoutNewColumns } from "@/lib/leadSources";
 import { StatusPill } from "@/components/ListTools";
 import {
   quoteView, QUOTE_VIEW, JOB_STATUS_BY_KEY, invoiceView, INVOICE_VIEW, invoiceBalance, invoiceNumber,
@@ -77,9 +79,8 @@ export default function ClientPage({ id }) {
       localUpdate("customers", id, form);
     } else {
       let { error } = await supabase.from("customers").update({ ...form, updated_at: new Date().toISOString() }).eq("id", id);
-      if (error && /company|updated_at/.test(error.message || "")) {
-        const { company, ...rest } = form;
-        ({ error } = await supabase.from("customers").update(rest).eq("id", id));
+      if (error && /company|updated_at|extra_|lead_source|column/.test(error.message || "")) {
+        ({ error } = await supabase.from("customers").update(withoutNewColumns(form)).eq("id", id));
       }
       if (error) return error.message;
     }
@@ -121,8 +122,15 @@ export default function ClientPage({ id }) {
         </div>
         <dl className="cinfo">
           {c.phone && <><dt>Phone</dt><dd>{c.phone}</dd></>}
+          {(c.extra_phones || []).map((p, i) => (
+            <Fragment key={`p${i}`}><dt>{p.label || "Phone"}</dt><dd><a href={`tel:${(p.value || "").replace(/[^\d+]/g, "")}`}>{p.value}</a></dd></Fragment>
+          ))}
           {c.email && <><dt>Email</dt><dd>{c.email}</dd></>}
+          {(c.extra_emails || []).map((m, i) => (
+            <Fragment key={`m${i}`}><dt>{m.label ? `${m.label} email` : "Email"}</dt><dd><a href={`mailto:${m.value}`}>{m.value}</a></dd></Fragment>
+          ))}
           {c.address && <><dt>Billing address</dt><dd>{c.address}</dd></>}
+          {c.lead_source && <><dt>Heard about us</dt><dd>{leadLabel(c.lead_source, c.lead_source_detail)}</dd></>}
           {c.notes && <><dt>Notes</dt><dd>{c.notes}</dd></>}
         </dl>
         {prices && owed > 0 && <p className="cowed">{money(owed)} owed</p>}
@@ -347,7 +355,7 @@ function PropertyForm({ account, customerId, initial, urls, onClose, onSaved }) 
         <div className="grab" />
         <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
         <h2>{f.id ? "Edit property" : "Add property"}</h2>
-        <label className="field"><span>Address</span><input value={f.address} onChange={set("address")} required autoFocus /></label>
+        <div className="field"><span>Address</span><AddressInput value={f.address} onChange={(v) => setF((p) => ({ ...p, address: v }))} required autoFocus /></div>
         <label className="field"><span>Nickname (optional)</span><input value={f.label} onChange={set("label")} placeholder="e.g. Cottage, Main office" /></label>
         <div className="field">
           <span>Type</span>

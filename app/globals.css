@@ -1313,3 +1313,23 @@ html.theme-storm .dash-done, html.theme-storm .primary { box-shadow: 0 4px 0 #4c
 /* maps are see-through until their tiles draw: keep a solid base so the theme scene
    never shows through the map itself (only the controls and sheets are themed) */
 .screen .map, .lm-map { background: #0b1220; }
+
+/* ---------- client form: address type-ahead, extra phones/emails, lead source ---------- */
+.addr-box { position: relative; }
+.addr-spin { position: absolute; right: 12px; top: 50%; margin-top: -8px; color: var(--muted); }
+.addr-list { list-style: none; margin: 6px 0 0; padding: 4px; border-radius: 12px; border: 1px solid var(--line);
+  background: rgba(11,18,32,.96); animation: up .18s ease-out both; }
+.addr-list button { width: 100%; display: flex; align-items: flex-start; gap: 8px; text-align: left; padding: 10px; border-radius: 9px; font-size: 14px; line-height: 1.35; }
+.addr-list button svg { flex: none; margin-top: 2px; color: var(--link); }
+.addr-list button:hover, .addr-list button.hi { background: rgba(var(--accent-rgb), .18); }
+.extra-row { display: grid; grid-template-columns: 104px 1fr 40px; gap: 8px; margin-top: 8px; align-items: center; }
+.extra-row select { height: 46px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,0.06); color: var(--ink); color-scheme: dark; }
+.extra-row input { width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,0.06); color: var(--ink); outline: none; color-scheme: dark; }
+.extra-row input:focus { border-color: var(--blue); }
+.extra-row .icon-plain { height: 40px; width: 40px; display: grid; place-items: center; color: var(--muted); }
+.add-more { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--link); padding: 6px 2px; }
+.lead-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.lead-chips button { height: 38px; padding: 0 14px; border-radius: 19px; font-size: 14px; background: rgba(255,255,255,0.06); border: 1px solid var(--line); transition: background .15s, border-color .15s; }
+.lead-chips button.on { background: rgba(var(--accent-rgb), .25); border-color: var(--blue); color: #fff; }
+.cinfo .extra-label { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.cinfo dd a { color: inherit; }

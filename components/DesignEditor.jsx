@@ -154,9 +154,8 @@ export default function DesignEditor({ id }) {
   // switching tools keeps a half-drawn pipe (2+ points) instead of throwing it away
   function pickTool(key) {
     if (draft && draft.length >= 2) finishPipe();
-    else setDraft(null);
     setMode(key);
-    if (key === "pipe") setDraft([]);
+    setDraft(key === "pipe" ? [] : null);
   }
 
   function finishPipe() {

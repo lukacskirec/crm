@@ -52,7 +52,7 @@ export default function QuoteDetails({ q, set, canEdit, account, services, setSe
       <label className="field"><span>Quote title <em className="req">*</em></span>
         <input value={q.title || ""} onChange={(e) => set({ title: e.target.value })} disabled={!canEdit} placeholder="e.g. Backyard interlock patio" required /></label>
 
-      <div className="form-2">
+      <div className="form-2 qd-pair">
         <div className="field"><span>Service type</span>
           {!addingSvc ? (
             <SearchSelect label="Service type" value={q.service || ""} disabled={!canEdit} placeholder="Choose a service"

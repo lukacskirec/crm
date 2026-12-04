@@ -1820,6 +1820,11 @@ html[data-themed] .dz-toolrow button:not(.on), html[data-themed] .dz-zonerow but
 .qb-internal .warn { color: #f87171; }
 /* step 5 */
 .qb-summary { display: grid; gap: 2px; margin-bottom: 12px; }
+.qb-summary .qrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.qb-summary .qrow > span { color: var(--muted); }
+.qb-summary .qrow > b { text-align: right; }
+/* service type + salesperson: side by side only when there's room */
+@media (max-width: 520px) { .form-2.qd-pair { grid-template-columns: 1fr; } }
 .qb-totalbox { margin-top: 10px; padding: 16px 18px; border-radius: 16px; background: rgba(var(--accent-rgb), .14); border: 1px solid rgba(var(--accent-rgb), .3); display: grid; gap: 2px; }
 .qb-totalbox span { font-size: 13px; color: var(--muted); }
 .qb-totalbox b { font-size: 32px; font-weight: 800; letter-spacing: -.02em; }

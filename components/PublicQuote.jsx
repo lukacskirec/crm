@@ -144,7 +144,7 @@ export function QuoteView({ q, picks = [], onPick, footer }) {
         <ul className="pq-items">{mainItems.map((it, i) => <Line key={it.id || i} it={it} i={i} />)}</ul>
         {optItems.length > 0 && (
           <>
-            <h3 className="pq-sub">Optional add-ons <small>{q.status === "sent" && onPick ? "tick any you'd like added" : "not included unless chosen"}</small></h3>
+            <h3 className="pq-sub">Recommended add-ons <small>{q.status === "sent" && onPick ? "tick any you'd like added" : "not included unless chosen"}</small></h3>
             <ul className="pq-items optional">{optItems.map((it, i) => <Line key={it.id || i} it={it} i={i} optional />)}</ul>
           </>
         )}

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, Plus, Trash2, FileText, X } from "lucide-react";
+import { Loader2, Plus, Trash2, FileText, X, TrendingUp, RotateCcw } from "lucide-react";
+import { STARTER_UPSELLS } from "@/lib/upsells";
 import { isManager } from "@/components/AppShell";
 import { loadQuoteSettings, saveQuoteSettings, loadServices, addService, removeService } from "@/lib/quoteBuilder";
 
@@ -15,6 +16,8 @@ export default function QuoteSettings({ account }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [termsFor, setTermsFor] = useState("");
+  const [newWhen, setNewWhen] = useState("");
+  const [addTo, setAddTo] = useState({}); // rule index -> text being typed
 
   useEffect(() => {
     if (!allowed) return;
@@ -29,9 +32,19 @@ export default function QuoteSettings({ account }) {
       validDays: Math.max(1, Number(s.validDays) || 30), approveDays: Math.max(1, Number(s.approveDays) || 7),
       currency: s.currency, hst: Math.max(0, Number(s.hst) || 0), depositPercent: Math.max(0, Number(s.depositPercent) || 0),
       salespeople: s.salespeople || [], terms: s.terms || {},
+      upsells: rules.map((r) => ({ when: r.when.trim(), suggest: r.suggest.filter((x) => x.trim()) })).filter((r) => r.when && r.suggest.length),
     });
     setBusy(false);
     setMsg(err || "Quote settings saved.");
+  }
+
+  const rules = s ? (Array.isArray(s.upsells) ? s.upsells : STARTER_UPSELLS) : [];
+  const setRules = (next) => setS({ ...s, upsells: next });
+  function addSuggest(i) {
+    const t = (addTo[i] || "").trim();
+    if (!t) return;
+    setRules(rules.map((r, j) => (j === i && !r.suggest.some((x) => x.toLowerCase() === t.toLowerCase()) ? { ...r, suggest: [...r.suggest, t] } : r)));
+    setAddTo({ ...addTo, [i]: "" });
   }
 
   async function addSvc(e) {
@@ -98,6 +111,34 @@ export default function QuoteSettings({ account }) {
               <input value={newPerson} onChange={(e) => setNewPerson(e.target.value)} placeholder="Name" maxLength={60} />
               <button className="ghost-sm" disabled={!newPerson.trim()}><Plus size={15} /> Add</button>
             </form>
+          </div>
+
+          <div className="field"><span><TrendingUp size={14} /> Add-on suggestions</span>
+            <small className="muted">When a quote&rsquo;s service or a line item mentions the word on the left, these show as one-tap optional add-ons. Add-ons your customers said yes to before are suggested automatically too.</small>
+            <ul className="ups-rules">
+              {rules.map((r, i) => (
+                <li key={i}>
+                  <div className="ups-when">
+                    <span className="muted small">When it mentions</span>
+                    <input value={r.when} onChange={(e) => setRules(rules.map((x, j) => (j === i ? { ...x, when: e.target.value } : x)))} aria-label="Trigger word" />
+                    <button className="icon-plain" onClick={() => setRules(rules.filter((_, j) => j !== i))} aria-label={`Remove pairing for ${r.when}`}><Trash2 size={16} /></button>
+                  </div>
+                  <div className="lead-chips ups-chips">
+                    {r.suggest.map((x) => (
+                      <span key={x} className="ups-chip">{x}<button type="button" onClick={() => setRules(rules.map((y, j) => (j === i ? { ...y, suggest: y.suggest.filter((z) => z !== x) } : y)))} aria-label={`Remove ${x}`}><X size={13} /></button></span>
+                    ))}
+                    <form className="ups-add" onSubmit={(e) => { e.preventDefault(); addSuggest(i); }}>
+                      <input value={addTo[i] || ""} onChange={(e) => setAddTo({ ...addTo, [i]: e.target.value })} placeholder="+ suggest…" maxLength={60} aria-label={`Add a suggestion for ${r.when}`} />
+                    </form>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <form className="qb-inline-add" onSubmit={(e) => { e.preventDefault(); const w = newWhen.trim(); if (w) setRules([...rules, { when: w, suggest: [] }]); setNewWhen(""); }}>
+              <input value={newWhen} onChange={(e) => setNewWhen(e.target.value)} placeholder="New pairing, e.g. deck" maxLength={40} />
+              <button className="ghost-sm" disabled={!newWhen.trim()}><Plus size={15} /> Add</button>
+            </form>
+            {Array.isArray(s.upsells) && <button type="button" className="qb-mini" onClick={() => setS({ ...s, upsells: null })}><RotateCcw size={13} /> Back to the starter list</button>}
           </div>
 
           <div className="field"><span>Terms and conditions</span>

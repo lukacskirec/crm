@@ -9,6 +9,7 @@ import {
   User, Phone, MapPin, Sparkles, CalendarCheck, X, PenLine, Hammer, Save, Wand2, LayoutTemplate,
 } from "lucide-react";
 import StepHead from "@/components/quote/StepHead";
+import { STARTER_UPSELLS } from "@/lib/upsells";
 import { COST_TYPES, costSummary, grossProfit, applyMarkup, cloneLines } from "@/lib/quoteCosts";
 import { canSeePrices } from "@/lib/clients";
 import { isManager } from "@/components/AppShell";
@@ -464,7 +465,8 @@ export default function QuoteEditor({ id }) {
         salespeople={salespeople} setSalespeople={setSalespeople} memory={memory} TextTools={TextTools} />
 
       <LineItems q={q} set={set} canEdit={canEdit} account={account} memory={memory} services={services} TextTools={TextTools}
-        starters={starters} onApplyStarter={applyStarter} onDeleteStarter={deleteStarter} canSeeCosts={showCosts} />
+        starters={starters} onApplyStarter={applyStarter} onDeleteStarter={deleteStarter} canSeeCosts={showCosts}
+        upsellRules={Array.isArray(settings.upsells) ? settings.upsells : STARTER_UPSELLS} />
 
       <section className="panel qtotals qb-totals">
         <StepHead n={4} title="Totals, Taxes & Deposit" sub="Discounts, HST and the deposit you collect." />

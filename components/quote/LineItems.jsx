@@ -1,9 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Plus, Trash2, Copy, GripVertical, Link2, Camera, Loader2, X, Sparkles, Star, Library, LayoutTemplate, ChevronDown, Check, Search, Wallet } from "lucide-react";
+import { Plus, Trash2, Copy, GripVertical, Link2, Camera, Loader2, X, Sparkles, Star, TrendingUp, Library, LayoutTemplate, ChevronDown, Check, Search, Wallet } from "lucide-react";
 import StepHead from "@/components/quote/StepHead";
 import { COST_TYPES, lineCost } from "@/lib/quoteCosts";
+import { suggestUpsells } from "@/lib/upsells";
 import { lineTotal, moneyIn } from "@/lib/quoteMath";
 import { UNITS, suggestItems, uploadQuotePhoto, mediaUrl, writeColumns } from "@/lib/quoteBuilder";
 
@@ -13,7 +14,7 @@ export const blankLine = (service = "") => ({ id: uid(), service, description: "
 export const linksOf = (it) => (Array.isArray(it.links) && it.links.length ? it.links : it.link ? [it.link] : []);
 
 // Line items: as many as you like, remembered items, units, links, photos, optional add-ons, drag to reorder.
-export default function LineItems({ q, set, canEdit, account, memory, services, TextTools, starters = [], onApplyStarter, onDeleteStarter, canSeeCosts = true }) {
+export default function LineItems({ q, set, canEdit, account, memory, services, TextTools, starters = [], onApplyStarter, onDeleteStarter, canSeeCosts = true, upsellRules = [] }) {
   const items = q.items || [];
   const cols = { details: true, qty: true, unit: true, ...(q.columns || {}) };
   const cur = q.currency || "CAD";
@@ -116,6 +117,9 @@ export default function LineItems({ q, set, canEdit, account, memory, services, 
   latest.current = items;
 
   const upsells = services.filter((s) => !items.some((it) => it.service === s.key)).slice(0, 8);
+  const svcLabel = (services.find((x) => x.key === q.service) || {}).label || "";
+  const addOns = canEdit ? suggestUpsells({ q, rules: upsellRules, memory, serviceLabel: svcLabel }) : [];
+  const addOnLine = (s) => ({ ...blankLine(s.service || q.service || ""), description: s.name, details: s.details || "", unit: s.unit || "each", price: s.price ?? "", link: s.link || "", links: s.link ? [s.link] : [], optional: true });
 
   return (
     <section className="panel qb-lines">
@@ -260,6 +264,20 @@ export default function LineItems({ q, set, canEdit, account, memory, services, 
       {canEdit && (
         <>
           {items.length > 0 && <button type="button" className="qadd" onClick={() => setItems((all) => [...all, blankLine(q.service || "")])}><Plus size={17} /> Add another item</button>}
+          {addOns.length > 0 && (
+            <div className="qupsell qb-addons">
+              <p><TrendingUp size={15} /> Suggested add-ons{svcLabel ? ` for ${svcLabel}` : ""} <small className="muted">· added as optional, the customer ticks yes</small></p>
+              <div className="qb-addon-list">
+                {addOns.map((s) => (
+                  <button type="button" key={s.name} className="qb-addon" onClick={() => setItems((all) => [...all, addOnLine(s)])}>
+                    <Plus size={16} />
+                    <span className="grow"><b>{s.name}</b><small>{s.reason}</small></span>
+                    <span className="qb-addon-price">{s.price !== "" && s.price != null ? moneyIn(s.price, cur) : "Set price"}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           {(memory.items.length > 0 || upsells.length > 0) && (
             <div className="qupsell">
               <p><Sparkles size={15} /> {memory.items.length ? "Your usual items" : "Add a service"}</p>

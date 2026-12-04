@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import StepHead from "@/components/quote/StepHead";
 import SignedCard from "@/components/quote/SignedCard";
+import ChangeRequests from "@/components/quote/ChangeRequests";
 import { cleanSchedule } from "@/lib/paymentSchedule";
 import { STARTER_UPSELLS } from "@/lib/upsells";
 import { COST_TYPES, costSummary, grossProfit, applyMarkup, cloneLines } from "@/lib/quoteCosts";
@@ -453,6 +454,7 @@ export default function QuoteEditor({ id }) {
         )}
       </header>
 
+      {!isNew && cloud && <ChangeRequests q={q} canHandle={canWriteWork(account)} onAllDone={() => set({ changes_requested_at: null })} />}
       {!isNew && cloud && (
         <SignedCard q={q} canChange={canWriteWork(account)} onRef={(ref_code, signed_at) => set({ ref_code, signed_at })}
           onReopened={async () => {

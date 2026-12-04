@@ -33,11 +33,11 @@ export default function QuotesPage() {
   useEffect(() => {
     if (!account) return;
     if (!cloud) return setList([]);
-    supabase
-      .from("quotes")
-      .select("id, client_name, phone, email, address, title, status, total, created_at, sent_at, approved_at, viewed_at, source, customer_id")
-      .order("created_at", { ascending: false })
-      .then(({ data, error }) => {
+    const cols = "id, client_name, phone, email, address, title, status, total, created_at, sent_at, approved_at, viewed_at, source, customer_id";
+    supabase.from("quotes").select(`${cols}, changes_requested_at`).order("created_at", { ascending: false })
+      .then(async ({ data, error }) => {
+        // 031 not run yet: list without the "changes requested" tag
+        if (error && /changes_requested_at/.test(error.message || "")) ({ data, error } = await supabase.from("quotes").select(cols).order("created_at", { ascending: false }));
         if (error) setMsg("Quotes aren't set up in the database yet.");
         setList(data || []);
       });
@@ -113,6 +113,7 @@ export default function QuotesPage() {
                     </div>
                     <div className="qright">
                       <b>{money(q.total)}</b>
+                      {q.changes_requested_at && <span className="ql-chg">Changes requested</span>}
                       <StatusPill label={st.label} hue={st.hue} />
                     </div>
                   </Link>

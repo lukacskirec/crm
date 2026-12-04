@@ -3,7 +3,7 @@
 import { scheduleAmounts } from "@/lib/paymentSchedule";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Check, RotateCcw, ShieldCheck, FileText } from "lucide-react";
+import { Loader2, Check, RotateCcw, ShieldCheck, FileText, PenLine, Send } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { SERVICE_BY_KEY } from "@/lib/services";
 import { lineTotal, moneyIn, quoteTotalsFull } from "@/lib/quoteMath";
@@ -251,11 +251,35 @@ export default function PublicQuote({ token }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [contract, setContract] = useState(null);
+  const [chg, setChg] = useState(null); // null | { text } while writing | "sent"
 
   useEffect(() => {
     supabase.rpc("get_public_quote", { p_token: token }).then(({ data, error }) => setQ(error ? null : data));
     supabase.rpc("quote_contract_token", { p_token: token }).then(({ data }) => setContract(data || null));
   }, [token]);
+
+  async function askChanges() {
+    setBusy(true);
+    setErr("");
+    const { error } = await supabase.rpc("request_quote_changes", { p_token: token, p_name: name, p_message: chg.text });
+    setBusy(false);
+    if (error) return setErr(error.message.replace(/^.*?: /, ""));
+    setChg("sent");
+    setQ((cur) => ({ ...cur, changes_requested_at: new Date().toISOString() }));
+  }
+  const changeBox = chg === "sent" ? (
+    <div className="pq-chg-done"><Check size={18} /> Thanks! {q && q.company} has your request and will send you an updated quote.</div>
+  ) : chg ? (
+    <div className="pq-chg">
+      <label className="pq-field"><span>What would you like changed?</span>
+        <textarea rows={4} value={chg.text} onChange={(e) => setChg({ text: e.target.value })} maxLength={2000} autoFocus
+          placeholder="e.g. Could we use a darker paver and leave out the lighting?" /></label>
+      {!name.trim() && <label className="pq-field"><span>Your name</span><input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></label>}
+      {err && <p className="pq-err">{err}</p>}
+      <button className="pq-btn" disabled={busy || !chg.text.trim()} onClick={askChanges}>{busy ? <Loader2 size={20} className="spin" /> : <><Send size={18} /> Send request</>}</button>
+      <button className="pq-decline" onClick={() => setChg(null)}>Cancel</button>
+    </div>
+  ) : null;
 
   async function respond(accept) {
     setBusy(true);
@@ -302,6 +326,7 @@ export default function PublicQuote({ token }) {
       <p>{q.company} has your approval and will reach out to book your date{deposit > 0 ? ` and collect the ${money(deposit)} deposit` : ""}.</p>
       <button className="pq-btn pq-dl" onClick={() => window.print()}><FileText size={20} /> Download your signed copy</button>
       {contract && <a className="pq-btn pq-next" href={`/c/${contract}`}>Next: review &amp; sign your agreement</a>}
+      {changeBox || <button className="pq-decline pq-chg-link" onClick={() => setChg({ text: "" })}>Need something changed? Request changes</button>}
     </div>
   ) : q.status === "declined" ? (
     <div className="pq-done declined">
@@ -312,6 +337,9 @@ export default function PublicQuote({ token }) {
     <div className="pq-done declined"><p>This is a preview. Your client will be able to approve and sign here.</p></div>
   ) : (
     <div className="pq-approve">
+      {q.changes_requested_at && chg !== "sent" && (
+        <p className="pq-chg-note">You asked for changes on {new Date(q.changes_requested_at).toLocaleDateString("en-CA", { month: "long", day: "numeric" })}. {q.company} will send an updated quote. You can still approve this one if you&rsquo;re happy with it.</p>
+      )}
       <h2>Approve &amp; sign</h2>
       <label className="pq-field">
         <span>Your full name</span>
@@ -323,6 +351,9 @@ export default function PublicQuote({ token }) {
         {busy ? <Loader2 size={20} className="spin" /> : <><Check size={20} /> Approve {money(live.total)}</>}
       </button>
       <p className="pq-legal"><ShieldCheck size={14} /> By signing you approve this quote from {q.company}.</p>
+      {changeBox || (
+        <button className="pq-btn pq-btn-alt" onClick={() => setChg({ text: "" })} disabled={busy}><PenLine size={18} /> Request changes</button>
+      )}
       <button className="pq-decline" onClick={() => respond(false)} disabled={busy}>Decline quote</button>
     </div>
   );

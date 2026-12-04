@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Bell, CheckCircle2, XCircle, X } from "lucide-react";
+import { Bell, CheckCircle2, XCircle, X, MessageSquareWarning } from "lucide-react";
 import { useAccount } from "@/components/AppShell";
 import { loadAlerts, markAlertsRead } from "@/lib/signing";
 
@@ -30,7 +30,7 @@ export default function AlertsCard() {
         {rows.map((a) => (
           <li key={a.id}>
             <button onClick={() => open(a)} className={a.kind === "quote_declined" ? "no" : ""}>
-              {a.kind === "quote_declined" ? <XCircle size={18} /> : <CheckCircle2 size={18} />}
+              {a.kind === "quote_declined" ? <XCircle size={18} /> : a.kind === "quote_changes" ? <MessageSquareWarning size={18} className="chg" /> : <CheckCircle2 size={18} />}
               <span className="grow"><b>{a.title}</b><small>{a.body} · {ago(a.created_at)}</small></span>
             </button>
           </li>

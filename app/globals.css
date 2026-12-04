@@ -2127,6 +2127,21 @@ html[data-themed] .qb-cv, html[data-themed] .ps-rows li { background-color: var(
 .al-list button.no > svg { color: #f87171; }
 .al-list b { display: block; font-size: 14px; }
 .al-list small { display: block; font-size: 12px; color: var(--muted); }
+/* change requests */
+.cr.open { border-color: rgba(245,158,11,.55); }
+.cr-list { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 8px; }
+.cr-list li { padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); display: grid; gap: 4px; justify-items: start; }
+.cr-list li p { margin: 0; font-size: 15px; white-space: pre-wrap; }
+.cr-list li.done { opacity: .6; }
+.al-list button > svg.chg { color: #fbbf24; }
+.ql-chg { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; color: #92400e; background: #fde68a; white-space: nowrap; }
+.pq-btn-alt { background: #fff !important; color: #0f172a !important; border: 1.5px solid #cbd5e1; box-shadow: none !important; height: 52px; font-size: 16px; }
+.pq-chg { margin-top: 14px; padding: 14px; border-radius: 16px; border: 1.5px solid #e2e8f0; background: #f8fafc; }
+.pq-chg textarea { width: 100%; padding: 10px 12px; border-radius: 12px; border: 1px solid #cbd5e1; font: inherit; font-size: 16px; color: #0f172a; background: #fff; }
+.pq-chg-done { margin-top: 14px; display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 14px; color: #166534; background: #dcfce7; font-weight: 600; }
+.pq-chg-note { margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; font-size: 14px; color: #92400e; background: #fef3c7; }
+.pq-chg-link { margin-top: 10px; }
+@media print { .pq-chg, .pq-chg-done, .pq-chg-link, .pq-btn-alt, .pq-chg-note { display: none !important; } }
 /* ---------- jobs calendar ---------- */
 .cal { max-width: 1100px; }
 .cal-top .ghost-sm.on { border-color: rgb(var(--accent-rgb)); color: rgb(var(--accent-rgb)); }

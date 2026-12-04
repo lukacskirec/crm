@@ -18,6 +18,7 @@ import QuoteLookSettings from "@/components/QuoteLookSettings";
 import GallerySettings from "@/components/GallerySettings";
 import ContractSettings from "@/components/ContractSettings";
 import FinanceSettings from "@/components/FinanceSettings";
+import ChecklistSettings from "@/components/ChecklistSettings";
 import TemplateSettings from "@/components/TemplateSettings";
 
 export default function SettingsPage() {
@@ -90,6 +91,7 @@ export default function SettingsPage() {
 
       <ContractSettings account={account} />
       <FinanceSettings account={account} />
+      <ChecklistSettings account={account} />
 
       <TagSettings account={account} />
 

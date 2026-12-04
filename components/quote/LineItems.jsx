@@ -1,10 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Plus, Trash2, Copy, GripVertical, Link2, Camera, Loader2, X, Sparkles, Star, TrendingUp, Library, LayoutTemplate, ChevronDown, Check, Search, Wallet } from "lucide-react";
+import { Plus, Trash2, Copy, GripVertical, Link2, Camera, Loader2, X, Sparkles, Star, TrendingUp, Library, LayoutTemplate, Calculator, ChevronDown, Check, Search, Wallet } from "lucide-react";
 import StepHead from "@/components/quote/StepHead";
 import { COST_TYPES, lineCost } from "@/lib/quoteCosts";
 import { suggestUpsells } from "@/lib/upsells";
+import MaterialCalc from "@/components/quote/MaterialCalc";
 import { lineTotal, moneyIn } from "@/lib/quoteMath";
 import { UNITS, suggestItems, uploadQuotePhoto, mediaUrl, writeColumns } from "@/lib/quoteBuilder";
 
@@ -129,6 +130,7 @@ export default function LineItems({ q, set, canEdit, account, memory, services, 
           <button type="button" className="qb-addbtn main" onClick={() => { setLibTerm(""); setAdded([]); setSheet("library"); }}><Library size={17} /> Add from library</button>
           <button type="button" className="qb-addbtn" onClick={() => setItems((all) => [...all, blankLine(q.service || "")])}><Plus size={17} /> Custom item</button>
           <button type="button" className="qb-addbtn plain" onClick={() => setSheet("template")}><LayoutTemplate size={17} /> Template</button>
+          <button type="button" className="qb-addbtn plain" onClick={() => setSheet("calc")}><Calculator size={17} /> Calculator</button>
         </div>
       )}
       {canEdit && (
@@ -295,6 +297,11 @@ export default function LineItems({ q, set, canEdit, account, memory, services, 
             </div>
           )}
         </>
+      )}
+
+      {sheet === "calc" && (
+        <MaterialCalc memory={memory} onClose={() => setSheet(null)}
+          onAdd={(lines) => { setItems((all) => [...all, ...lines.map((l) => ({ ...blankLine(q.service || ""), ...l }))]); setSheet(null); }} />
       )}
 
       {sheet === "library" && (

@@ -11,6 +11,9 @@ import { JOB_STATUS_BY_KEY, canSeePrices } from "@/lib/clients";
 import { moneyIn } from "@/lib/quoteMath";
 import JobProfit from "@/components/jobs/JobProfit";
 import AddExpense from "@/components/expenses/AddExpense";
+import JobPhotos from "@/components/jobs/JobPhotos";
+import JobChecklist from "@/components/jobs/JobChecklist";
+import { loadServices } from "@/lib/quoteBuilder";
 
 // One job: details for everyone, and a Profitability tab for owners and managers.
 export default function JobPage({ id }) {
@@ -22,6 +25,7 @@ export default function JobPage({ id }) {
   const [msg, setMsg] = useState("");
   const [tab, setTab] = useState("details");
   const [receipt, setReceipt] = useState(false);
+  const [services, setServices] = useState([]);
 
   useEffect(() => {
     if (!account) return;
@@ -29,6 +33,7 @@ export default function JobPage({ id }) {
     supabase.from("jobs").select("*").eq("id", id).maybeSingle().then(({ data }) => (data ? setJob(data) : setMsg("Couldn't find that job.")));
     supabase.from("profiles").select("id, full_name").eq("company_id", account.company.id).then(({ data }) => setTeam(data || []));
     if (typeof window !== "undefined" && window.location.hash === "#profit") setTab("profit");
+    loadServices(account).then(setServices);
   }, [account, cloud, id]);
 
   if (!account || (!job && !msg)) return <div className="auth"><Loader2 className="spin" /></div>;
@@ -67,6 +72,8 @@ export default function JobPage({ id }) {
           <div className="row-actions"><Link className="ghost-sm" href={`/jobs?open=${job.id}`}><ExternalLink size={15} /> Reschedule or change status</Link></div>
         </section>
       )}
+      {tab === "details" && <JobChecklist account={account} job={job} />}
+      {tab === "details" && <JobPhotos account={account} job={job} services={services} />}
 
       {tab === "profit" && manager && <JobProfit account={account} jobId={job.id} />}
       {receipt && <AddExpense account={account} presetJobId={job.id} onClose={() => setReceipt(false)} onSaved={() => setReceipt(false)} />}

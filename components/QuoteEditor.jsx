@@ -9,6 +9,7 @@ import {
   User, Phone, MapPin, Sparkles, CalendarCheck, X, PenLine, Hammer, Save, Wand2, LayoutTemplate,
 } from "lucide-react";
 import StepHead from "@/components/quote/StepHead";
+import SignedCard from "@/components/quote/SignedCard";
 import { cleanSchedule } from "@/lib/paymentSchedule";
 import { STARTER_UPSELLS } from "@/lib/upsells";
 import { COST_TYPES, costSummary, grossProfit, applyMarkup, cloneLines } from "@/lib/quoteCosts";
@@ -451,6 +452,15 @@ export default function QuoteEditor({ id }) {
           <button className="primary-sm qb-top-save" onClick={() => save()} disabled={busy}>{busy ? <Loader2 size={16} className="spin" /> : <Save size={16} />} Save Quote</button>
         )}
       </header>
+
+      {!isNew && cloud && (
+        <SignedCard q={q} canChange={canWriteWork(account)} onRef={(ref_code, signed_at) => set({ ref_code, signed_at })}
+          onReopened={async () => {
+            const { data } = await supabase.from("quotes").select("*").eq("id", q.id).maybeSingle();
+            if (data) setQ({ ...BLANK, ...data, items: (Array.isArray(data.items) ? data.items : []).map(normLine) });
+            setMsg("Back to a draft. Make your changes, then send it again for a new signature.");
+          }} />
+      )}
 
       {q.status === "accepted" && (
         <section className="panel qapproved">

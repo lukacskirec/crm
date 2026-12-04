@@ -221,13 +221,15 @@ function AccountSettings({ account }) {
   const router = useRouter();
   const cloud = account.mode === "cloud";
   const [name, setName] = useState((account.profile && account.profile.full_name) || "");
+  const [phone, setPhone] = useState((account.profile && account.profile.phone) || "");
   const [note, setNote] = useState("");
   const [changingPw, setChangingPw] = useState(false);
 
   async function saveName(e) {
     e.preventDefault();
-    const { error } = await supabase.from("profiles").update({ full_name: name.trim() }).eq("id", account.user.id);
-    setNote(error ? error.message : "Name saved");
+    let { error } = await supabase.from("profiles").update({ full_name: name.trim(), phone: phone.trim() }).eq("id", account.user.id);
+    if (error && /phone/.test(error.message || "")) ({ error } = await supabase.from("profiles").update({ full_name: name.trim() }).eq("id", account.user.id)); // 030 not run yet
+    setNote(error ? error.message : "Saved");
   }
 
   return (
@@ -246,9 +248,13 @@ function AccountSettings({ account }) {
               <span>Email</span>
               <input value={account.user.email || ""} readOnly />
             </label>
+            <label className="field">
+              <span>Your mobile <em className="opt">for alerts when a client approves</em></span>
+              <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="905-555-1234" autoComplete="tel" />
+            </label>
             {note && <p className="muted small" style={{ marginTop: 10 }}>{note}</p>}
             <div className="btn-row">
-              <button className="primary slim" disabled={!name.trim()}>Save name</button>
+              <button className="primary slim" disabled={!name.trim()}>Save</button>
               <button type="button" className="ghost" onClick={async () => { await supabase.auth.signOut(); router.replace("/login"); }}>
                 <LogOut size={16} /> Sign out
               </button>

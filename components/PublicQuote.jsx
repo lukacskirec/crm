@@ -85,6 +85,13 @@ export const DEFAULT_SECTIONS = ["description", "items", "totals", "payments", "
 const FONTS = { modern: "pq-font-modern", classic: "pq-font-classic", rounded: "pq-font-rounded" };
 
 // The quote exactly as the client sees it. Used on the client's link, in Preview and for the PDF.
+// "Dec 4, 2026 at 4:14 pm"
+export const fmtStamp = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return `${d.toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" })} at ${d.toLocaleTimeString("en-CA", { hour: "numeric", minute: "2-digit" }).replace(/\./g, "").toLowerCase()}`;
+};
+
 export function QuoteView({ q, picks = [], onPick, footer }) {
   const items = Array.isArray(q.items) ? q.items : [];
   const show = { ...DEFAULT_SHOW, ...(q.show || {}) };
@@ -222,6 +229,15 @@ export function QuoteView({ q, picks = [], onPick, footer }) {
       {q.address && <p className="pq-addr">{q.address}</p>}
 
       {order.map((k) => blocks[k] || null)}
+      {q.status === "accepted" && q.signature && (
+        <div className="pq-signed">
+          <span className="pq-signed-tag">Approved and signed</span>
+          <img src={q.signature} alt={`Signature of ${q.signed_name || "the client"}`} />
+          <b>{q.signed_name}</b>
+          <small>Approved on {fmtStamp(q.signed_at || q.approved_at)}</small>
+          {q.ref_code && <small className="pq-ref">Reference {q.ref_code}</small>}
+        </div>
+      )}
       {footer}
     </div>
   );
@@ -284,6 +300,7 @@ export default function PublicQuote({ token }) {
       <div className="pq-check"><Check size={30} /></div>
       <h2>Approved, thank you{q.signed_name ? `, ${q.signed_name.split(" ")[0]}` : ""}!</h2>
       <p>{q.company} has your approval and will reach out to book your date{deposit > 0 ? ` and collect the ${money(deposit)} deposit` : ""}.</p>
+      <button className="pq-btn pq-dl" onClick={() => window.print()}><FileText size={20} /> Download your signed copy</button>
       {contract && <a className="pq-btn pq-next" href={`/c/${contract}`}>Next: review &amp; sign your agreement</a>}
     </div>
   ) : q.status === "declined" ? (

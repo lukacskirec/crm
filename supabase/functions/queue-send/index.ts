@@ -1,4 +1,5 @@
-// queue-send — sends the calendar's queued client texts (booked, moved, day-before reminder, on the way).
+// queue-send — sends queued texts: calendar messages to clients (booked, moved, day-before reminder, on the way),
+// signed-quote confirmations to clients, and "quote approved" alerts to your salesperson.
 // Run every few minutes by a Supabase cron job (see docs/CALENDAR_MESSAGES.md). Nothing calls it from the app.
 //   POST with header  x-queue-secret: <QUEUE_SECRET>   -> { sent, failed, skipped, waiting_email }
 // Texts: sent through Twilio once its secrets are set (same ones as sms-send), re-checking CASL consent.
@@ -17,6 +18,7 @@ Deno.serve(async (req) => {
   const FROM = Deno.env.get("TWILIO_FROM") || "";
   const MSID = Deno.env.get("TWILIO_MESSAGING_SERVICE_SID") || "";
   const url = Deno.env.get("SUPABASE_URL")!;
+  const SITE = (Deno.env.get("SITE_URL") || "").replace(/\/$/, ""); // e.g. https://crm-lb-b1fc.vercel.app, for links in texts
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const out = { sent: 0, failed: 0, skipped: 0, waiting_email: 0, texting: !!(SID && TOKEN && (FROM || MSID)) };
 
@@ -35,6 +37,22 @@ Deno.serve(async (req) => {
     if (!claimed || !claimed.length) continue;
     const fail = async (why: string, status = "failed") => { await admin.from("message_queue").update({ status, sent_at: null, error: why }).eq("id", m.id); out[status === "skipped" ? "skipped" : "failed"] += 1; };
 
+    const text = String(m.body || "").replaceAll("{site}", SITE);
+
+    // a heads-up to your own team (no client attached): straight to their number
+    if (m.kind === "team_alert" || !m.customer_id) {
+      const toTeam = toE164(m.to_addr);
+      if (!toTeam) { await fail("No valid mobile number", "skipped"); continue; }
+      const f = new URLSearchParams({ To: toTeam, Body: text });
+      if (MSID) f.set("MessagingServiceSid", MSID); else f.set("From", FROM);
+      const r = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${SID}/Messages.json`, {
+        method: "POST", headers: { Authorization: "Basic " + btoa(`${SID}:${TOKEN}`), "Content-Type": "application/x-www-form-urlencoded" }, body: f,
+      });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); await fail(String(e.message || `Twilio error ${r.status}`)); continue; }
+      out.sent += 1;
+      continue;
+    }
+
     const { data: c } = await admin.from("customers").select("id, company_id, phone, extra_phones, sms_consent, sms_intro_sent").eq("id", m.customer_id).maybeSingle();
     if (!c) { await fail("Client not found", "skipped"); continue; }
     const to = toE164(m.to_addr) || toE164(c.phone);
@@ -43,7 +61,7 @@ Deno.serve(async (req) => {
     const check = consentAllows({ consent: c.sms_consent, lastInboundAt: lastIn && lastIn[0] ? lastIn[0].created_at : null, hasBookedJob: true, service: true });
     if (!check.ok) { await fail(check.why, "skipped"); continue; }
 
-    const body = withOptOut(m.body, c.sms_intro_sent);
+    const body = withOptOut(text, c.sms_intro_sent);
     const form = new URLSearchParams({ To: to, Body: body });
     if (MSID) form.set("MessagingServiceSid", MSID); else form.set("From", FROM);
     form.set("StatusCallback", `${url}/functions/v1/sms-webhook`);

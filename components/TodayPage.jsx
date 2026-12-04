@@ -5,6 +5,7 @@ import { Loader2, LogIn, LogOut, Coffee, UtensilsCrossed, Camera } from "lucide-
 import AddExpense from "@/components/expenses/AddExpense";
 import FinanceReminders from "@/components/FinanceReminders";
 import SalesNudges from "@/components/SalesNudges";
+import AlertsCard from "@/components/AlertsCard";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert } from "@/lib/localdb";
 import { announcePunch, hasSeenConsent, markConsentSeen, askPermission, clearMyLocation } from "@/lib/crewLocation";
@@ -151,6 +152,7 @@ export default function TodayPage() {
       {receipt && <AddExpense account={account} onClose={() => setReceipt(false)} onSaved={() => { setReceipt(false); setMsg("Receipt sent. Thanks!"); }} />}
       <p className="muted">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p>
       {msg && <p className="auth-msg">{msg}</p>}
+      {cloud && <AlertsCard />}
       {cloud && manager && <FinanceReminders />}
       {cloud && <SalesNudges />}
 

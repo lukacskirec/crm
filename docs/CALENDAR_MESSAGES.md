@@ -1,4 +1,8 @@
-# Calendar messages to clients
+# Queued messages (calendar, signed quotes, team alerts)
+
+The queue also holds signed-quote confirmations to clients (with a link to their signed copy), and "quote approved" alerts to the salesperson's mobile (Settings → Account → Your mobile).
+
+## Calendar messages to clients
 
 When a job is booked or moved, the database queues a text and an email for the client. It also queues a reminder for 5 pm the day before. When the crew taps "On my way", it queues one more. You'll find them in the `message_queue` table.
 
@@ -8,7 +12,7 @@ When a job is booked or moved, the database queues a text and an email for the c
 - Texts are never queued for clients who opted out (texted STOP). Consent is checked again right before sending.
 
 ## Turn on texting (after Twilio is set up per docs/TEXTING_SETUP.md)
-1. Supabase → Edge Functions → Secrets: add `QUEUE_SECRET` set to a long random string. The Twilio secrets are the same ones `sms-send` uses.
+1. Supabase → Edge Functions → Secrets: add `QUEUE_SECRET` (a long random string) and `SITE_URL` (your app's address, e.g. `https://crm-lb-b1fc.vercel.app`, used for the signed-copy link). The Twilio secrets are the same ones `sms-send` uses.
 2. Deploy the function: `supabase functions deploy queue-send --no-verify-jwt`
 3. Supabase → SQL Editor: run this every 5 minutes. Replace `<project>` with your project ref and `<QUEUE_SECRET>` with the string from step 1.
    ```sql

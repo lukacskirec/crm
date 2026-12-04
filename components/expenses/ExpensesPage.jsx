@@ -33,6 +33,10 @@ export default function ExpensesPage() {
   const [to, setTo] = useState("");
 
   const activeTab = tab || (manager ? "pending" : "mine");
+  useEffect(() => {
+    const t = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("tab");
+    if (t && manager) setTab(t);
+  }, [manager]);
 
   async function load() {
     if (!cloud) return;

@@ -18,6 +18,7 @@ import ClientPicker from "@/components/quote/ClientPicker";
 import QuoteDetails from "@/components/quote/QuoteDetails";
 import LineItems, { blankLine } from "@/components/quote/LineItems";
 import ClientView from "@/components/quote/ClientView";
+import TextTools from "@/components/quote/TextTools";
 import { DEFAULT_SHOW } from "@/components/PublicQuote";
 import {
   loadQuoteSettings, saveQuoteSettings, loadServices, loadSalespeople, loadQuoteMemory, readColumns, addDays, QUOTE_DEFAULTS,
@@ -385,9 +386,9 @@ export default function QuoteEditor({ id }) {
       <ClientPicker q={q} set={set} customers={customers} canEdit={canEdit} />
 
       <QuoteDetails q={q} set={set} canEdit={canEdit} account={account} services={services} setServices={setServices}
-        salespeople={salespeople} setSalespeople={setSalespeople} memory={memory} />
+        salespeople={salespeople} setSalespeople={setSalespeople} memory={memory} TextTools={TextTools} />
 
-      <LineItems q={q} set={set} canEdit={canEdit} account={account} memory={memory} services={services} />
+      <LineItems q={q} set={set} canEdit={canEdit} account={account} memory={memory} services={services} TextTools={TextTools} />
 
       <section className="panel qtotals qb-totals">
         <div className="qrow"><span>Subtotal</span><b>{fm(totals.subtotal)}</b></div>
@@ -445,7 +446,7 @@ export default function QuoteEditor({ id }) {
       </section>
 
       <ClientView q={q} set={set} canEdit={canEdit && cloud} account={account} services={services} settings={settings} totals={totals}
-        onSave={save} busy={busy} review={review} setReview={setReview} />
+        onSave={save} busy={busy} review={review} setReview={setReview} TextTools={TextTools} />
 
       {msg && <p className={`auth-msg ${/saved|booked/i.test(msg) ? "ok" : ""}`}>{msg}</p>}
 

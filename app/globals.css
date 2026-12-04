@@ -1787,3 +1787,22 @@ html[data-themed] .dz-toolrow button:not(.on), html[data-themed] .dz-zonerow but
   @page { margin: 12mm; }
 }
 .pq-items.optional li { border: 1.5px dashed #cbd5e1; border-radius: 14px; padding: 12px 10px; margin-bottom: 8px; }
+
+/* ---------- AI rewrite / spelling under text boxes ---------- */
+.tt { margin-top: 6px; }
+.tt-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tt-menu { position: relative; }
+.tt-btn { height: 30px; padding: 0 10px; border-radius: 15px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700;
+  color: var(--link); background: rgba(var(--accent-rgb), .12); border: 1px solid rgba(var(--accent-rgb), .35); }
+.tt-btn:disabled { opacity: .6; }
+.tt-pop { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 150px; padding: 4px; border-radius: 12px; display: flex; flex-direction: column;
+  background: var(--glass, rgba(11,18,32,.95)); border: 1px solid var(--line); box-shadow: 0 10px 28px rgba(0,0,0,.4); }
+.tt-pop button { text-align: left; padding: 9px 10px; border-radius: 9px; font-size: 14px; font-weight: 600; }
+.tt-pop button:hover { background: rgba(var(--accent-rgb), .18); }
+.tt-note { font-size: 11px; color: var(--muted); }
+.tt-err { margin: 6px 0 0; font-size: 13px; color: #fbbf24; }
+.tt-result { margin-top: 6px; padding: 10px 12px; border-radius: 12px; background: rgba(var(--accent-rgb), .1); border: 1px solid rgba(var(--accent-rgb), .4); }
+.tt-label { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--link); }
+.tt-result p { margin: 6px 0 8px; white-space: pre-wrap; font-size: 14px; line-height: 1.45; }
+.tt-actions { display: flex; gap: 8px; }
+.tt.compact .tt-btn { height: 26px; font-size: 11px; }

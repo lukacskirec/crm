@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2, Clock, Plus, Trash2, Lock, Unlock, AlertTriangle, TrendingUp, TrendingDown, Receipt, Camera, Download } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { moneyIn } from "@/lib/quoteMath";
-import { loadJobProfit, computeJob, saveEstimate, finalizeJob, addLabour, deleteLabour, importTimeclock, BUCKETS } from "@/lib/profit";
+import { loadJobProfit, computeJob, invoiceNet, saveEstimate, finalizeJob, addLabour, deleteLabour, importTimeclock, BUCKETS } from "@/lib/profit";
 import { CAT_BY_KEY } from "@/lib/expenses";
 import { toCsv, downloadText } from "@/lib/financeExport";
 import AddExpense from "@/components/expenses/AddExpense";
@@ -75,7 +75,7 @@ export default function JobProfit({ account, jobId }) {
       ["Job", `${d.job.customer_name || ""} ${d.job.service || ""}`.trim()], ["Date", d.job.scheduled_on || ""], ["Status", d.job.status], [],
       ["Line", "Amount"], ...rows.map(([l, v]) => [l, Math.abs(v).toFixed(2)]), ["Profit margin", pct(shown.margin)], [],
       ["Estimate vs actual", "Estimate", "Actual"], ...BUCKETS.map((b) => [b.label, Number(est[b.key] || 0).toFixed(2), shown.buckets[b.key].toFixed(2)]), [],
-      ["Expenses", "Vendor", "Category", "Status", "Amount on this job"], ...d.allocs.map((a) => [a.spent_on, a.vendor, (CAT_BY_KEY[a.category] || {}).label || a.category, a.status, a.amount.toFixed(2)]), [],
+      ["Expenses", "Vendor", "Category", "Status", "Amount on this job"], ...d.allocs.map((a) => [a.spent_on, a.vendor, (CAT_BY_KEY[a.category] || {}).label || a.category, a.status, a.cost.toFixed(2)]), [],
       ["Labour", "Worker", "Hours", "Rate", "Cost"], ...d.labour.map((l) => [l.work_date, l.worker_name, l.hours, l.rate, (l.hours * l.rate).toFixed(2)]),
     ]));
   }
@@ -99,7 +99,7 @@ export default function JobProfit({ account, jobId }) {
       ) : null}
 
       <section className="panel">
-        <h2 className="card-label">Profit and loss</h2>
+        <h2 className="card-label">Profit and loss <small className="muted">· before HST</small></h2>
         <ul className="jp-rows">
           {rows.map(([label, v, kind]) => (
             <li key={label} className={kind || ""}><span>{label}</span><b>{v < 0 ? `−${money(-v)}` : money(v)}</b></li>
@@ -145,9 +145,9 @@ export default function JobProfit({ account, jobId }) {
             {d.allocs.map((a) => (
               <li key={a.alloc_id}>
                 <Receipt size={15} />
-                <span className="grow">{a.vendor || (CAT_BY_KEY[a.category] || {}).label}<small className="muted"> · {(CAT_BY_KEY[a.category] || {}).label} · {a.spent_on}{a.amount !== Number(a.expense_amount) ? ` · split of ${money(a.expense_amount)}` : ""}</small></span>
+                <span className="grow">{a.vendor || (CAT_BY_KEY[a.category] || {}).label}<small className="muted"> · {(CAT_BY_KEY[a.category] || {}).label} · {a.spent_on}{a.amount !== Number(a.expense_amount) ? ` · split of ${money(a.expense_amount)}` : ""}{a.cost !== a.amount ? ` · ${money(a.amount)} with tax` : ""}</small></span>
                 {a.status !== "approved" && <small className={`jp-st ${a.status}`}>{a.status}</small>}
-                <b>{money(a.amount)}</b>
+                <b>{money(a.cost)}</b>
               </li>
             ))}
           </ul>
@@ -203,7 +203,7 @@ export default function JobProfit({ account, jobId }) {
       <section className="panel">
         <h2 className="card-label">Invoices</h2>
         {d.invoices.length === 0 ? <p className="muted small">No invoices for this job yet.</p> : (
-          <ul className="jp-list">{d.invoices.map((i) => <li key={i.id}><Receipt size={15} /><span className="grow">Invoice #{i.number || "—"}<small className="muted"> · {i.status}</small></span><b>{money(i.total)}</b></li>)}</ul>
+          <ul className="jp-list">{d.invoices.map((i) => <li key={i.id}><Receipt size={15} /><span className="grow">Invoice #{i.number || "—"}<small className="muted"> · {i.status}</small></span><b>{money(invoiceNet(i))}</b></li>)}</ul>
         )}
       </section>
 

@@ -5,6 +5,7 @@
 //   { action: "rewrite", text, tone }                      -> { text }
 //   { action: "spelling", text }                           -> { text }
 //   { action: "contract", service, company, answers }      -> { text }
+//   { action: "receipt", image (base64), media_type }      -> { receipt: { vendor, date, subtotal, tax, total, category } }
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
@@ -23,7 +24,7 @@ const TONES: Record<string, string> = {
   shorter: "much shorter and tighter, keeping every important fact",
 };
 
-async function claude(system: string, user: string, maxTokens = 1200) {
+async function claude(system: string, user: string | unknown[], maxTokens = 1200) {
   const key = Deno.env.get("ANTHROPIC_API_KEY") || "";
   const model = Deno.env.get("ANTHROPIC_MODEL") || "claude-haiku-5-5";
   const r = await fetch("https://api.anthropic.com/v1/messages", {
@@ -88,6 +89,32 @@ Deno.serve(async (req) => {
         3000,
       );
       return json({ text: out });
+    }
+    if (input.action === "receipt") {
+      const image = String(input.image || "");
+      const mediaType = ["image/jpeg", "image/png", "image/webp"].includes(String(input.media_type)) ? String(input.media_type) : "image/jpeg";
+      if (!image || image.length > 7_000_000) return json({ error: "Photo missing or too large." }, 400);
+      const out = await claude(
+        "You read photos of receipts for a Canadian landscaping / home-services business. Reply with ONLY a JSON object, no other text: " +
+          '{"vendor": string, "date": "YYYY-MM-DD" or null, "subtotal": number or null, "tax": number or null, "total": number or null, ' +
+          '"category": one of "materials","labour","fuel","equipment","tools","subcontractors","vehicle","office","marketing","insurance","overhead","other"}. ' +
+          "tax = total sales tax (HST/GST/PST added together). Use null for anything you can't read. Never guess numbers that aren't printed.",
+        [
+          { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
+          { type: "text", text: "Read this receipt." },
+        ],
+        400,
+      );
+      const m = out.match(/\{[\s\S]*\}/);
+      let r: Record<string, unknown> = {};
+      try { r = m ? JSON.parse(m[0]) : {}; } catch { r = {}; }
+      const num = (v: unknown) => (typeof v === "number" && isFinite(v) ? Math.round(v * 100) / 100 : null);
+      return json({ receipt: {
+        vendor: typeof r.vendor === "string" ? r.vendor.slice(0, 120) : "",
+        date: typeof r.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.date) ? r.date : null,
+        subtotal: num(r.subtotal), tax: num(r.tax), total: num(r.total),
+        category: typeof r.category === "string" ? r.category : null,
+      } });
     }
     return json({ error: "Unknown action" }, 400);
   } catch (e) {

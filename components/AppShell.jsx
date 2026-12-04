@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutGrid, Clock, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
   ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt, Lock, Code2, Sparkles,
+  Wallet, PiggyBank, ReceiptText,
 } from "lucide-react";
 import { supabase, getAccount } from "@/lib/supabase";
 import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from "@/lib/settings";
@@ -24,6 +25,8 @@ export const PAGE_ICONS = {
   map: MapPin,
   livemap: Navigation,
   team: Users,
+  expenses: ReceiptText,
+  finances: PiggyBank,
   settings: Cog,
 };
 
@@ -32,6 +35,7 @@ const GROUPS = [
   { key: "clients", label: "Clients", icon: Contact, items: ["customers", "quotes", "jobs", "invoices"] },
   { key: "sales", label: "Sales", icon: TrendingUp, items: ["map"] },
   { key: "people", label: "Team", icon: Users, items: ["livemap", "team"] },
+  { key: "money", label: "Money", icon: Wallet, items: ["expenses", "finances"] },
 ];
 
 const ShellContext = createContext({
@@ -186,6 +190,7 @@ export default function AppShell({ children }) {
     const Icon = PAGE_ICONS[id];
     const st = pageState(id);
     if (st === "hidden") return null;
+    if (id === "finances" && !isManager(account)) return null;
     return (
       <Link href={PAGES[id].href} className={`side-link ${nested ? "nested" : ""} ${current === id ? "on" : ""} ${st === "locked" ? "locked" : ""}`}
         aria-current={current === id ? "page" : undefined}>

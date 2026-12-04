@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, LogIn, LogOut, Coffee, UtensilsCrossed } from "lucide-react";
+import { Loader2, LogIn, LogOut, Coffee, UtensilsCrossed, Camera } from "lucide-react";
+import AddExpense from "@/components/expenses/AddExpense";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert } from "@/lib/localdb";
 import { announcePunch, hasSeenConsent, markConsentSeen, askPermission, clearMyLocation } from "@/lib/crewLocation";
@@ -64,6 +65,7 @@ export default function TodayPage() {
   const [msg, setMsg] = useState("");
   const [, tick] = useState(0);
   const [consent, setConsent] = useState(false);
+  const [receipt, setReceipt] = useState(false);
 
   const cloud = account && account.mode === "cloud";
   const me = cloud ? account.user.id : "me";
@@ -141,8 +143,10 @@ export default function TodayPage() {
   return (
     <div className="page">
       <header className="page-top">
-        <h1>Today</h1>
+        <h1 className="grow">Today</h1>
+        {cloud && <button className="ghost-sm" onClick={() => setReceipt(true)}><Camera size={16} /> Receipt</button>}
       </header>
+      {receipt && <AddExpense account={account} onClose={() => setReceipt(false)} onSaved={() => { setReceipt(false); setMsg("Receipt sent. Thanks!"); }} />}
       <p className="muted">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p>
       {msg && <p className="auth-msg">{msg}</p>}
 

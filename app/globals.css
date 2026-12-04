@@ -2093,7 +2093,8 @@ html[data-themed] .ex-list button { background-color: var(--card-tint); border-c
 .ps-val { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); }
 .ps-val input { width: 64px; height: 34px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); font: inherit; }
 .ps-amt { margin-left: auto; font-size: 15px; }
-.ps-due { width: 100%; height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--ink); font: inherit; font-size: 14px; }
+.ps-title { display: inline-flex; align-items: center; gap: 6px; }
+.ps-due { width: 100%; min-height: 38px; padding: 8px 10px; resize: vertical; line-height: 1.35; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--ink); font: inherit; font-size: 14px; }
 .ps-check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #fbbf24; }
 .ps-check.ok { color: #4ade80; }
 html[data-themed] .qb-cv, html[data-themed] .ps-rows li { background-color: var(--card-tint); backdrop-filter: blur(var(--card-blur, 6px)); -webkit-backdrop-filter: blur(var(--card-blur, 6px)); }

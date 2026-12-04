@@ -27,7 +27,7 @@ export default function PaymentSchedule({ q, set, canEdit, totals, services, sav
 
   return (
     <div className="field ps">
-      <span className="qb-label-row"><CalendarClock size={14} /> Payment schedule <em className="opt">shown to the client</em></span>
+      <span className="qb-label-row"><span className="ps-title"><CalendarClock size={14} /> Payment schedule</span><em className="opt">shown to the client</em></span>
       {rows.length === 0 ? (
         canEdit && (
           <div className="ps-empty">
@@ -52,7 +52,7 @@ export default function PaymentSchedule({ q, set, canEdit, totals, services, sav
                   <b className="ps-amt">{moneyIn(r.amount, cur)}</b>
                   {canEdit && <button type="button" className="icon-plain" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label="Remove payment"><X size={15} /></button>}
                 </div>
-                <input className="ps-due" value={r.due} onChange={(e) => upd(i, { due: e.target.value })} placeholder="When it's due, e.g. Due upon completion" disabled={!canEdit} aria-label="When it's due" />
+                <textarea className="ps-due" rows={2} value={r.due} onChange={(e) => upd(i, { due: e.target.value })} placeholder="When it's due, e.g. Due upon completion" disabled={!canEdit} aria-label="When it's due" />
                 {r.kind === "deposit" && !calc.deposit && <small className="muted">Set the deposit in step 4 (Totals).</small>}
               </li>
             ))}

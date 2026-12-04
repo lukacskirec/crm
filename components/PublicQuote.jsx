@@ -185,7 +185,7 @@ export function QuoteView({ q, picks = [], onPick, footer }) {
   const order = t && Array.isArray(t.sections) && t.sections.length ? [...t.sections, ...DEFAULT_SECTIONS.filter((x) => !t.sections.includes(x))] : DEFAULT_SECTIONS;
 
   return (
-    <div className={`pq-card ${t ? FONTS[t.font] || "" : ""} ${t && t.header === "center" ? "pq-head-center" : ""}`}
+    <div className={`pq-card ${t ? `pq-branded ${FONTS[t.font] || ""}` : ""} ${t && t.header === "center" ? "pq-head-center" : ""}`}
       style={t ? { "--pq-brand": t.color, "--pq-accent": t.accent } : undefined}>
       {q.preview && <p className="pq-preview-tag">Preview: this is what your client will see</p>}
       <header className="pq-head">

@@ -1715,12 +1715,13 @@ html[data-themed] .dz-toolrow button:not(.on), html[data-themed] .dz-zonerow but
 .qb-linetotal { align-items: flex-end; }
 
 /* ---------- what the client sees: templates, gallery, terms, preview ---------- */
-.pq-card { --pq-brand: #4f46e5; --pq-accent: #0f172a; color: var(--pq-accent); }
-.pq-card .pq-logo { background: var(--pq-brand); }
-.pq-card .pq-btn { background: var(--pq-brand); box-shadow: 0 10px 24px color-mix(in srgb, var(--pq-brand) 40%, transparent); }
-.pq-card .pq-ico { color: var(--pq-brand); background: color-mix(in srgb, var(--pq-brand) 12%, #fff); }
-.pq-card .pq-grand, .pq-card .pq-title { color: var(--pq-accent) !important; }
-.pq-card .pq-link { color: var(--pq-brand); }
+.pq-card { --pq-brand: #4f46e5; --pq-accent: #0f172a; }
+.pq-branded { color: var(--pq-accent); }
+.pq-branded .pq-logo { background: var(--pq-brand); }
+.pq-branded .pq-btn { background: var(--pq-brand); box-shadow: 0 10px 24px color-mix(in srgb, var(--pq-brand) 40%, transparent); }
+.pq-branded .pq-ico { color: var(--pq-brand); background: color-mix(in srgb, var(--pq-brand) 12%, #fff); }
+.pq-branded .pq-grand, .pq-branded .pq-title { color: var(--pq-accent) !important; }
+.pq-branded .pq-link { color: var(--pq-brand); }
 .pq-logo-img { max-width: 140px; max-height: 56px; object-fit: contain; display: block; }
 .pq-head-center .pq-head { flex-direction: column; text-align: center; }
 .pq-head-center .pq-head > div:last-child { align-items: center; }

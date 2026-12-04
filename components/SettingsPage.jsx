@@ -16,6 +16,7 @@ import TagSettings from "@/components/TagSettings";
 import QuoteSettings from "@/components/QuoteSettings";
 import QuoteLookSettings from "@/components/QuoteLookSettings";
 import GallerySettings from "@/components/GallerySettings";
+import ContractSettings from "@/components/ContractSettings";
 import TemplateSettings from "@/components/TemplateSettings";
 
 export default function SettingsPage() {
@@ -85,6 +86,8 @@ export default function SettingsPage() {
       <QuoteLookSettings account={account} />
 
       <GallerySettings account={account} />
+
+      <ContractSettings account={account} />
 
       <TagSettings account={account} />
 

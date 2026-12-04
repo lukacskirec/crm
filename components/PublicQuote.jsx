@@ -8,7 +8,7 @@ import { lineTotal, moneyIn, quoteTotalsFull } from "@/lib/quoteMath";
 import { mediaUrl } from "@/lib/quoteBuilder";
 import { fireConfetti } from "@/lib/confetti";
 
-function SignaturePad({ onChange }) {
+export function SignaturePad({ onChange }) {
   const ref = useRef(null);
   const drawing = useRef(false);
   const last = useRef(null);
@@ -214,9 +214,11 @@ export default function PublicQuote({ token }) {
   const [picks, setPicks] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [contract, setContract] = useState(null);
 
   useEffect(() => {
     supabase.rpc("get_public_quote", { p_token: token }).then(({ data, error }) => setQ(error ? null : data));
+    supabase.rpc("quote_contract_token", { p_token: token }).then(({ data }) => setContract(data || null));
   }, [token]);
 
   async function respond(accept) {
@@ -230,6 +232,7 @@ export default function PublicQuote({ token }) {
     setBusy(false);
     if (error) return setErr(error.message);
     const fresh = await supabase.rpc("get_public_quote", { p_token: token });
+    supabase.rpc("quote_contract_token", { p_token: token }).then(({ data: ct }) => setContract(ct || null));
     setQ(fresh.data || { ...q, status: data, signed_name: name, approved_at: new Date().toISOString() });
     if (data === "accepted") setTimeout(() => fireConfetti({ count: 200 }), 150);
   }
@@ -261,6 +264,7 @@ export default function PublicQuote({ token }) {
       <div className="pq-check"><Check size={30} /></div>
       <h2>Approved, thank you{q.signed_name ? `, ${q.signed_name.split(" ")[0]}` : ""}!</h2>
       <p>{q.company} has your approval and will reach out to book your date{deposit > 0 ? ` and collect the ${money(deposit)} deposit` : ""}.</p>
+      {contract && <a className="pq-btn pq-next" href={`/c/${contract}`}>Next: review &amp; sign your agreement</a>}
     </div>
   ) : q.status === "declined" ? (
     <div className="pq-done declined">

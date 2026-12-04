@@ -19,6 +19,7 @@ import QuoteDetails from "@/components/quote/QuoteDetails";
 import LineItems, { blankLine } from "@/components/quote/LineItems";
 import ClientView from "@/components/quote/ClientView";
 import TextTools from "@/components/quote/TextTools";
+import QuoteContract from "@/components/quote/QuoteContract";
 import { DEFAULT_SHOW } from "@/components/PublicQuote";
 import {
   loadQuoteSettings, saveQuoteSettings, loadServices, loadSalespeople, loadQuoteMemory, readColumns, addDays, QUOTE_DEFAULTS,
@@ -371,6 +372,7 @@ export default function QuoteEditor({ id }) {
             </div>
           </div>
           {q.signature && <img className="qsig-img" src={q.signature} alt={`Signature of ${q.signed_name}`} />}
+          <QuoteContract account={account} quote={q} />
           <div className="qjob-btns">
             <button className="sold-btn book" onClick={() => setBookOpen(true)}>
               <CalendarCheck size={18} /> Book the job

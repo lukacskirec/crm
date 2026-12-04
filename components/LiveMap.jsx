@@ -27,8 +27,8 @@ function jobPopup(j) {
   if (j.crewNames) box.append(el("span", null, `Crew: ${j.crewNames}`));
   const st = el("span", `lm-pop-status st-${j.status}`, j.status === "in_progress" ? "In progress" : "Scheduled");
   box.append(st);
-  const a = el("a", "lm-pop-link", "Open in Schedule →");
-  a.href = "/schedule";
+  const a = el("a", "lm-pop-link", "Open job →");
+  a.href = `/jobs/${j.id}`;
   box.append(a);
   return box;
 }
@@ -51,6 +51,9 @@ export default function LiveMap({ account, compact = false, editing = false }) {
   const userMoved = useRef(false);
   const fitted = useRef(false);
   const dataRef = useRef(null);
+  const [range, setRange] = useState("upcoming"); // which booked jobs show as pins
+  const rangeRef = useRef("upcoming");
+  rangeRef.current = range;
   const [data, setData] = useState(null);
   const [ready, setReady] = useState(false);
 
@@ -60,7 +63,7 @@ export default function LiveMap({ account, compact = false, editing = false }) {
     let alive = true;
     let timer = null;
     const load = async () => {
-      const d = await loadLiveData(account);
+      const d = await loadLiveData(account, rangeRef.current);
       if (alive) setData(d);
     };
     const soon = () => {
@@ -85,7 +88,7 @@ export default function LiveMap({ account, compact = false, editing = false }) {
       document.removeEventListener("visibilitychange", onVisible);
       if (channel) supabase.removeChannel(channel);
     };
-  }, [account]);
+  }, [account, range]);
 
   // ---------- map ----------
   useEffect(() => {
@@ -248,7 +251,12 @@ export default function LiveMap({ account, compact = false, editing = false }) {
           <span className="lm-chip"><Loader2 size={13} className="spin" /> Loading…</span>
         ) : (
           <>
-            <span className="lm-chip"><i style={{ background: JOB_COLORS.scheduled }} /> {jobsShown} {jobsShown === 1 ? "job" : "jobs"}</span>
+            <span className="lm-chip lm-range" {...stop}>
+              {[["today", "Today"], ["week", "This week"], ["upcoming", "All upcoming"]].map(([k, l]) => (
+                <button key={k} className={range === k ? "on" : ""} onClick={(e) => { e.stopPropagation(); setRange(k); }}>{l}</button>
+              ))}
+            </span>
+            <span className="lm-chip"><i style={{ background: JOB_COLORS.scheduled }} /> {jobsShown} {jobsShown === 1 ? "job" : "jobs"}<i style={{ background: JOB_COLORS.in_progress, marginLeft: 6 }} /> in progress</span>
             <span className="lm-chip"><i className="crew" /> {crewShown} on the clock</span>
             {data.locationOff.length > 0 && (
               <span className="lm-chip off" title={data.locationOff.map((c) => c.name).join(", ")}>

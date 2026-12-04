@@ -13,6 +13,14 @@ import NewPasswordForm from "@/components/NewPasswordForm";
 import { getLocationState, subscribeLocation } from "@/lib/crewLocation";
 import { celebrate } from "@/lib/celebrate";
 import TagSettings from "@/components/TagSettings";
+import QuoteSettings from "@/components/QuoteSettings";
+import QuoteLookSettings from "@/components/QuoteLookSettings";
+import GallerySettings from "@/components/GallerySettings";
+import ContractSettings from "@/components/ContractSettings";
+import FinanceSettings from "@/components/FinanceSettings";
+import ChecklistSettings from "@/components/ChecklistSettings";
+import CalendarSettings from "@/components/CalendarSettings";
+import SalesSettings from "@/components/SalesSettings";
 import TemplateSettings from "@/components/TemplateSettings";
 
 export default function SettingsPage() {
@@ -76,6 +84,18 @@ export default function SettingsPage() {
       <BottomBarSettings tabs={settings.bottomTabs} onSave={(bottomTabs) => save({ bottomTabs }, "Bottom bar saved")} />
 
       <WeatherSettings city={settings.weatherCity} onSave={(weatherCity) => save({ weatherCity }, weatherCity ? `Weather set to ${weatherCity}` : "Weather will use your location")} />
+
+      <QuoteSettings account={account} />
+
+      <QuoteLookSettings account={account} />
+
+      <GallerySettings account={account} />
+
+      <ContractSettings account={account} />
+      <FinanceSettings account={account} />
+      <CalendarSettings account={account} />
+      <SalesSettings account={account} />
+      <ChecklistSettings account={account} />
 
       <TagSettings account={account} />
 
@@ -201,13 +221,15 @@ function AccountSettings({ account }) {
   const router = useRouter();
   const cloud = account.mode === "cloud";
   const [name, setName] = useState((account.profile && account.profile.full_name) || "");
+  const [phone, setPhone] = useState((account.profile && account.profile.phone) || "");
   const [note, setNote] = useState("");
   const [changingPw, setChangingPw] = useState(false);
 
   async function saveName(e) {
     e.preventDefault();
-    const { error } = await supabase.from("profiles").update({ full_name: name.trim() }).eq("id", account.user.id);
-    setNote(error ? error.message : "Name saved");
+    let { error } = await supabase.from("profiles").update({ full_name: name.trim(), phone: phone.trim() }).eq("id", account.user.id);
+    if (error && /phone/.test(error.message || "")) ({ error } = await supabase.from("profiles").update({ full_name: name.trim() }).eq("id", account.user.id)); // 030 not run yet
+    setNote(error ? error.message : "Saved");
   }
 
   return (
@@ -226,9 +248,13 @@ function AccountSettings({ account }) {
               <span>Email</span>
               <input value={account.user.email || ""} readOnly />
             </label>
+            <label className="field">
+              <span>Your mobile <em className="opt">for alerts when a client approves</em></span>
+              <input type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="905-555-1234" autoComplete="tel" />
+            </label>
             {note && <p className="muted small" style={{ marginTop: 10 }}>{note}</p>}
             <div className="btn-row">
-              <button className="primary slim" disabled={!name.trim()}>Save name</button>
+              <button className="primary slim" disabled={!name.trim()}>Save</button>
               <button type="button" className="ghost" onClick={async () => { await supabase.auth.signOut(); router.replace("/login"); }}>
                 <LogOut size={16} /> Sign out
               </button>

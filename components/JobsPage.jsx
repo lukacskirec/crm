@@ -4,7 +4,7 @@ import HubTabs from "@/components/HubTabs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Plus, MapPin, Users, CalendarClock, Receipt, Check, Clock, RotateCcw, Phone } from "lucide-react";
+import { Loader2, Plus, MapPin, Users, CalendarClock, Receipt, Check, Clock, RotateCcw, Phone, TrendingUp } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
@@ -227,7 +227,7 @@ export default function JobsPage() {
                     {j.scheduled_on && <small>{formatJobTime(j.start_time)}</small>}
                   </div>
                   <div className="grow">
-                    {c ? <Link href={`/customers/${c.id}`} className="job-client">{j.customer_name || c.name}</Link> : <b>{j.customer_name || "Job"}</b>}
+                    <Link href={`/jobs/${j.id}`} className="job-client">{j.customer_name || (c && c.name) || "Job"}</Link>
                     {j.service && <span className="muted small">{j.service}</span>}
                     {j.address && <span className="muted small"><MapPin size={12} /> {j.address}</span>}
                     {(j.crew_ids || []).length > 0 && <span className="muted small"><Users size={12} /> {j.crew_ids.map(nameOf).join(", ")}</span>}
@@ -237,6 +237,9 @@ export default function JobsPage() {
                         <button className="ghost slim" onClick={() => setRescheduling(j)}>
                           <CalendarClock size={15} /> {j.scheduled_on ? "Reschedule" : "Schedule"}
                         </button>
+                      )}
+                      {canManageMoney(account) && cloud && (
+                        <Link className="ghost slim" href={`/jobs/${j.id}#profit`}><TrendingUp size={15} /> Profit</Link>
                       )}
                       {j.status === "done" && canManageMoney(account) && cloud && (
                         <Link className="ghost slim" href={`/invoices/new?job=${j.id}`}><Receipt size={15} /> Create invoice</Link>

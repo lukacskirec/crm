@@ -41,6 +41,7 @@ export default function JobProfit({ account, jobId }) {
     const ch = supabase.channel(`profit-${jobId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "labour_entries", filter: `job_id=eq.${jobId}` }, () => load())
       .on("postgres_changes", { event: "*", schema: "public", table: "expenses" }, () => load())
+      .on("postgres_changes", { event: "*", schema: "public", table: "invoices", filter: `job_id=eq.${jobId}` }, () => load())
       .subscribe();
     return () => { supabase.removeChannel(ch); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -52,6 +53,8 @@ export default function JobProfit({ account, jobId }) {
   const final = d.profit && d.profit.finalized_at ? d.profit : null;
   const shown = final && final.snapshot ? { ...n, ...final.snapshot } : n;
   const done = d.job.status === "done";
+  const estTotal = Object.values(est || {}).reduce((t, v) => t + (Number(v) || 0), 0);
+  const overBudget = estTotal > 0 && n.direct > estTotal + 0.5;
 
   async function run(key, fn, ok) {
     setBusy(key);
@@ -97,6 +100,9 @@ export default function JobProfit({ account, jobId }) {
         <div><span>Margin</span><b className={shown.margin >= 0 ? "good" : "warn"}>{pct(shown.margin)}</b></div>
       </div>
 
+      {!final && overBudget && (
+        <p className="jp-warn"><AlertTriangle size={14} /> Over budget: costs so far are {money(n.direct)}, {money(n.direct - estTotal)} more than the {money(estTotal)} estimate.</p>
+      )}
       {final ? (
         <p className="jp-final"><Lock size={14} /> Finalized {new Date(final.finalized_at).toLocaleDateString("en-CA", { dateStyle: "medium" })}{final.commission ? ` · ${money(final.commission)} commission${final.commission_to ? ` to ${final.commission_to}` : ""}` : ""}. Numbers below are locked.</p>
       ) : n.pending.length > 0 ? (

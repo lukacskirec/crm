@@ -44,10 +44,11 @@ export default function FinanceSettings({ account }) {
   const today = new Date().toISOString().slice(0, 10);
   const daily = s ? dailyOverheadAt(s.overhead, today) : 0;
 
-  async function setMethod(m) {
+  async function setFinance(patch, ok) {
     const { data } = await supabase.from("company_settings").select("finance").eq("company_id", account.company.id).maybeSingle();
-    await done(supabase.from("company_settings").upsert({ company_id: account.company.id, finance: { ...((data && data.finance) || {}), method: m }, updated_at: new Date().toISOString() }, { onConflict: "company_id" }), "Overhead sharing saved.");
+    await done(supabase.from("company_settings").upsert({ company_id: account.company.id, finance: { ...((data && data.finance) || {}), ...patch }, updated_at: new Date().toISOString() }, { onConflict: "company_id" }), ok);
   }
+  const setMethod = (m) => setFinance({ method: m }, "Overhead sharing saved.");
   async function saveRate(uid) {
     await done(supabase.from("employee_rates").upsert({ company_id: account.company.id, user_id: uid, hourly_cost: Number(rates[uid]) || 0, updated_at: new Date().toISOString() }, { onConflict: "company_id,user_id" }), "Rate saved.");
   }
@@ -100,6 +101,15 @@ export default function FinanceSettings({ account }) {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="field"><span>Finalize job profit automatically</span>
+            <div className="lead-chips">
+              {[[0, "Off"], [3, "3 days"], [7, "7 days"], [14, "14 days"]].map(([d, l]) => (
+                <button type="button" key={d} className={(s.autoFinalizeDays || 0) === d ? "on" : ""} onClick={() => setFinance({ autoFinalizeDays: d }, d ? `Jobs finalize by themselves ${d} days after they're completed.` : "Auto-finalize is off.")}>{l}</button>
+              ))}
+            </div>
+            <small className="muted">After a job has been Completed this long and has no expenses waiting for approval, its profit and commission lock in by themselves. Off means you tap Finalize on each job.</small>
           </div>
 
           {/* commissions */}

@@ -2057,6 +2057,8 @@ html[data-themed] .ex-list button { background-color: var(--card-tint); border-c
 .fin-rem { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .fin-rem-item { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; font-size: 14px; color: #fde68a; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.35); text-decoration: none; }
 .fin-rem-item.col { flex-direction: column; align-items: flex-start; }
+.fin-rem-item.ok { color: #bbf7d0; background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.35); }
+.fin-rem-item.bad { color: #fecaca; background: rgba(239,68,68,.12); border-color: rgba(239,68,68,.35); }
 .fin-rem-item.col > span:first-child { display: inline-flex; align-items: center; gap: 8px; }
 .fin-rem-jobs { display: flex; flex-wrap: wrap; gap: 6px; }
 .fin-rem-jobs a { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: rgba(255,255,255,.1); color: var(--ink); text-decoration: none; }

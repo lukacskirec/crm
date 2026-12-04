@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Plus, Loader2, History, Check } from "lucide-react";
 import { addService } from "@/lib/quoteBuilder";
+import StepHead from "@/components/quote/StepHead";
+import SearchSelect from "@/components/quote/SearchSelect";
 
 // Title, service type, salesperson, valid until, currency, project description, notes.
 export default function QuoteDetails({ q, set, canEdit, account, services, setServices, salespeople, setSalespeople, memory, TextTools }) {
@@ -46,19 +48,17 @@ export default function QuoteDetails({ q, set, canEdit, account, services, setSe
 
   return (
     <section className="panel qb-details">
-      <h2>Quote details</h2>
-      <label className="field"><span>Quote title</span>
-        <input value={q.title || ""} onChange={(e) => set({ title: e.target.value })} disabled={!canEdit} placeholder="e.g. Backyard sprinkler system" /></label>
+      <StepHead n={2} title="Service Type & Project Description" sub="What work are you quoting?" />
+      <label className="field"><span>Quote title <em className="req">*</em></span>
+        <input value={q.title || ""} onChange={(e) => set({ title: e.target.value })} disabled={!canEdit} placeholder="e.g. Backyard interlock patio" required /></label>
 
       <div className="form-2">
         <div className="field"><span>Service type</span>
           {!addingSvc ? (
-            <select className="qb-select" value={q.service || ""} disabled={!canEdit}
-              onChange={(e) => (e.target.value === "__add" ? setAddingSvc(true) : set({ service: e.target.value }))}>
-              <option value="">Choose a service</option>
-              {services.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-              {canEdit && <option value="__add">+ Add new service type</option>}
-            </select>
+            <SearchSelect label="Service type" value={q.service || ""} disabled={!canEdit} placeholder="Choose a service"
+              options={services.map((sv) => ({ value: sv.key, label: sv.label }))}
+              onChange={(v) => set({ service: v })}
+              onAdd={canEdit ? (t) => { setSvcName(t); setAddingSvc(true); } : null} addLabel="Add new service type" />
           ) : (
             <form className="qb-inline-add" onSubmit={saveService}>
               <input value={svcName} onChange={(e) => setSvcName(e.target.value)} placeholder="e.g. Turf install" autoFocus maxLength={40} />
@@ -71,11 +71,10 @@ export default function QuoteDetails({ q, set, canEdit, account, services, setSe
 
         <div className="field"><span>Salesperson</span>
           {!addingPerson ? (
-            <select className="qb-select" value={q.salesperson_id || q.salesperson_name || ""} disabled={!canEdit} onChange={(e) => pickPerson(e.target.value)}>
-              <option value="">No salesperson</option>
-              {salespeople.map((p) => <option key={p.id || p.name} value={p.id || p.name}>{p.name}{p.team ? "" : " (added)"}</option>)}
-              {canEdit && <option value="__add">+ Add someone</option>}
-            </select>
+            <SearchSelect label="Salesperson" value={q.salesperson_id || q.salesperson_name || ""} disabled={!canEdit} placeholder="No salesperson"
+              options={[{ value: "", label: "No salesperson" }, ...salespeople.map((p) => ({ value: p.id || p.name, label: p.name, hint: p.team ? "" : "Not on the app" }))]}
+              onChange={pickPerson}
+              onAdd={canEdit ? (t) => { setPersonName(t); setAddingPerson(true); } : null} addLabel="Add someone" />
           ) : (
             <form className="qb-inline-add" onSubmit={addPerson}>
               <input value={personName} onChange={(e) => setPersonName(e.target.value)} placeholder="Their name" autoFocus maxLength={60} />
@@ -91,8 +90,8 @@ export default function QuoteDetails({ q, set, canEdit, account, services, setSe
           <input type="date" value={q.valid_until || ""} onChange={(e) => set({ valid_until: e.target.value })} disabled={!canEdit} /></label>
         <label className="field"><span>Currency</span>
           <select className="qb-select" value={q.currency || "CAD"} onChange={(e) => set({ currency: e.target.value })} disabled={!canEdit}>
-            <option value="CAD">CAD (Canadian dollars)</option>
-            <option value="USD">USD (US dollars)</option>
+            <option value="CAD">CAD Canadian Dollar</option>
+            <option value="USD">USD US Dollar</option>
           </select></label>
       </div>
 
@@ -103,14 +102,14 @@ export default function QuoteDetails({ q, set, canEdit, account, services, setSe
           )}
         </span>
         <textarea rows={4} value={q.description || ""} onChange={(e) => set({ description: e.target.value })} disabled={!canEdit} spellCheck
-          placeholder="What you'll do, what's included, how long it takes." />
+          placeholder="Describe the scope of work the customer will see." />
         {canEdit && <Tools value={q.description || ""} onChange={(v) => set({ description: v })} />}
       </div>
 
       <div className="field">
         <span>Customer notes <em className="opt">shown to the client</em></span>
         <textarea rows={3} value={q.notes || ""} onChange={(e) => set({ notes: e.target.value })} disabled={!canEdit} spellCheck
-          placeholder="e.g. Please keep pets inside on the install day." />
+          placeholder="Anything else the customer should know." />
         {canEdit && <Tools value={q.notes || ""} onChange={(v) => set({ notes: v })} />}
       </div>
     </section>

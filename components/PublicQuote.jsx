@@ -78,7 +78,7 @@ export function SignaturePad({ onChange }) {
   );
 }
 
-export const DEFAULT_SHOW = { prices: true, qty: true, details: true, links: true, photos: true, deposit: true, start: true, gallery: false, terms: true };
+export const DEFAULT_SHOW = { prices: true, unit_prices: true, qty: true, details: true, links: true, photos: true, deposit: true, start: true, gallery: false, terms: true };
 export const DEFAULT_SECTIONS = ["description", "items", "totals", "schedule", "notes", "gallery", "terms"];
 const FONTS = { modern: "pq-font-modern", classic: "pq-font-classic", rounded: "pq-font-rounded" };
 
@@ -122,9 +122,12 @@ export function QuoteView({ q, picks = [], onPick, footer }) {
         )}
         <span className="pq-desc">
           {it.description}
-          {show.qty && qtyOn && qty !== 1 && <small> × {qty}{cols.unit && it.unit && it.unit !== "each" ? ` ${it.unit}` : ""}</small>}
+          {show.qty && qtyOn && qty !== 1 && <small> × {qty}{cols.unit && it.unit && it.unit !== "each" ? ` ${it.unit}` : ""}{show.unit_prices !== false && Number(it.price) > 0 ? ` @ ${money(it.price)}${cols.unit && it.unit && it.unit !== "each" ? `/${it.unit}` : ""}` : ""}</small>}
+          {!(show.qty && qtyOn && qty !== 1) && show.unit_prices !== false && !show.prices && Number(it.price) > 0 && <small> · {money(it.price)}{cols.unit && it.unit && it.unit !== "each" ? `/${it.unit}` : ""}</small>}
           {show.details && cols.details && it.details && <span className="pq-details">{it.details}</span>}
-          {show.links && it.link && <a className="pq-link" href={it.link} target="_blank" rel="noreferrer">View product</a>}
+          {show.links && (Array.isArray(it.links) && it.links.length ? it.links : it.link ? [it.link] : []).map((l, li, all) => (
+            <a key={l + li} className="pq-link" href={l} target="_blank" rel="noreferrer">{all.length > 1 ? `View product ${li + 1}` : "View product"}</a>
+          ))}
           {show.photos && (it.photos || []).length > 0 && (
             <span className="pq-photos">{it.photos.map((p) => <a key={p} href={mediaUrl(p)} target="_blank" rel="noreferrer"><img src={mediaUrl(p)} alt="" loading="lazy" /></a>)}</span>
           )}

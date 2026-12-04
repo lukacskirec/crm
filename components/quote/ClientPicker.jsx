@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, UserPlus, Users, X, Phone, Mail, MapPin, Building2, Home } from "lucide-react";
+import { Search, UserPlus, X, Phone, Mail, MapPin, Building2, Home } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import AddressInput from "@/components/AddressInput";
 import { DoNotServiceWarning } from "@/components/Tags";
 import { LEAD_SOURCES } from "@/lib/leadSources";
+import StepHead from "@/components/quote/StepHead";
 
 // "Who is this quote for?": pick an existing client (search as you type) or add a new one.
 export default function ClientPicker({ q, set, customers, canEdit }) {
@@ -53,11 +54,15 @@ export default function ClientPicker({ q, set, customers, canEdit }) {
 
   return (
     <section className="panel qb-client">
-      <h2>Who is this quote for?</h2>
+      <StepHead n={1} title="Customer Information" sub="Who is this quote for?" />
       {canEdit && (
-        <div className="segx qb-mode" role="tablist">
-          <button type="button" className={mode === "existing" ? "on" : ""} onClick={() => switchMode("existing")}><Users size={16} /> Existing client</button>
-          <button type="button" className={mode === "new" ? "on" : ""} onClick={() => switchMode("new")}><UserPlus size={16} /> New client</button>
+        <div className="qb-modecards" role="radiogroup" aria-label="Existing or new client">
+          <button type="button" role="radio" aria-checked={mode === "existing"} className={mode === "existing" ? "on" : ""} onClick={() => switchMode("existing")}>
+            <Search size={20} /><span><b>Pick from existing clients</b><small>Search all clients</small></span>
+          </button>
+          <button type="button" role="radio" aria-checked={mode === "new"} className={mode === "new" ? "on" : ""} onClick={() => switchMode("new")}>
+            <UserPlus size={20} /><span><b>Add new client</b><small>Create a client</small></span>
+          </button>
         </div>
       )}
 
@@ -79,7 +84,7 @@ export default function ClientPicker({ q, set, customers, canEdit }) {
             <label className="search-box">
               <Search size={18} />
               <input value={term} onChange={(e) => { setTerm(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
-                onBlur={() => setTimeout(() => setOpen(false), 150)} placeholder="Start typing a name, phone or address" autoComplete="off" />
+                onBlur={() => setTimeout(() => setOpen(false), 150)} placeholder="Start typing a client's name, phone or address" autoComplete="off" />
               {term && <button type="button" className="icon-plain" onClick={() => setTerm("")} aria-label="Clear"><X size={16} /></button>}
             </label>
             {open && (

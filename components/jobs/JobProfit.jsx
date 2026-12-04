@@ -7,6 +7,7 @@ import { moneyIn } from "@/lib/quoteMath";
 import { loadJobProfit, computeJob, invoiceNet, saveEstimate, finalizeJob, addLabour, deleteLabour, importTimeclock, BUCKETS } from "@/lib/profit";
 import { CAT_BY_KEY } from "@/lib/expenses";
 import { toCsv, downloadText } from "@/lib/financeExport";
+import { estimateFromQuote } from "@/lib/quoteCosts";
 import AddExpense from "@/components/expenses/AddExpense";
 
 const money = (n) => moneyIn(n, "CAD");
@@ -23,11 +24,15 @@ export default function JobProfit({ account, jobId }) {
   const [est, setEst] = useState(null);
   const [lab, setLab] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [fromQuote, setFromQuote] = useState(false);
 
   async function load() {
     const res = await loadJobProfit(account, jobId);
     setD(res);
-    setEst((res.profit && res.profit.estimate) || {});
+    // no estimate saved yet: start from the quote's internal costs
+    const saved = res.profit && res.profit.estimate && Object.keys(res.profit.estimate).length ? res.profit.estimate : null;
+    setEst(saved || estimateFromQuote(res.quote) || {});
+    setFromQuote(!saved && !!estimateFromQuote(res.quote));
   }
   useEffect(() => {
     load();
@@ -115,6 +120,7 @@ export default function JobProfit({ account, jobId }) {
       {/* estimate vs actual */}
       <section className="panel">
         <h2 className="card-label">Estimated vs actual costs</h2>
+        {fromQuote && !final && <p className="muted small">Estimate filled in from the quote&rsquo;s internal costs. Change it if you like, then Save estimate.</p>}
         <table className="jp-est">
           <thead><tr><th></th><th>Estimate</th><th>Actual</th><th></th></tr></thead>
           <tbody>

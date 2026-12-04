@@ -6,8 +6,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft, Loader2, Plus, Trash2, Send, Copy, Check, MessageSquare, Mail, ExternalLink,
-  User, Phone, MapPin, Sparkles, CalendarCheck, X, PenLine, Hammer,
+  User, Phone, MapPin, Sparkles, CalendarCheck, X, PenLine, Hammer, Save, Wand2, LayoutTemplate,
 } from "lucide-react";
+import StepHead from "@/components/quote/StepHead";
+import { COST_TYPES, costSummary, grossProfit, applyMarkup, cloneLines } from "@/lib/quoteCosts";
+import { canSeePrices } from "@/lib/clients";
+import { isManager } from "@/components/AppShell";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
@@ -16,7 +20,7 @@ import { offeredServices } from "@/lib/plans";
 import { quoteTotalsFull, lineTotal, money, moneyIn, QUOTE_STATUS } from "@/lib/quoteMath";
 import ClientPicker from "@/components/quote/ClientPicker";
 import QuoteDetails from "@/components/quote/QuoteDetails";
-import LineItems, { blankLine } from "@/components/quote/LineItems";
+import LineItems, { blankLine, linksOf } from "@/components/quote/LineItems";
 import ClientView from "@/components/quote/ClientView";
 import TextTools from "@/components/quote/TextTools";
 import QuoteContract from "@/components/quote/QuoteContract";
@@ -42,10 +46,13 @@ const BLANK = {
   items: [], tax_rate: 0.13, deposit_percent: 0, status: "draft",
   service: "", description: "", salesperson_id: null, salesperson_name: "", valid_until: "", currency: "CAD",
   discount_type: "amount", discount_value: 0, deposit_type: "percent", deposit_amount: 0, start_date: "", approve_within_days: null,
+  costs: {}, markup: null,
 };
 
 // older quotes: give every line the new fields
-const normLine = (it) => ({ unit: "each", details: "", photos: [], link: "", optional: false, ...it, id: it.id || uid() });
+const normLine = (it) => ({ unit: "each", details: "", photos: [], link: "", optional: false, ...it, links: linksOf(it), id: it.id || uid() });
+// added by 022_quote_costs_templates.sql (left out of the save if that SQL hasn't been run yet)
+const COST_COLS = ["costs", "markup"];
 // new fields added by 017_quote_builder.sql (left out of the save if that SQL hasn't been run yet)
 const NEW_QUOTE_COLS = ["service", "description", "salesperson_id", "salesperson_name", "valid_until", "currency", "discount_type",
   "discount_value", "discount", "deposit_type", "deposit_amount", "deposit", "balance", "start_date", "approve_within_days", "columns",
@@ -69,6 +76,8 @@ export default function QuoteEditor({ id }) {
   const [salespeople, setSalespeople] = useState([]);
   const [memory, setMemory] = useState({ items: [], descriptions: {}, salespeople: [] });
   const [review, setReview] = useState(false);
+  const [starters, setStarters] = useState([]);
+  const [tplName, setTplName] = useState(null); // "Save as template" name sheet
   const cloud = account && account.mode === "cloud";
 
   const companyServices = useMemo(() => offeredServices(account), [account]);
@@ -87,6 +96,7 @@ export default function QuoteEditor({ id }) {
       return;
     }
     supabase.from("customers").select("*").order("name").then(({ data }) => setCustomers(data || []));
+    loadStarters();
     (async () => {
       const [st, svcs, mem] = await Promise.all([loadQuoteSettings(account), loadServices(account), loadQuoteMemory(account)]);
       setSettings(st);
@@ -162,6 +172,12 @@ export default function QuoteEditor({ id }) {
     })();
   }, [account, cloud, id, isNew, params]);
 
+  async function loadStarters() {
+    if (!supabase) return;
+    const { data } = await supabase.from("quote_starters").select("*").order("name");
+    setStarters((data || []).map((t) => ({ ...t, canDelete: account && (t.created_by === account.user.id || isManager(account)) })));
+  }
+
   // with the Qty column switched off, every line counts once
   const priced = useMemo(() => {
     if (!q) return null;
@@ -200,7 +216,13 @@ export default function QuoteEditor({ id }) {
         if (!ce && nc) { customerId = nc.id; setCustomers((all) => [...all, nc]); }
       }
     }
-    const cleanItems = priced.items.map(({ _linkOpen, ...it }) => ({ ...it, qty: Number(it.qty) || 0, price: Number(it.price) || 0 }));
+    const cleanItems = priced.items.map(({ _linkOpen, ...it }) => {
+      const links = linksOf(it).map((x) => x.trim()).filter(Boolean);
+      return { ...it, links, link: links[0] || "", qty: Number(it.qty) || 0, price: Number(it.price) || 0 };
+    });
+    const ids = new Set(cleanItems.map((it) => it.id));
+    const cleanCosts = Object.fromEntries(Object.entries(q.costs || {}).filter(([k]) => ids.has(k)).map(([k, v]) =>
+      [k, Object.fromEntries(COST_TYPES.map((t) => [t.key, Math.max(0, Number((v || {})[t.key]) || 0)]).filter(([, n]) => n > 0))]).filter(([, v]) => Object.keys(v).length));
     const row = {
       customer_id: customerId,
       ...(q.property_id ? { property_id: q.property_id } : {}),
@@ -241,20 +263,26 @@ export default function QuoteEditor({ id }) {
       gallery_photos: q.gallery_photos || null,
       terms: q.terms || "",
       template_id: q.template_id || null,
+      costs: cleanCosts,
+      markup: q.markup === "" || q.markup == null ? null : Number(q.markup),
     };
-    const oldRow = Object.fromEntries(Object.entries(row).filter(([k]) => !NEW_QUOTE_COLS.includes(k)));
+    const needsCostSql = (e) => e && /column|schema cache/.test(e.message || "") && COST_COLS.some((c) => (e.message || "").includes(`'${c}'`) || (e.message || "").includes(`"${c}"`) || (e.message || "").includes(` ${c} `));
+    const noCosts = Object.fromEntries(Object.entries(row).filter(([k]) => !COST_COLS.includes(k)));
+    const oldRow = Object.fromEntries(Object.entries(noCosts).filter(([k]) => !NEW_QUOTE_COLS.includes(k)));
     const needsSql = (e) => e && /column|schema cache/.test(e.message || "") && NEW_QUOTE_COLS.some((c) => (e.message || "").includes(c));
     let saved;
     let note = "";
     if (isNew || !q.id) {
       const ins = (r) => supabase.from("quotes").insert({ ...r, company_id: account.company.id, created_by: account.user.id, pin_id: q.pin_id || null }).select("*").single();
       let { data, error } = await ins(row);
+      if (needsCostSql(error)) { ({ data, error } = await ins(noCosts)); note = " (run supabase/022_quote_costs_templates.sql to keep internal costs)"; }
       if (needsSql(error)) { ({ data, error } = await ins(oldRow)); note = " (run supabase/017_quote_builder.sql to keep the new details)"; }
       if (error) { setBusy(false); return setMsg(error.message); }
       saved = data;
     } else {
       const upd = (r) => supabase.from("quotes").update(r).eq("id", q.id).select("*").single();
       let { data, error } = await upd(row);
+      if (needsCostSql(error)) { ({ data, error } = await upd(noCosts)); note = " (run supabase/022_quote_costs_templates.sql to keep internal costs)"; }
       if (needsSql(error)) { ({ data, error } = await upd(oldRow)); note = " (run supabase/017_quote_builder.sql to keep the new details)"; }
       if (error) { setBusy(false); return setMsg(error.message); }
       saved = data;
@@ -265,13 +293,53 @@ export default function QuoteEditor({ id }) {
       if (!(await saveQuoteSettings(account, { salespeople: list }))) setSettings((s) => ({ ...s, salespeople: list }));
     }
     setBusy(false);
-    setQ({ ...BLANK, ...q, ...saved, _newClient: false, _nc: null, _newSalesperson: null, items: (saved.items || []).map(normLine) });
+    setQ({ ...BLANK, ...q, ...saved, costs: saved.costs || q.costs || {}, _newClient: false, _nc: null, _newSalesperson: null, items: (saved.items || []).map(normLine) });
     if (note) setMsg("Saved" + note);
     if (isNew) router.replace(`/quotes/${saved.id}${status === "sent" ? "?shared=1" : ""}`);
     if (status === "sent") setShare(true);
     else if (!note) setMsg("Saved");
     return saved;
   }
+
+  // ---------- templates ----------
+  function applyStarter(t) {
+    const d = t.data || {};
+    const { items: lines, costs: lc } = cloneLines((d.items || []).map(normLine), d.costs || {}, uid);
+    setQ((cur) => ({
+      ...cur,
+      items: [...(cur.items || []), ...lines],
+      costs: { ...(cur.costs || {}), ...lc },
+      service: cur.service || t.service || "",
+      title: cur.title || d.title || "",
+      description: cur.description || d.description || "",
+      notes: cur.notes || d.notes || "",
+      terms: d.terms && !(cur.terms || "").trim() ? d.terms : cur.terms,
+      markup: cur.markup ?? d.markup ?? null,
+    }));
+    setMsg(`Added “${t.name}”: ${lines.length} item${lines.length === 1 ? "" : "s"}.`);
+  }
+  async function deleteStarter(t) {
+    if (!window.confirm(`Delete the template “${t.name}”? Quotes already made from it stay as they are.`)) return;
+    const { error } = await supabase.from("quote_starters").delete().eq("id", t.id);
+    if (error) return setMsg(error.message);
+    setStarters((all) => all.filter((x) => x.id !== t.id));
+  }
+  async function saveStarter() {
+    const name = (tplName || "").trim();
+    if (!name) return;
+    const items = (q.items || []).map(({ _linkOpen, ...it }) => ({ ...it, links: linksOf(it).filter((x) => x.trim()) }));
+    const data = { title: q.title || "", description: q.description || "", notes: q.notes || "", terms: q.terms || "", items, costs: q.costs || {}, markup: q.markup ?? null };
+    const { data: row, error } = await supabase.from("quote_starters").insert({ company_id: account.company.id, created_by: account.user.id, name, service: q.service || "", data }).select("*").single();
+    if (error) return setMsg(/quote_starters|schema cache|does not exist/.test(error.message || "") ? "Run supabase/022_quote_costs_templates.sql in Supabase first." : error.message);
+    setStarters((all) => [...all, { ...row, canDelete: true }].sort((a, b) => a.name.localeCompare(b.name)));
+    setTplName(null);
+    setMsg(`Saved as template “${name}”.`);
+  }
+
+  const showCosts = canSeePrices(account);
+  const cs = costSummary(priced, priced.chosen_optional || []);
+  const gp = grossProfit(totals, cs.total);
+  const discMode = Number(q.discount_value) > 0 || q._discOn ? (q.discount_type === "percent" ? "percent" : "amount") : "none";
 
   // lines that go on the job: everything except optional add-ons the client didn't pick
   const jobLines = priced.items.filter((it) => !it.optional || (q.chosen_optional || []).includes(it.id));
@@ -356,10 +424,15 @@ export default function QuoteEditor({ id }) {
 
   return (
     <div className="page qedit">
-      <header className="page-top">
+      <header className="page-top qb-top">
         <button className="icon-plain" onClick={() => router.push("/quotes")} aria-label="Back"><ArrowLeft size={22} /></button>
-        <h1 className="grow">{isNew ? "New quote" : q.client_name || "Quote"}</h1>
-        <span className="qpill" style={{ "--h": st.hue }}>{st.label}</span>
+        <div className="grow qb-top-title">
+          <h1>{isNew ? "Create Quote" : q.client_name || "Quote"}</h1>
+          <span className="muted small">{isNew ? "New quote" : <span className="qpill" style={{ "--h": st.hue }}>{st.label}</span>}</span>
+        </div>
+        {canWriteWork(account) && cloud && !locked && (
+          <button className="primary-sm qb-top-save" onClick={() => save()} disabled={busy}>{busy ? <Loader2 size={16} className="spin" /> : <Save size={16} />} Save Quote</button>
+        )}
       </header>
 
       {q.status === "accepted" && (
@@ -390,28 +463,34 @@ export default function QuoteEditor({ id }) {
       <QuoteDetails q={q} set={set} canEdit={canEdit} account={account} services={services} setServices={setServices}
         salespeople={salespeople} setSalespeople={setSalespeople} memory={memory} TextTools={TextTools} />
 
-      <LineItems q={q} set={set} canEdit={canEdit} account={account} memory={memory} services={services} TextTools={TextTools} />
+      <LineItems q={q} set={set} canEdit={canEdit} account={account} memory={memory} services={services} TextTools={TextTools}
+        starters={starters} onApplyStarter={applyStarter} onDeleteStarter={deleteStarter} canSeeCosts={showCosts} />
 
       <section className="panel qtotals qb-totals">
+        <StepHead n={4} title="Totals, Taxes & Deposit" sub="Discounts, HST and the deposit you collect." />
         <div className="qrow"><span>Subtotal</span><b>{fm(totals.subtotal)}</b></div>
         {totals.optional > 0 && <div className="qrow muted small"><span>Optional add-ons (not in total)</span><span>{fm(totals.optional)}</span></div>}
         <div className="qrow">
           <span className="qb-inline">Discount
             {canEdit && (
               <span className="qb-amt">
-                <input type="number" inputMode="decimal" min="0" step="0.01" value={q.discount_value || ""} placeholder="0"
-                  onChange={(e) => set({ discount_value: e.target.value })} aria-label="Discount" />
-                <span className="qseg sm">
-                  <button type="button" className={q.discount_type !== "percent" ? "on" : ""} onClick={() => set({ discount_type: "amount" })}>$</button>
-                  <button type="button" className={q.discount_type === "percent" ? "on" : ""} onClick={() => set({ discount_type: "percent" })}>%</button>
-                </span>
+                <select className="qb-select sm" value={discMode} aria-label="Discount type"
+                  onChange={(e) => (e.target.value === "none" ? set({ discount_value: 0, _discOn: false }) : set({ discount_type: e.target.value, _discOn: true }))}>
+                  <option value="none">None</option>
+                  <option value="amount">$ amount</option>
+                  <option value="percent">% percent</option>
+                </select>
+                {discMode !== "none" && (
+                  <input type="number" inputMode="decimal" min="0" step="0.01" value={q.discount_value || ""} placeholder="0" autoFocus={!!q._discOn && !Number(q.discount_value)}
+                    onChange={(e) => set({ discount_value: e.target.value })} aria-label={discMode === "percent" ? "Discount percent" : "Discount amount"} />
+                )}
               </span>
             )}
           </span>
           <b>{totals.discount > 0 ? `−${fm(totals.discount)}` : fm(0)}</b>
         </div>
         <div className="qrow">
-          <span className="qb-inline">HST
+          <span className="qb-inline">HST rate
             {canEdit ? (
               <span className="qb-amt">
                 <input type="number" inputMode="decimal" min="0" max="100" step="0.5" value={Math.round((Number(q.tax_rate) || 0) * 1000) / 10}
@@ -424,16 +503,16 @@ export default function QuoteEditor({ id }) {
         </div>
         <div className="qrow qgrand"><span>Total</span><b>{fm(totals.total)}</b></div>
         <div className="qrow">
-          <span className="qb-inline">Deposit required
+          <span className="qb-inline">Deposit
             {canEdit && (
               <span className="qb-amt">
+                <select className="qb-select sm" value={q.deposit_type === "amount" ? "amount" : "percent"} onChange={(e) => set({ deposit_type: e.target.value })} aria-label="Deposit type">
+                  <option value="percent">% percent</option>
+                  <option value="amount">$ amount</option>
+                </select>
                 <input type="number" inputMode="decimal" min="0" step="0.01"
                   value={q.deposit_type === "amount" ? q.deposit_amount || "" : q.deposit_percent || ""} placeholder="0"
                   onChange={(e) => set(q.deposit_type === "amount" ? { deposit_amount: e.target.value } : { deposit_percent: e.target.value })} aria-label="Deposit" />
-                <span className="qseg sm">
-                  <button type="button" className={q.deposit_type !== "amount" ? "on" : ""} onClick={() => set({ deposit_type: "percent" })}>%</button>
-                  <button type="button" className={q.deposit_type === "amount" ? "on" : ""} onClick={() => set({ deposit_type: "amount" })}>$</button>
-                </span>
               </span>
             )}
           </span>
@@ -445,10 +524,50 @@ export default function QuoteEditor({ id }) {
           <span>Next available start date{q.approve_within_days ? ` if approved within ${q.approve_within_days} days` : ""}</span>
           <input type="date" value={q.start_date || ""} onChange={(e) => set({ start_date: e.target.value })} disabled={!canEdit} />
         </label>
+
+        {showCosts && (
+          <div className="qb-internal">
+            <div className="qb-internal-head">
+              <b>Internal pricing <small>(hidden from customer)</small></b>
+              {canEdit && (
+                <span className="qb-markup">
+                  <label><span>Markup %</span>
+                    <input type="number" inputMode="decimal" min="0" step="1" value={q.markup ?? ""} placeholder="0" onChange={(e) => set({ markup: e.target.value })} aria-label="Markup percent" /></label>
+                  <button type="button" className="qb-mini qb-apply" disabled={!cs.hasCosts && !Object.keys(q.costs || {}).length}
+                    title={Object.keys(q.costs || {}).length ? "Set each line's price from its internal costs" : "Add internal costs to your lines first"}
+                    onClick={() => { set({ items: applyMarkup(q.items || [], q.costs || {}, q.markup) }); setMsg(`Prices set from costs + ${Number(q.markup) || 0}% markup.`); }}>
+                    <Wand2 size={15} /> Apply
+                  </button>
+                </span>
+              )}
+            </div>
+            <div className="qb-internal-grid">
+              {COST_TYPES.map((t) => <div key={t.key}><span>{t.label}</span><b>{fm(cs.by[t.key])}</b></div>)}
+              <div><span>Total cost</span><b>{fm(cs.total)}</b></div>
+              <div><span>Gross profit</span><b className={gp.gross >= 0 ? "good" : "warn"}>{fm(gp.gross)}</b></div>
+            </div>
+            <div className="qrow qb-margin"><span>Profit margin</span><b className={gp.gross >= 0 ? "good" : "warn"}>{gp.margin.toFixed(1)}%</b></div>
+            {!cs.hasCosts && <small className="muted">Open &ldquo;Internal costs&rdquo; on a line to enter what it costs you. Before HST{totals.discount ? ", after the discount" : ""}.</small>}
+          </div>
+        )}
       </section>
 
       <ClientView q={q} set={set} canEdit={canEdit && cloud} account={account} services={services} settings={settings} totals={totals}
-        onSave={save} busy={busy} review={review} setReview={setReview} TextTools={TextTools} />
+        onSave={save} busy={busy} review={review} setReview={setReview} TextTools={TextTools}
+        onSaveTemplate={canWriteWork(account) && cloud && (q.items || []).length ? () => setTplName(q.title || "") : null} />
+
+      {tplName !== null && (
+        <div className="dash-overlay" onClick={() => setTplName(null)}>
+          <form className="dash-sheet glass" onClick={(e) => e.stopPropagation()} onSubmit={(e) => { e.preventDefault(); saveStarter(); }} role="dialog" aria-label="Save as template">
+            <div className="grab" />
+            <button type="button" className="icon-plain sheet-x" onClick={() => setTplName(null)} aria-label="Close"><X size={22} /></button>
+            <h2><LayoutTemplate size={18} style={{ verticalAlign: -3, marginRight: 6 }} />Save as template</h2>
+            <p className="muted small">Saves the service, title, description, notes, terms, {(q.items || []).length} line item{(q.items || []).length === 1 ? "" : "s"} and their internal costs. The client&rsquo;s details aren&rsquo;t saved.</p>
+            <label className="field"><span>Template name</span><input value={tplName} onChange={(e) => setTplName(e.target.value)} placeholder="e.g. Standard 400 sq ft patio" autoFocus maxLength={80} /></label>
+            <button className="abtn" disabled={!tplName.trim()}><Check size={18} /> Save template</button>
+          </form>
+        </div>
+      )}
 
       {msg && <p className={`auth-msg ${/saved|booked/i.test(msg) ? "ok" : ""}`}>{msg}</p>}
 

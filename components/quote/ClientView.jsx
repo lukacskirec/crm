@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Eye, Printer, Send, X, Check, Mail, MessageSquare, ExternalLink, Loader2, AlertTriangle, FlaskConical, ScrollText } from "lucide-react";
+import { Eye, Printer, Send, X, Check, Mail, MessageSquare, ExternalLink, Loader2, AlertTriangle, FlaskConical, ScrollText, Save, LayoutTemplate, Sparkles } from "lucide-react";
+import StepHead from "@/components/quote/StepHead";
 import { mediaUrl } from "@/lib/quoteBuilder";
 import { SHOW_OPTIONS, loadGallery, loadTemplates } from "@/lib/quotePresentation";
 import { QuoteView, DEFAULT_SHOW } from "@/components/PublicQuote";
@@ -11,7 +12,7 @@ import { loadContractTemplates, loadOwnerSignature, hasTemplateFor } from "@/lib
 import ContractWizard from "@/components/ContractWizard";
 
 // "What the client sees": show/hide, past-projects gallery, terms, template, preview, PDF, test send, review & send.
-export default function ClientView({ q, set, canEdit, account, services, settings, totals, onSave, busy, TextTools, review, setReview }) {
+export default function ClientView({ q, set, canEdit, account, services, settings, totals, onSave, busy, TextTools, review, setReview, onSaveTemplate }) {
   const show = { ...DEFAULT_SHOW, ...(q.show || {}) };
   const [gallery, setGallery] = useState([]);
   const [templates, setTemplates] = useState([]);
@@ -80,7 +81,15 @@ export default function ClientView({ q, set, canEdit, account, services, setting
 
   return (
     <section className="panel qb-view">
-      <h2>What the client sees</h2>
+      <StepHead n={5} title="Review & Send" sub="Check the details, then save or preview." />
+      <div className="qb-summary">
+        <div className="qrow"><span>Customer</span><b>{q.client_name.trim() || "Not selected"}</b></div>
+        <div className="qrow"><span>Service</span><b>{svcLabel || "Not chosen"}</b></div>
+        <div className="qrow"><span>Valid until</span><b>{q.valid_until ? new Date(`${q.valid_until}T12:00:00`).toLocaleDateString("en-CA", { dateStyle: "medium" }) : "No expiry"}</b></div>
+        <div className="qb-totalbox"><span>Quote total</span><b>{moneyIn(totals.total, q.currency)}</b>
+          {totals.deposit > 0 && <small>{moneyIn(totals.deposit, q.currency)} deposit · {moneyIn(totals.balance, q.currency)} balance</small>}</div>
+      </div>
+      <h3 className="qb-sub">What the customer sees</h3>
       <div className="qb-show">
         {SHOW_OPTIONS.map((o) => (
           <label key={o.key} className="qb-switch">
@@ -96,7 +105,16 @@ export default function ClientView({ q, set, canEdit, account, services, setting
             <option value="">Choose a service gallery</option>
             {services.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
+          {canEdit && q.service && (
+            <div className="row-actions" style={{ justifyContent: "flex-start" }}>
+              <button type="button" className="qb-mini" onClick={async () => {
+                const g = await loadGallery(q.service);
+                set({ gallery_service: q.service, gallery_photos: g.length ? g.slice(0, 6).map((x) => x.path) : null });
+              }}><Sparkles size={14} /> Suggest for {svcLabel || "this service"}</button>
+            </div>
+          )}
           {galleryService && gallery.length === 0 && <small className="muted">No photos in this gallery yet. Add some in Settings → Past project galleries.</small>}
+          {gallery.length > 0 && canEdit && <small className="muted">Tap photos to choose which ones the customer sees.</small>}
           {gallery.length > 0 && (
             <div className="gal-grid sm">
               {gallery.map((g) => (
@@ -128,8 +146,14 @@ export default function ClientView({ q, set, canEdit, account, services, setting
         </label>
       )}
 
+      {canEdit && (
+        <button type="button" className="abtn qb-save-big" onClick={() => onSave()} disabled={busy}>
+          {busy ? <Loader2 size={20} className="spin" /> : <><Save size={19} /> Save Quote</>}
+        </button>
+      )}
       <div className="qb-view-btns">
         <button type="button" className="ghost-sm" onClick={() => setSheet("preview")}><Eye size={16} /> Preview</button>
+        {onSaveTemplate && <button type="button" className="ghost-sm" onClick={onSaveTemplate}><LayoutTemplate size={16} /> Save as template</button>}
         <button type="button" className="ghost-sm" onClick={printPdf}><Printer size={16} /> PDF</button>
         {canEdit && <button type="button" className="ghost-sm" onClick={openTest} disabled={busy}>{busy ? <Loader2 size={16} className="spin" /> : <FlaskConical size={16} />} Send test to me</button>}
       </div>

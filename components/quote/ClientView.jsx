@@ -1,0 +1,178 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Eye, Printer, Send, X, Check, Mail, MessageSquare, ExternalLink, Loader2, AlertTriangle, FlaskConical, ScrollText } from "lucide-react";
+import { mediaUrl } from "@/lib/quoteBuilder";
+import { SHOW_OPTIONS, loadGallery, loadTemplates } from "@/lib/quotePresentation";
+import { QuoteView, DEFAULT_SHOW } from "@/components/PublicQuote";
+import { moneyIn } from "@/lib/quoteMath";
+
+// "What the client sees": show/hide, past-projects gallery, terms, template, preview, PDF, test send, review & send.
+export default function ClientView({ q, set, canEdit, account, services, settings, totals, onSave, busy, TextTools, review, setReview }) {
+  const show = { ...DEFAULT_SHOW, ...(q.show || {}) };
+  const [gallery, setGallery] = useState([]);
+  const [templates, setTemplates] = useState([]);
+  const [sheet, setSheet] = useState(null); // preview | test | review | print
+  const [link, setLink] = useState("");
+  const Tools = TextTools || (() => null);
+  const company = (account.company && account.company.name) || "Your company";
+  const galleryService = q.gallery_service || q.service || "";
+
+  useEffect(() => { loadTemplates().then(setTemplates); }, []);
+  useEffect(() => { if (show.gallery && galleryService) loadGallery(galleryService).then(setGallery); else setGallery([]); }, [show.gallery, galleryService]);
+
+  const toggleShow = (k) => set({ show: { ...show, [k]: !show[k] } });
+  const picked = (path) => !q.gallery_photos || q.gallery_photos.includes(path);
+  const togglePhoto = (path) => {
+    const all = gallery.map((g) => g.path);
+    const cur = q.gallery_photos || all;
+    set({ gallery_photos: cur.includes(path) ? cur.filter((x) => x !== path) : [...cur, path] });
+  };
+  const defaultTerms = (settings.terms || {})[q.service] || (settings.terms || {})._all || "";
+  const template = templates.find((t) => t.id === q.template_id) || templates.find((t) => t.is_default) || null;
+
+  // what the preview / PDF shows: the quote as it stands right now
+  const viewData = {
+    ...q, company, status: "sent", preview: true, template,
+    items: (q.items || []).map((it) => (q.columns && q.columns.qty === false ? { ...it, qty: 1 } : it)),
+    gallery: show.gallery ? gallery.filter((g) => picked(g.path)) : [],
+  };
+
+  async function openTest() {
+    const saved = await onSave();
+    if (!saved || !saved.token) return;
+    setLink(`${window.location.origin}/q/${saved.token}`);
+    setSheet("test");
+  }
+  function printPdf() {
+    setSheet("print");
+    setTimeout(() => window.print(), 350);
+  }
+
+  const shown = SHOW_OPTIONS.filter((o) => show[o.key]).map((o) => o.label);
+  const checks = [
+    { ok: !!q.client_name.trim(), label: q.client_name.trim() ? `For ${q.client_name}` : "Add who the quote is for" },
+    { ok: !!(q.phone || q.email), label: q.phone || q.email ? `Send to ${[q.phone, q.email].filter(Boolean).join(" / ")}` : "No phone or email: you can still copy the link" , warn: true },
+    { ok: (q.items || []).some((it) => !it.optional && Number(it.price) > 0), label: `${(q.items || []).length} line item${(q.items || []).length === 1 ? "" : "s"}, total ${moneyIn(totals.total, q.currency)}` },
+    { ok: !!q.valid_until, label: q.valid_until ? `Valid until ${new Date(`${q.valid_until}T12:00:00`).toLocaleDateString("en-CA", { dateStyle: "medium" })}` : "No expiry date", warn: true },
+    { ok: true, label: `Client sees: ${shown.join(", ") || "only the total"}` },
+  ];
+
+  return (
+    <section className="panel qb-view">
+      <h2>What the client sees</h2>
+      <div className="qb-show">
+        {SHOW_OPTIONS.map((o) => (
+          <label key={o.key} className="qb-switch">
+            <input type="checkbox" checked={!!show[o.key]} onChange={() => toggleShow(o.key)} disabled={!canEdit} />
+            <span>{o.label}{o.hint && !show[o.key] && <small className="muted"> ({o.hint})</small>}</span>
+          </label>
+        ))}
+      </div>
+
+      {show.gallery && (
+        <div className="field"><span>Gallery</span>
+          <select className="qb-select" value={galleryService} onChange={(e) => set({ gallery_service: e.target.value, gallery_photos: null })} disabled={!canEdit}>
+            <option value="">Choose a service gallery</option>
+            {services.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+          </select>
+          {galleryService && gallery.length === 0 && <small className="muted">No photos in this gallery yet. Add some in Settings → Past project galleries.</small>}
+          {gallery.length > 0 && (
+            <div className="gal-grid sm">
+              {gallery.map((g) => (
+                <button type="button" key={g.id} className={`gal-cell${picked(g.path) ? " on" : " off"}`} onClick={() => canEdit && togglePhoto(g.path)} aria-pressed={picked(g.path)}>
+                  <img src={mediaUrl(g.path)} alt="" loading="lazy" />{picked(g.path) && <span className="gal-tick"><Check size={13} /></span>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {show.terms && (
+        <div className="field">
+          <span className="qb-label-row"><span><ScrollText size={14} /> Terms and conditions</span>
+            {canEdit && defaultTerms && defaultTerms !== q.terms && <button type="button" className="qb-mini" onClick={() => set({ terms: defaultTerms })}>Use default terms</button>}
+          </span>
+          <textarea rows={4} value={q.terms || ""} onChange={(e) => set({ terms: e.target.value })} disabled={!canEdit} spellCheck placeholder="Payment terms, warranty, what's not included…" />
+          {canEdit && <Tools value={q.terms || ""} onChange={(v) => set({ terms: v })} />}
+        </div>
+      )}
+
+      {templates.length > 0 && (
+        <label className="field"><span>Template</span>
+          <select className="qb-select" value={q.template_id || ""} onChange={(e) => set({ template_id: e.target.value || null })} disabled={!canEdit}>
+            <option value="">Default{templates.find((t) => t.is_default) ? ` (${templates.find((t) => t.is_default).name})` : ""}</option>
+            {templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+        </label>
+      )}
+
+      <div className="qb-view-btns">
+        <button type="button" className="ghost-sm" onClick={() => setSheet("preview")}><Eye size={16} /> Preview</button>
+        <button type="button" className="ghost-sm" onClick={printPdf}><Printer size={16} /> PDF</button>
+        {canEdit && <button type="button" className="ghost-sm" onClick={openTest} disabled={busy}>{busy ? <Loader2 size={16} className="spin" /> : <FlaskConical size={16} />} Send test to me</button>}
+      </div>
+
+      {(sheet === "preview" || sheet === "print") && (
+        <div className="qb-preview-wrap" onClick={() => setSheet(null)}>
+          <div className="qb-preview-bar" onClick={(e) => e.stopPropagation()}>
+            <b>Preview</b><span className="grow" />
+            <button className="ghost-sm" onClick={() => window.print()}><Printer size={15} /> PDF</button>
+            <button className="icon-plain" onClick={() => setSheet(null)} aria-label="Close preview"><X size={22} /></button>
+          </div>
+          <div className="pq qb-print-area" onClick={(e) => e.stopPropagation()}>
+            <QuoteView q={viewData} />
+          </div>
+        </div>
+      )}
+
+      {sheet === "test" && (
+        <div className="dash-overlay" onClick={() => setSheet(null)}>
+          <div className="dash-sheet glass qshare" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Send test to me">
+            <div className="grab" />
+            <button className="icon-plain sheet-x" onClick={() => setSheet(null)} aria-label="Close"><X size={22} /></button>
+            <div className="qshare-icon"><FlaskConical size={26} /></div>
+            <h2>Send a test to yourself</h2>
+            <p className="muted">This link shows the quote exactly as your client will see it, marked as a preview. It can&rsquo;t be approved until you send it for real.</p>
+            <div className="invite-link"><code>{link}</code></div>
+            <div className="qshare-btns">
+              <a href={`mailto:${(account.user && account.user.email) || ""}?subject=${encodeURIComponent(`TEST: quote for ${q.client_name || "client"}`)}&body=${encodeURIComponent(`Test of the quote for ${q.client_name}: ${link}`)}`}><Mail size={20} /><span>Email me</span></a>
+              <a href={`sms:?&body=${encodeURIComponent(`Test quote: ${link}`)}`}><MessageSquare size={20} /><span>Text me</span></a>
+              <a href={link} target="_blank" rel="noreferrer"><ExternalLink size={20} /><span>Open</span></a>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {review && (
+        <ReviewSheet checks={checks} onClose={() => setReview(false)} onPreview={() => { setReview(false); setSheet("preview"); }}
+          onSend={async () => { setReview(false); await onSave("sent"); }} busy={busy} />
+      )}
+    </section>
+  );
+}
+
+function ReviewSheet({ checks, onClose, onPreview, onSend, busy }) {
+  const blocking = checks.some((c) => !c.ok && !c.warn);
+  return (
+    <div className="dash-overlay" onClick={onClose}>
+      <div className="dash-sheet glass" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Review and send">
+        <div className="grab" />
+        <button className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
+        <h2>Review &amp; send</h2>
+        <ul className="qb-checks">
+          {checks.map((c) => (
+            <li key={c.label} className={c.ok ? "ok" : c.warn ? "warn" : "bad"}>
+              {c.ok ? <Check size={16} /> : <AlertTriangle size={16} />}<span>{c.label}</span>
+            </li>
+          ))}
+        </ul>
+        <div className="row-actions">
+          <button className="ghost-sm" onClick={onPreview}><Eye size={16} /> Preview</button>
+          <button className="primary-sm" onClick={onSend} disabled={busy || blocking}>{busy ? <Loader2 size={16} className="spin" /> : <><Send size={16} /> Send to client</>}</button>
+        </div>
+      </div>
+    </div>
+  );
+}

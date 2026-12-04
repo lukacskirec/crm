@@ -14,6 +14,7 @@ export default function QuoteSettings({ account }) {
   const [newPerson, setNewPerson] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [termsFor, setTermsFor] = useState("");
 
   useEffect(() => {
     if (!allowed) return;
@@ -27,7 +28,7 @@ export default function QuoteSettings({ account }) {
     const err = await saveQuoteSettings(account, {
       validDays: Math.max(1, Number(s.validDays) || 30), approveDays: Math.max(1, Number(s.approveDays) || 7),
       currency: s.currency, hst: Math.max(0, Number(s.hst) || 0), depositPercent: Math.max(0, Number(s.depositPercent) || 0),
-      salespeople: s.salespeople || [],
+      salespeople: s.salespeople || [], terms: s.terms || {},
     });
     setBusy(false);
     setMsg(err || "Quote settings saved.");
@@ -97,6 +98,16 @@ export default function QuoteSettings({ account }) {
               <input value={newPerson} onChange={(e) => setNewPerson(e.target.value)} placeholder="Name" maxLength={60} />
               <button className="ghost-sm" disabled={!newPerson.trim()}><Plus size={15} /> Add</button>
             </form>
+          </div>
+
+          <div className="field"><span>Terms and conditions</span>
+            <div className="lead-chips">
+              <button type="button" className={(termsFor || "") === "" ? "on" : ""} onClick={() => setTermsFor("")}>All services</button>
+              {services.map((v) => <button type="button" key={v.key} className={termsFor === v.key ? "on" : ""} onClick={() => setTermsFor(v.key)}>{v.label}</button>)}
+            </div>
+            <textarea rows={6} spellCheck value={((s.terms || {})[termsFor || "_all"]) || ""} style={{ marginTop: 8 }}
+              placeholder={termsFor ? "Terms just for this service (leave empty to use the All services terms)" : "Terms used on every quote unless a service has its own"}
+              onChange={(e) => setS({ ...s, terms: { ...(s.terms || {}), [termsFor || "_all"]: e.target.value } })} />
           </div>
 
           <div className="row-actions">

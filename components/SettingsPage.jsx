@@ -14,6 +14,8 @@ import { getLocationState, subscribeLocation } from "@/lib/crewLocation";
 import { celebrate } from "@/lib/celebrate";
 import TagSettings from "@/components/TagSettings";
 import QuoteSettings from "@/components/QuoteSettings";
+import QuoteLookSettings from "@/components/QuoteLookSettings";
+import GallerySettings from "@/components/GallerySettings";
 import TemplateSettings from "@/components/TemplateSettings";
 
 export default function SettingsPage() {
@@ -79,6 +81,10 @@ export default function SettingsPage() {
       <WeatherSettings city={settings.weatherCity} onSave={(weatherCity) => save({ weatherCity }, weatherCity ? `Weather set to ${weatherCity}` : "Weather will use your location")} />
 
       <QuoteSettings account={account} />
+
+      <QuoteLookSettings account={account} />
+
+      <GallerySettings account={account} />
 
       <TagSettings account={account} />
 

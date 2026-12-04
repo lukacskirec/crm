@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Check, RotateCcw, ShieldCheck, FileText } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { SERVICE_BY_KEY } from "@/lib/services";
-import { lineTotal, moneyIn } from "@/lib/quoteMath";
+import { lineTotal, moneyIn, quoteTotalsFull } from "@/lib/quoteMath";
 import { mediaUrl } from "@/lib/quoteBuilder";
 import { fireConfetti } from "@/lib/confetti";
 
@@ -78,10 +78,140 @@ function SignaturePad({ onChange }) {
   );
 }
 
+export const DEFAULT_SHOW = { prices: true, qty: true, details: true, links: true, photos: true, deposit: true, start: true, gallery: false, terms: true };
+export const DEFAULT_SECTIONS = ["description", "items", "totals", "schedule", "notes", "gallery", "terms"];
+const FONTS = { modern: "pq-font-modern", classic: "pq-font-classic", rounded: "pq-font-rounded" };
+
+// The quote exactly as the client sees it. Used on the client's link, in Preview and for the PDF.
+export function QuoteView({ q, picks = [], onPick, footer }) {
+  const items = Array.isArray(q.items) ? q.items : [];
+  const show = { ...DEFAULT_SHOW, ...(q.show || {}) };
+  const cols = { details: true, qty: true, unit: true, ...(q.columns || {}) };
+  const t = q.template || null;
+  const money = (n) => moneyIn(n, q.currency || "CAD");
+  const first = (q.client_name || "").split(" ")[0];
+  const fmtDay = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString("en-CA", { dateStyle: "long" }) : "");
+  const qtyOn = cols.qty;
+  // live totals while the client ticks add-ons; stored totals once approved (or for older quotes)
+  const canRecalc = q.discount_type !== undefined && q.status === "sent";
+  const tt = canRecalc
+    ? quoteTotalsFull({ ...q, items: items.map((it) => (qtyOn ? it : { ...it, qty: 1 })) }, picks)
+    : {
+        subtotal: Number(q.subtotal) || 0, discount: Number(q.discount) || 0, tax: Number(q.tax) || 0, total: Number(q.total) || 0,
+        deposit: q.deposit != null && (Number(q.deposit) > 0 || q.deposit_type === "amount") ? Number(q.deposit) : Math.round(Number(q.total) * (Number(q.deposit_percent) / 100) * 100) / 100,
+      };
+  if (tt.balance == null) tt.balance = tt.total - tt.deposit;
+  const mainItems = items.filter((it) => !it.optional);
+  const optItems = items.filter((it) => it.optional);
+  const chosenNow = q.status === "accepted" ? q.chosen_optional || [] : picks;
+
+  const Line = ({ it, i, optional }) => {
+    const svc = SERVICE_BY_KEY[it.service];
+    const qty = qtyOn ? Number(it.qty) : 1;
+    const on = chosenNow.includes(it.id);
+    return (
+      <li style={{ animationDelay: `${i * 60}ms` }} className={optional && on ? "picked" : ""}>
+        {optional && onPick && q.status === "sent" ? (
+          <input type="checkbox" className="pq-pick" checked={on} onChange={() => onPick(it.id)} aria-label={`Add ${it.description}`} />
+        ) : (
+          <span className="pq-ico">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d={svc ? svc.path : "M4 6h16M4 12h16M4 18h10"} />
+            </svg>
+          </span>
+        )}
+        <span className="pq-desc">
+          {it.description}
+          {show.qty && qtyOn && qty !== 1 && <small> × {qty}{cols.unit && it.unit && it.unit !== "each" ? ` ${it.unit}` : ""}</small>}
+          {show.details && cols.details && it.details && <span className="pq-details">{it.details}</span>}
+          {show.links && it.link && <a className="pq-link" href={it.link} target="_blank" rel="noreferrer">View product</a>}
+          {show.photos && (it.photos || []).length > 0 && (
+            <span className="pq-photos">{it.photos.map((p) => <a key={p} href={mediaUrl(p)} target="_blank" rel="noreferrer"><img src={mediaUrl(p)} alt="" loading="lazy" /></a>)}</span>
+          )}
+        </span>
+        {(show.prices || optional) && <b>{optional ? "+" : ""}{money(lineTotal({ ...it, qty }))}</b>}
+      </li>
+    );
+  };
+
+  const blocks = {
+    description: q.description ? <p key="description" className="pq-notes pq-descr">{q.description}</p> : null,
+    items: (
+      <div key="items">
+        <ul className="pq-items">{mainItems.map((it, i) => <Line key={it.id || i} it={it} i={i} />)}</ul>
+        {optItems.length > 0 && (
+          <>
+            <h3 className="pq-sub">Optional add-ons <small>{q.status === "sent" && onPick ? "tick any you'd like added" : "not included unless chosen"}</small></h3>
+            <ul className="pq-items optional">{optItems.map((it, i) => <Line key={it.id || i} it={it} i={i} optional />)}</ul>
+          </>
+        )}
+      </div>
+    ),
+    totals: (
+      <div key="totals" className="pq-totals">
+        <div><span>Subtotal</span><span>{money(tt.subtotal)}</span></div>
+        {tt.discount > 0 && <div><span>Discount</span><span>−{money(tt.discount)}</span></div>}
+        {tt.tax > 0 && <div><span>HST ({Math.round(Number(q.tax_rate) * 1000) / 10}%)</span><span>{money(tt.tax)}</span></div>}
+        <div className="pq-grand"><span>Total</span><b>{money(tt.total)}</b></div>
+        {show.deposit && tt.deposit > 0 && <div className="pq-dep"><span>Deposit to book{q.deposit_type !== "amount" && Number(q.deposit_percent) ? ` (${Number(q.deposit_percent)}%)` : ""}</span><b>{money(tt.deposit)}</b></div>}
+        {show.deposit && tt.deposit > 0 && <div><span>Balance after deposit</span><span>{money(tt.balance)}</span></div>}
+      </div>
+    ),
+    schedule: (show.start && q.start_date) || q.valid_until || q.salesperson_name ? (
+      <div key="schedule" className="pq-meta">
+        {show.start && q.start_date && <p><b>Next available start:</b> {fmtDay(q.start_date)}{q.approve_within_days ? ` if approved within ${q.approve_within_days} days` : ""}</p>}
+        {q.valid_until && <p><b>Quote valid until:</b> {fmtDay(q.valid_until)}</p>}
+        {q.salesperson_name && <p><b>Your contact:</b> {q.salesperson_name}</p>}
+      </div>
+    ) : null,
+    notes: q.notes ? <p key="notes" className="pq-notes">{q.notes}</p> : null,
+    gallery: show.gallery && (q.gallery || []).length > 0 ? (
+      <div key="gallery" className="pq-gallery">
+        <h3 className="pq-sub">Some of our past work</h3>
+        <div className="pq-grid">
+          {q.gallery.map((g) => (
+            <a key={g.path} href={mediaUrl(g.path)} target="_blank" rel="noreferrer"><img src={mediaUrl(g.path)} alt={g.caption || ""} loading="lazy" /></a>
+          ))}
+        </div>
+      </div>
+    ) : null,
+    terms: show.terms && q.terms ? (
+      <details key="terms" className="pq-terms" open>
+        <summary>Terms and conditions</summary>
+        <p>{q.terms}</p>
+      </details>
+    ) : null,
+  };
+  const order = t && Array.isArray(t.sections) && t.sections.length ? [...t.sections, ...DEFAULT_SECTIONS.filter((x) => !t.sections.includes(x))] : DEFAULT_SECTIONS;
+
+  return (
+    <div className={`pq-card ${t ? FONTS[t.font] || "" : ""} ${t && t.header === "center" ? "pq-head-center" : ""}`}
+      style={t ? { "--pq-brand": t.color, "--pq-accent": t.accent } : undefined}>
+      {q.preview && <p className="pq-preview-tag">Preview: this is what your client will see</p>}
+      <header className="pq-head">
+        {t && t.logo_path
+          ? <img className="pq-logo-img" src={mediaUrl(t.logo_path)} alt={q.company} />
+          : <div className="pq-logo">{(q.company || "?").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</div>}
+        <div>
+          <b>{q.company}</b>
+          <span>{q.title || "Quote"}{q.sent_at ? ` · ${new Date(q.sent_at).toLocaleDateString("en-CA", { dateStyle: "medium" })}` : ""}</span>
+        </div>
+      </header>
+
+      <h1 className="pq-title">{first ? `Hi ${first}, here’s your quote` : "Your quote"}</h1>
+      {q.address && <p className="pq-addr">{q.address}</p>}
+
+      {order.map((k) => blocks[k] || null)}
+      {footer}
+    </div>
+  );
+}
+
 export default function PublicQuote({ token }) {
   const [q, setQ] = useState(undefined);
   const [name, setName] = useState("");
   const [sig, setSig] = useState("");
+  const [picks, setPicks] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
@@ -92,10 +222,15 @@ export default function PublicQuote({ token }) {
   async function respond(accept) {
     setBusy(true);
     setErr("");
-    const { data, error } = await supabase.rpc("respond_to_quote", { p_token: token, p_accept: accept, p_name: name, p_signature: sig });
+    let { data, error } = await supabase.rpc("respond_to_quote", { p_token: token, p_accept: accept, p_name: name, p_signature: sig, p_optional: picks });
+    // before 018_quote_presentation.sql: the 4-argument version
+    if (error && /function|p_optional/.test(error.message || "")) {
+      ({ data, error } = await supabase.rpc("respond_to_quote", { p_token: token, p_accept: accept, p_name: name, p_signature: sig }));
+    }
     setBusy(false);
     if (error) return setErr(error.message);
-    setQ({ ...q, status: data, signed_name: name, approved_at: new Date().toISOString() });
+    const fresh = await supabase.rpc("get_public_quote", { p_token: token });
+    setQ(fresh.data || { ...q, status: data, signed_name: name, approved_at: new Date().toISOString() });
     if (data === "accepted") setTimeout(() => fireConfetti({ count: 200 }), 150);
   }
 
@@ -112,115 +247,48 @@ export default function PublicQuote({ token }) {
     );
   }
 
-  const items = Array.isArray(q.items) ? q.items : [];
-  // quotes made before the new builder have no stored deposit: work it out from the %
-  const deposit = q.deposit != null && (Number(q.deposit) > 0 || q.deposit_type === "amount")
-    ? Number(q.deposit) : Math.round(Number(q.total) * (Number(q.deposit_percent) / 100) * 100) / 100;
-  const first = (q.client_name || "").split(" ")[0];
+  const togglePick = (id) => setPicks((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const money = (n) => moneyIn(n, q.currency || "CAD");
-  const cols = { details: true, qty: true, unit: true, ...(q.columns || {}) };
-  const fmtDay = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString("en-CA", { dateStyle: "long" }) : "");
-  const mainItems = items.filter((it) => !it.optional);
-  const optItems = items.filter((it) => it.optional);
-  const Line = ({ it, i }) => {
-    const svc = SERVICE_BY_KEY[it.service];
-    const qty = cols.qty ? Number(it.qty) : 1;
-    return (
-      <li style={{ animationDelay: `${i * 60}ms` }}>
-        <span className="pq-ico">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d={svc ? svc.path : "M4 6h16M4 12h16M4 18h10"} />
-          </svg>
-        </span>
-        <span className="pq-desc">
-          {it.description}
-          {cols.qty && qty !== 1 && <small> × {qty}{cols.unit && it.unit && it.unit !== "each" ? ` ${it.unit}` : ""}</small>}
-          {cols.details && it.details && <span className="pq-details">{it.details}</span>}
-          {it.link && <a className="pq-link" href={it.link} target="_blank" rel="noreferrer">View product</a>}
-          {(it.photos || []).length > 0 && (
-            <span className="pq-photos">{it.photos.map((p) => <a key={p} href={mediaUrl(p)} target="_blank" rel="noreferrer"><img src={mediaUrl(p)} alt="" loading="lazy" /></a>)}</span>
-          )}
-        </span>
-        <b>{money(lineTotal({ ...it, qty }))}</b>
-      </li>
-    );
-  };
+  const items = Array.isArray(q.items) ? q.items : [];
+  const qtyOn = !q.columns || q.columns.qty !== false;
+  const live = q.discount_type !== undefined
+    ? quoteTotalsFull({ ...q, items: items.map((it) => (qtyOn ? it : { ...it, qty: 1 })) }, picks)
+    : { total: Number(q.total) || 0, deposit: Math.round(Number(q.total) * (Number(q.deposit_percent) / 100) * 100) / 100 };
+  const deposit = q.status === "accepted" ? Number(q.deposit) || live.deposit : live.deposit;
+
+  const footer = q.status === "accepted" ? (
+    <div className="pq-done">
+      <div className="pq-check"><Check size={30} /></div>
+      <h2>Approved, thank you{q.signed_name ? `, ${q.signed_name.split(" ")[0]}` : ""}!</h2>
+      <p>{q.company} has your approval and will reach out to book your date{deposit > 0 ? ` and collect the ${money(deposit)} deposit` : ""}.</p>
+    </div>
+  ) : q.status === "declined" ? (
+    <div className="pq-done declined">
+      <h2>Quote declined</h2>
+      <p>No problem. If you change your mind, just reach out to {q.company}.</p>
+    </div>
+  ) : q.preview ? (
+    <div className="pq-done declined"><p>This is a preview. Your client will be able to approve and sign here.</p></div>
+  ) : (
+    <div className="pq-approve">
+      <h2>Approve &amp; sign</h2>
+      <label className="pq-field">
+        <span>Your full name</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Full name" />
+      </label>
+      <SignaturePad onChange={setSig} />
+      {err && <p className="pq-err">{err}</p>}
+      <button className="pq-btn" disabled={busy || !name.trim() || !sig} onClick={() => respond(true)}>
+        {busy ? <Loader2 size={20} className="spin" /> : <><Check size={20} /> Approve {money(live.total)}</>}
+      </button>
+      <p className="pq-legal"><ShieldCheck size={14} /> By signing you approve this quote from {q.company}.</p>
+      <button className="pq-decline" onClick={() => respond(false)} disabled={busy}>Decline quote</button>
+    </div>
+  );
 
   return (
     <div className="pq">
-      <div className="pq-card">
-        <header className="pq-head">
-          <div className="pq-logo">{(q.company || "?").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase()}</div>
-          <div>
-            <b>{q.company}</b>
-            <span>Quote{q.sent_at ? ` · ${new Date(q.sent_at).toLocaleDateString("en-CA", { dateStyle: "medium" })}` : ""}</span>
-          </div>
-        </header>
-
-        <h1 className="pq-title">{first ? `Hi ${first}, here’s your quote` : "Your quote"}</h1>
-        {q.address && <p className="pq-addr">{q.address}</p>}
-
-        {q.description && <p className="pq-notes pq-descr">{q.description}</p>}
-
-        <ul className="pq-items">
-          {mainItems.map((it, i) => <Line key={it.id || i} it={it} i={i} />)}
-        </ul>
-        {optItems.length > 0 && (
-          <>
-            <h3 className="pq-sub">Optional add-ons <small>not included in the total</small></h3>
-            <ul className="pq-items optional">
-              {optItems.map((it, i) => <Line key={it.id || i} it={it} i={i} />)}
-            </ul>
-          </>
-        )}
-
-        <div className="pq-totals">
-          <div><span>Subtotal</span><span>{money(q.subtotal)}</span></div>
-          {Number(q.discount) > 0 && <div><span>Discount</span><span>−{money(q.discount)}</span></div>}
-          {Number(q.tax) > 0 && <div><span>HST ({Math.round(Number(q.tax_rate) * 100)}%)</span><span>{money(q.tax)}</span></div>}
-          <div className="pq-grand"><span>Total</span><b>{money(q.total)}</b></div>
-          {deposit > 0 && <div className="pq-dep"><span>Deposit to book{q.deposit_type !== "amount" && Number(q.deposit_percent) ? ` (${Number(q.deposit_percent)}%)` : ""}</span><b>{money(deposit)}</b></div>}
-          {deposit > 0 && <div><span>Balance after deposit</span><span>{money(Number(q.total) - deposit)}</span></div>}
-        </div>
-
-        {(q.start_date || q.valid_until || q.salesperson_name) && (
-          <div className="pq-meta">
-            {q.start_date && <p><b>Next available start:</b> {fmtDay(q.start_date)}{q.approve_within_days ? ` if approved within ${q.approve_within_days} days` : ""}</p>}
-            {q.valid_until && <p><b>Quote valid until:</b> {fmtDay(q.valid_until)}</p>}
-            {q.salesperson_name && <p><b>Your contact:</b> {q.salesperson_name}</p>}
-          </div>
-        )}
-
-        {q.notes && <p className="pq-notes">{q.notes}</p>}
-
-        {q.status === "accepted" ? (
-          <div className="pq-done">
-            <div className="pq-check"><Check size={30} /></div>
-            <h2>Approved, thank you{q.signed_name ? `, ${q.signed_name.split(" ")[0]}` : ""}!</h2>
-            <p>{q.company} has your approval and will reach out to book your date{deposit > 0 ? ` and collect the ${money(deposit)} deposit` : ""}.</p>
-          </div>
-        ) : q.status === "declined" ? (
-          <div className="pq-done declined">
-            <h2>Quote declined</h2>
-            <p>No problem. If you change your mind, just reach out to {q.company}.</p>
-          </div>
-        ) : (
-          <div className="pq-approve">
-            <h2>Approve &amp; sign</h2>
-            <label className="pq-field">
-              <span>Your full name</span>
-              <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" placeholder="Full name" />
-            </label>
-            <SignaturePad onChange={setSig} />
-            {err && <p className="pq-err">{err}</p>}
-            <button className="pq-btn" disabled={busy || !name.trim() || !sig} onClick={() => respond(true)}>
-              {busy ? <Loader2 size={20} className="spin" /> : <><Check size={20} /> Approve {money(q.total)}</>}
-            </button>
-            <p className="pq-legal"><ShieldCheck size={14} /> By signing you approve this quote from {q.company}.</p>
-            <button className="pq-decline" onClick={() => respond(false)} disabled={busy}>Decline quote</button>
-          </div>
-        )}
-      </div>
+      <QuoteView q={q} picks={picks} onPick={togglePick} footer={footer} />
       <p className="pq-foot">Sent with Crewly</p>
     </div>
   );

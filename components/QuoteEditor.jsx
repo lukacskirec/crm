@@ -17,6 +17,8 @@ import { quoteTotalsFull, lineTotal, money, moneyIn, QUOTE_STATUS } from "@/lib/
 import ClientPicker from "@/components/quote/ClientPicker";
 import QuoteDetails from "@/components/quote/QuoteDetails";
 import LineItems, { blankLine } from "@/components/quote/LineItems";
+import ClientView from "@/components/quote/ClientView";
+import { DEFAULT_SHOW } from "@/components/PublicQuote";
 import {
   loadQuoteSettings, saveQuoteSettings, loadServices, loadSalespeople, loadQuoteMemory, readColumns, addDays, QUOTE_DEFAULTS,
 } from "@/lib/quoteBuilder";
@@ -44,7 +46,8 @@ const BLANK = {
 const normLine = (it) => ({ unit: "each", details: "", photos: [], link: "", optional: false, ...it, id: it.id || uid() });
 // new fields added by 017_quote_builder.sql (left out of the save if that SQL hasn't been run yet)
 const NEW_QUOTE_COLS = ["service", "description", "salesperson_id", "salesperson_name", "valid_until", "currency", "discount_type",
-  "discount_value", "discount", "deposit_type", "deposit_amount", "deposit", "balance", "start_date", "approve_within_days", "columns"];
+  "discount_value", "discount", "deposit_type", "deposit_amount", "deposit", "balance", "start_date", "approve_within_days", "columns",
+  "show", "gallery_service", "gallery_photos", "terms", "template_id"];
 
 export default function QuoteEditor({ id }) {
   const account = useAccount();
@@ -63,6 +66,7 @@ export default function QuoteEditor({ id }) {
   const [services, setServices] = useState([]);
   const [salespeople, setSalespeople] = useState([]);
   const [memory, setMemory] = useState({ items: [], descriptions: {}, salespeople: [] });
+  const [review, setReview] = useState(false);
   const cloud = account && account.mode === "cloud";
 
   const companyServices = useMemo(() => offeredServices(account), [account]);
@@ -92,7 +96,7 @@ export default function QuoteEditor({ id }) {
       const fresh = {
         ...BLANK, ...me, tax_rate: Number(st.hst) || 0, deposit_percent: Number(st.depositPercent) || 0,
         currency: st.currency || "CAD", valid_until: addDays(st.validDays), approve_within_days: Number(st.approveDays) || null,
-        columns: readColumns(),
+        columns: readColumns(), show: { ...DEFAULT_SHOW }, terms: (st.terms || {})._all || "",
       };
       if (!isNew) {
         const { data, error } = await supabase.from("quotes").select("*").eq("id", id).maybeSingle();
@@ -230,6 +234,11 @@ export default function QuoteEditor({ id }) {
       start_date: q.start_date || null,
       approve_within_days: q.approve_within_days || null,
       columns: q.columns || { details: true, qty: true, unit: true },
+      show: q.show || DEFAULT_SHOW,
+      gallery_service: q.gallery_service || "",
+      gallery_photos: q.gallery_photos || null,
+      terms: q.terms || "",
+      template_id: q.template_id || null,
     };
     const oldRow = Object.fromEntries(Object.entries(row).filter(([k]) => !NEW_QUOTE_COLS.includes(k)));
     const needsSql = (e) => e && /column|schema cache/.test(e.message || "") && NEW_QUOTE_COLS.some((c) => (e.message || "").includes(c));
@@ -259,6 +268,7 @@ export default function QuoteEditor({ id }) {
     if (isNew) router.replace(`/quotes/${saved.id}${status === "sent" ? "?shared=1" : ""}`);
     if (status === "sent") setShare(true);
     else if (!note) setMsg("Saved");
+    return saved;
   }
 
   // lines that go on the job: everything except optional add-ons the client didn't pick
@@ -434,6 +444,9 @@ export default function QuoteEditor({ id }) {
         </label>
       </section>
 
+      <ClientView q={q} set={set} canEdit={canEdit && cloud} account={account} services={services} settings={settings} totals={totals}
+        onSave={save} busy={busy} review={review} setReview={setReview} />
+
       {msg && <p className={`auth-msg ${/saved|booked/i.test(msg) ? "ok" : ""}`}>{msg}</p>}
 
       {canWriteWork(account) && cloud && (
@@ -442,8 +455,8 @@ export default function QuoteEditor({ id }) {
             <button className="ghost" onClick={() => save()} disabled={busy}>Save</button>
           )}
           {q.status === "draft" && (
-            <button className="abtn" onClick={() => save("sent")} disabled={busy}>
-              {busy ? <Loader2 size={20} className="spin" /> : <><Send size={18} /> Send to client</>}
+            <button className="abtn" onClick={() => setReview(true)} disabled={busy}>
+              {busy ? <Loader2 size={20} className="spin" /> : <><Send size={18} /> Review &amp; send</>}
             </button>
           )}
           {q.status === "sent" && (

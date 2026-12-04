@@ -6,6 +6,9 @@ import { mediaUrl } from "@/lib/quoteBuilder";
 import { SHOW_OPTIONS, loadGallery, loadTemplates } from "@/lib/quotePresentation";
 import { QuoteView, DEFAULT_SHOW } from "@/components/PublicQuote";
 import { moneyIn } from "@/lib/quoteMath";
+import { isManager } from "@/components/AppShell";
+import { loadContractTemplates, loadOwnerSignature, hasTemplateFor } from "@/lib/contracts";
+import ContractWizard from "@/components/ContractWizard";
 
 // "What the client sees": show/hide, past-projects gallery, terms, template, preview, PDF, test send, review & send.
 export default function ClientView({ q, set, canEdit, account, services, settings, totals, onSave, busy, TextTools, review, setReview }) {
@@ -16,9 +19,14 @@ export default function ClientView({ q, set, canEdit, account, services, setting
   const [link, setLink] = useState("");
   const Tools = TextTools || (() => null);
   const company = (account.company && account.company.name) || "Your company";
+  const cloudOk = account && account.mode === "cloud";
   const galleryService = q.gallery_service || q.service || "";
 
-  useEffect(() => { loadTemplates().then(setTemplates); }, []);
+  const [contracts, setContracts] = useState(null);
+  const [ownerSig, setOwnerSig] = useState(null);
+  const [wizard, setWizard] = useState(false);
+  const refreshContracts = () => { loadContractTemplates().then(setContracts); loadOwnerSignature(account).then(setOwnerSig); };
+  useEffect(() => { loadTemplates().then(setTemplates); refreshContracts(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   useEffect(() => { if (show.gallery && galleryService) loadGallery(galleryService).then(setGallery); else setGallery([]); }, [show.gallery, galleryService]);
 
   const toggleShow = (k) => set({ show: { ...show, [k]: !show[k] } });
@@ -57,6 +65,18 @@ export default function ClientView({ q, set, canEdit, account, services, setting
     { ok: !!q.valid_until, label: q.valid_until ? `Valid until ${new Date(`${q.valid_until}T12:00:00`).toLocaleDateString("en-CA", { dateStyle: "medium" })}` : "No expiry date", warn: true },
     { ok: true, label: `Client sees: ${shown.join(", ") || "only the total"}` },
   ];
+  const svcLabel = (services.find((s) => s.key === q.service) || {}).label || "";
+  const ownTemplate = (contracts || []).find((t) => t.service === (q.service || ""));
+  if (contracts && cloudOk) {
+    const has = hasTemplateFor(contracts, q.service);
+    const ready = has && !!ownerSig;
+    checks.push({
+      ok: ready, warn: true,
+      label: ready ? "Contract ready: they'll sign it after approving"
+        : !has ? `No contract set up${svcLabel ? ` for ${svcLabel}` : ""}: they won't get one to sign` : "Contract wording is ready, but the owner hasn't signed yet",
+      action: !ready && isManager(account) ? { label: has ? "Sign now" : "Set up (2 min)", run: () => setWizard(true) } : null,
+    });
+  }
 
   return (
     <section className="panel qb-view">
@@ -145,6 +165,12 @@ export default function ClientView({ q, set, canEdit, account, services, setting
         </div>
       )}
 
+      {wizard && (
+        <ContractWizard account={account} service={ownTemplate || !hasTemplateFor(contracts || [], q.service) ? q.service || "" : ""}
+          serviceLabel={ownTemplate || !hasTemplateFor(contracts || [], q.service) ? svcLabel : ""}
+          existing={ownTemplate || (contracts || []).find((t) => t.service === "")}
+          onClose={() => setWizard(false)} onSaved={() => { setWizard(false); refreshContracts(); }} />
+      )}
       {review && (
         <ReviewSheet checks={checks} onClose={() => setReview(false)} onPreview={() => { setReview(false); setSheet("preview"); }}
           onSend={async () => { setReview(false); await onSave("sent"); }} busy={busy} />
@@ -165,6 +191,7 @@ function ReviewSheet({ checks, onClose, onPreview, onSend, busy }) {
           {checks.map((c) => (
             <li key={c.label} className={c.ok ? "ok" : c.warn ? "warn" : "bad"}>
               {c.ok ? <Check size={16} /> : <AlertTriangle size={16} />}<span>{c.label}</span>
+              {c.action && <button type="button" className="ghost-sm qb-check-btn" onClick={c.action.run}>{c.action.label}</button>}
             </li>
           ))}
         </ul>

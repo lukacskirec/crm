@@ -1,5 +1,7 @@
 "use client";
 
+import { scheduleAmounts } from "@/lib/paymentSchedule";
+
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Check, RotateCcw, ShieldCheck, FileText } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -78,8 +80,8 @@ export function SignaturePad({ onChange }) {
   );
 }
 
-export const DEFAULT_SHOW = { prices: true, unit_prices: true, qty: true, details: true, links: true, photos: true, deposit: true, start: true, gallery: false, terms: true };
-export const DEFAULT_SECTIONS = ["description", "items", "totals", "schedule", "notes", "gallery", "terms"];
+export const DEFAULT_SHOW = { prices: true, unit_prices: true, payments: true, qty: true, details: true, links: true, photos: true, deposit: true, start: true, gallery: false, terms: true };
+export const DEFAULT_SECTIONS = ["description", "items", "totals", "payments", "schedule", "notes", "gallery", "terms"];
 const FONTS = { modern: "pq-font-modern", classic: "pq-font-classic", rounded: "pq-font-rounded" };
 
 // The quote exactly as the client sees it. Used on the client's link, in Preview and for the PDF.
@@ -160,6 +162,19 @@ export function QuoteView({ q, picks = [], onPick, footer }) {
         {show.deposit && tt.deposit > 0 && <div><span>Balance after deposit</span><span>{money(tt.balance)}</span></div>}
       </div>
     ),
+    payments: show.payments !== false && Array.isArray(q.payment_schedule) && q.payment_schedule.length ? (
+      <div key="payments" className="pq-pay">
+        <h3 className="pq-sub">Payment schedule</h3>
+        <ol>
+          {scheduleAmounts(q.payment_schedule, tt).rows.map((r, i) => (
+            <li key={r.id || i}>
+              <div><b>{r.label || (r.kind === "deposit" ? "Deposit" : `Payment ${i + 1}`)}</b>{r.kind === "percent" && Number(r.value) ? <small> · {Number(r.value)}%</small> : null}{r.due && <span>{r.due}</span>}</div>
+              <b>{money(r.amount)}</b>
+            </li>
+          ))}
+        </ol>
+      </div>
+    ) : null,
     schedule: (show.start && q.start_date) || q.valid_until || q.salesperson_name ? (
       <div key="schedule" className="pq-meta">
         {show.start && q.start_date && <p><b>Next available start:</b> {fmtDay(q.start_date)}{q.approve_within_days ? ` if approved within ${q.approve_within_days} days` : ""}</p>}
@@ -185,7 +200,9 @@ export function QuoteView({ q, picks = [], onPick, footer }) {
       </details>
     ) : null,
   };
-  const order = t && Array.isArray(t.sections) && t.sections.length ? [...t.sections, ...DEFAULT_SECTIONS.filter((x) => !t.sections.includes(x))] : DEFAULT_SECTIONS;
+  // a saved layout from before the payment schedule existed: put it right after the totals
+  const saved = t && Array.isArray(t.sections) && t.sections.length ? (t.sections.includes("payments") ? t.sections : t.sections.flatMap((x) => (x === "totals" ? ["totals", "payments"] : [x]))) : null;
+  const order = saved ? [...saved, ...DEFAULT_SECTIONS.filter((x) => !saved.includes(x))] : DEFAULT_SECTIONS;
 
   return (
     <div className={`pq-card ${t ? `pq-branded ${FONTS[t.font] || ""}` : ""} ${t && t.header === "center" ? "pq-head-center" : ""}`}

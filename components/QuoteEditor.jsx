@@ -9,6 +9,7 @@ import {
   User, Phone, MapPin, Sparkles, CalendarCheck, X, PenLine, Hammer, Save, Wand2, LayoutTemplate,
 } from "lucide-react";
 import StepHead from "@/components/quote/StepHead";
+import { cleanSchedule } from "@/lib/paymentSchedule";
 import { STARTER_UPSELLS } from "@/lib/upsells";
 import { COST_TYPES, costSummary, grossProfit, applyMarkup, cloneLines } from "@/lib/quoteCosts";
 import { canSeePrices } from "@/lib/clients";
@@ -47,13 +48,14 @@ const BLANK = {
   items: [], tax_rate: 0.13, deposit_percent: 0, status: "draft",
   service: "", description: "", salesperson_id: null, salesperson_name: "", valid_until: "", currency: "CAD",
   discount_type: "amount", discount_value: 0, deposit_type: "percent", deposit_amount: 0, start_date: "", approve_within_days: null,
-  costs: {}, markup: null,
+  costs: {}, markup: null, payment_schedule: [],
 };
 
 // older quotes: give every line the new fields
 const normLine = (it) => ({ unit: "each", details: "", photos: [], link: "", optional: false, ...it, links: linksOf(it), id: it.id || uid() });
 // added by 022_quote_costs_templates.sql (left out of the save if that SQL hasn't been run yet)
 const COST_COLS = ["costs", "markup"];
+const SCHED_COLS = ["payment_schedule"]; // 029
 // new fields added by 017_quote_builder.sql (left out of the save if that SQL hasn't been run yet)
 const NEW_QUOTE_COLS = ["service", "description", "salesperson_id", "salesperson_name", "valid_until", "currency", "discount_type",
   "discount_value", "discount", "deposit_type", "deposit_amount", "deposit", "balance", "start_date", "approve_within_days", "columns",
@@ -265,10 +267,13 @@ export default function QuoteEditor({ id }) {
       terms: q.terms || "",
       template_id: q.template_id || null,
       costs: cleanCosts,
+      payment_schedule: cleanSchedule(q.payment_schedule),
       markup: q.markup === "" || q.markup == null ? null : Number(q.markup),
     };
     const needsCostSql = (e) => e && /column|schema cache/.test(e.message || "") && COST_COLS.some((c) => (e.message || "").includes(`'${c}'`) || (e.message || "").includes(`"${c}"`) || (e.message || "").includes(` ${c} `));
-    const noCosts = Object.fromEntries(Object.entries(row).filter(([k]) => !COST_COLS.includes(k)));
+    const needsSchedSql = (e) => e && /column|schema cache/.test(e.message || "") && (e.message || "").includes("payment_schedule");
+    if (!row.payment_schedule.length) delete row.payment_schedule;
+    const noCosts = Object.fromEntries(Object.entries(row).filter(([k]) => !COST_COLS.includes(k) && !SCHED_COLS.includes(k)));
     const oldRow = Object.fromEntries(Object.entries(noCosts).filter(([k]) => !NEW_QUOTE_COLS.includes(k)));
     const needsSql = (e) => e && /column|schema cache/.test(e.message || "") && NEW_QUOTE_COLS.some((c) => (e.message || "").includes(c));
     let saved;
@@ -276,6 +281,7 @@ export default function QuoteEditor({ id }) {
     if (isNew || !q.id) {
       const ins = (r) => supabase.from("quotes").insert({ ...r, company_id: account.company.id, created_by: account.user.id, pin_id: q.pin_id || null }).select("*").single();
       let { data, error } = await ins(row);
+      if (needsSchedSql(error)) { const { payment_schedule: _p, ...r } = row; ({ data, error } = await ins(r)); note = " (run supabase/029_payment_schedule.sql to keep the payment schedule)"; }
       if (needsCostSql(error)) { ({ data, error } = await ins(noCosts)); note = " (run supabase/022_quote_costs_templates.sql to keep internal costs)"; }
       if (needsSql(error)) { ({ data, error } = await ins(oldRow)); note = " (run supabase/017_quote_builder.sql to keep the new details)"; }
       if (error) { setBusy(false); return setMsg(error.message); }
@@ -283,6 +289,7 @@ export default function QuoteEditor({ id }) {
     } else {
       const upd = (r) => supabase.from("quotes").update(r).eq("id", q.id).select("*").single();
       let { data, error } = await upd(row);
+      if (needsSchedSql(error)) { const { payment_schedule: _p, ...r } = row; ({ data, error } = await upd(r)); note = " (run supabase/029_payment_schedule.sql to keep the payment schedule)"; }
       if (needsCostSql(error)) { ({ data, error } = await upd(noCosts)); note = " (run supabase/022_quote_costs_templates.sql to keep internal costs)"; }
       if (needsSql(error)) { ({ data, error } = await upd(oldRow)); note = " (run supabase/017_quote_builder.sql to keep the new details)"; }
       if (error) { setBusy(false); return setMsg(error.message); }
@@ -302,6 +309,14 @@ export default function QuoteEditor({ id }) {
     return saved;
   }
 
+  async function saveScheduleFor(service, rows) {
+    const schedules = { ...(settings.schedules || {}), [service]: cleanSchedule(rows).map(({ id, ...r }) => r) };
+    const er = await saveQuoteSettings(account, { schedules });
+    if (er) return setMsg(/permission|denied|policy/i.test(er) ? "Only owners and managers can save schedules for a service." : er);
+    setSettings((st) => ({ ...st, schedules }));
+    setMsg("Saved. New quotes for this service start with this payment schedule.");
+  }
+
   // ---------- templates ----------
   function applyStarter(t) {
     const d = t.data || {};
@@ -316,6 +331,7 @@ export default function QuoteEditor({ id }) {
       notes: cur.notes || d.notes || "",
       terms: d.terms && !(cur.terms || "").trim() ? d.terms : cur.terms,
       markup: cur.markup ?? d.markup ?? null,
+      payment_schedule: (cur.payment_schedule || []).length ? cur.payment_schedule : (d.payment_schedule || []),
     }));
     setMsg(`Added “${t.name}”: ${lines.length} item${lines.length === 1 ? "" : "s"}.`);
   }
@@ -329,7 +345,7 @@ export default function QuoteEditor({ id }) {
     const name = (tplName || "").trim();
     if (!name) return;
     const items = (q.items || []).map(({ _linkOpen, ...it }) => ({ ...it, links: linksOf(it).filter((x) => x.trim()) }));
-    const data = { title: q.title || "", description: q.description || "", notes: q.notes || "", terms: q.terms || "", items, costs: q.costs || {}, markup: q.markup ?? null };
+    const data = { title: q.title || "", description: q.description || "", notes: q.notes || "", terms: q.terms || "", items, costs: q.costs || {}, markup: q.markup ?? null, payment_schedule: cleanSchedule(q.payment_schedule) };
     const { data: row, error } = await supabase.from("quote_starters").insert({ company_id: account.company.id, created_by: account.user.id, name, service: q.service || "", data }).select("*").single();
     if (error) return setMsg(/quote_starters|schema cache|does not exist/.test(error.message || "") ? "Run supabase/022_quote_costs_templates.sql in Supabase first." : error.message);
     setStarters((all) => [...all, { ...row, canDelete: true }].sort((a, b) => a.name.localeCompare(b.name)));
@@ -462,7 +478,8 @@ export default function QuoteEditor({ id }) {
       <ClientPicker q={q} set={set} customers={customers} canEdit={canEdit} />
 
       <QuoteDetails q={q} set={set} canEdit={canEdit} account={account} services={services} setServices={setServices}
-        salespeople={salespeople} setSalespeople={setSalespeople} memory={memory} TextTools={TextTools} />
+        salespeople={salespeople} setSalespeople={setSalespeople} memory={memory} TextTools={TextTools}
+        totals={totals} savedSchedules={settings.schedules || {}} onSaveSchedule={saveScheduleFor} />
 
       <LineItems q={q} set={set} canEdit={canEdit} account={account} memory={memory} services={services} TextTools={TextTools}
         starters={starters} onApplyStarter={applyStarter} onDeleteStarter={deleteStarter} canSeeCosts={showCosts}

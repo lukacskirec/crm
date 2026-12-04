@@ -986,6 +986,11 @@ a.dash-add { color: inherit; text-decoration: none; }
 .pq-ico { width: 40px; height: 40px; flex: none; border-radius: 12px; display: grid; place-items: center; color: #4f46e5; background: #eef2ff; }
 .pq-desc { flex: 1; font-weight: 600; }
 .pq-desc small { color: #64748b; font-weight: 500; }
+.pq-pay ol { list-style: none; margin: 0; padding: 0; }
+.pq-pay li { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(0,0,0,.08); }
+.pq-pay li:last-child { border-bottom: 0; }
+.pq-pay li span { display: block; font-size: 13px; opacity: .75; margin-top: 2px; }
+.pq-pay li small { opacity: .7; font-weight: 600; }
 .pq-totals { margin-top: 10px; }
 .pq-totals > div { display: flex; justify-content: space-between; padding: 6px 0; color: #475569; }
 .pq-grand { font-size: 20px; color: #0f172a !important; padding-top: 10px !important; }
@@ -2073,6 +2078,25 @@ html[data-themed] .ex-list button { background-color: var(--card-tint); border-c
 .pl-scroll { overflow-y: auto; flex: 1; padding-right: 2px; }
 .pl-item { display: grid; grid-template-columns: 1fr 90px 34px; gap: 6px; margin-bottom: 6px; }
 .pl-item input { height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); font: inherit; }
+/* "What the customer sees" (folded) */
+.qb-cv { border: 1px solid var(--line); border-radius: 14px; margin: 8px 0 4px; }
+.qb-cv-head { width: 100%; display: flex; align-items: center; gap: 8px; padding: 12px 14px; background: none; border: 0; color: var(--ink); text-align: left; font-size: 15px; }
+.qb-cv-head > svg:first-child { color: rgb(var(--accent-rgb)); flex: none; }
+.qb-cv.open .qb-chev { transform: rotate(180deg); }
+.qb-cv-body { padding: 0 12px 12px; }
+/* payment schedule */
+.ps-empty { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.ps-rows { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 8px; }
+.ps-rows li { padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.03); display: grid; gap: 6px; }
+.ps-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ps-label { flex: 1 1 120px; min-width: 0; height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); font: inherit; font-weight: 700; }
+.ps-val { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); }
+.ps-val input { width: 64px; height: 34px; padding: 0 8px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); font: inherit; }
+.ps-amt { margin-left: auto; font-size: 15px; }
+.ps-due { width: 100%; height: 38px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--ink); font: inherit; font-size: 14px; }
+.ps-check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #fbbf24; }
+.ps-check.ok { color: #4ade80; }
+html[data-themed] .qb-cv, html[data-themed] .ps-rows li { background-color: var(--card-tint); backdrop-filter: blur(var(--card-blur, 6px)); -webkit-backdrop-filter: blur(var(--card-blur, 6px)); }
 /* ---------- jobs calendar ---------- */
 .cal { max-width: 1100px; }
 .cal-top .ghost-sm.on { border-color: rgb(var(--accent-rgb)); color: rgb(var(--accent-rgb)); }

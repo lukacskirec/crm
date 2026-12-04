@@ -4,10 +4,11 @@ import { useState } from "react";
 import { Plus, Loader2, History, Check } from "lucide-react";
 import { addService } from "@/lib/quoteBuilder";
 import StepHead from "@/components/quote/StepHead";
+import PaymentSchedule from "@/components/quote/PaymentSchedule";
 import SearchSelect from "@/components/quote/SearchSelect";
 
 // Title, service type, salesperson, valid until, currency, project description, notes.
-export default function QuoteDetails({ q, set, canEdit, account, services, setServices, salespeople, setSalespeople, memory, TextTools }) {
+export default function QuoteDetails({ q, set, canEdit, account, services, setServices, salespeople, setSalespeople, memory, TextTools, totals, savedSchedules, onSaveSchedule }) {
   const [addingSvc, setAddingSvc] = useState(false);
   const [svcName, setSvcName] = useState("");
   const [svcBusy, setSvcBusy] = useState(false);
@@ -105,6 +106,8 @@ export default function QuoteDetails({ q, set, canEdit, account, services, setSe
           placeholder="Describe the scope of work the customer will see." />
         {canEdit && <Tools value={q.description || ""} onChange={(v) => set({ description: v })} />}
       </div>
+
+      {totals && <PaymentSchedule q={q} set={set} canEdit={canEdit} totals={totals} services={services} saved={savedSchedules} onSaveForService={onSaveSchedule} />}
 
       <div className="field">
         <span>Customer notes <em className="opt">shown to the client</em></span>

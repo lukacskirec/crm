@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Eye, Printer, Send, X, Check, Mail, MessageSquare, ExternalLink, Loader2, AlertTriangle, FlaskConical, ScrollText, Save, LayoutTemplate, Sparkles } from "lucide-react";
+import { Eye, Printer, Send, X, Check, Mail, MessageSquare, ExternalLink, Loader2, AlertTriangle, FlaskConical, ScrollText, Save, LayoutTemplate, Sparkles, ChevronDown } from "lucide-react";
 import StepHead from "@/components/quote/StepHead";
 import { mediaUrl } from "@/lib/quoteBuilder";
 import { SHOW_OPTIONS, loadGallery, loadTemplates } from "@/lib/quotePresentation";
@@ -13,6 +13,7 @@ import ContractWizard from "@/components/ContractWizard";
 
 // "What the client sees": show/hide, past-projects gallery, terms, template, preview, PDF, test send, review & send.
 export default function ClientView({ q, set, canEdit, account, services, settings, totals, onSave, busy, TextTools, review, setReview, onSaveTemplate }) {
+  const [cvOpen, setCvOpen] = useState(false); // "What the customer sees" starts folded
   const show = { ...DEFAULT_SHOW, ...(q.show || {}) };
   const [gallery, setGallery] = useState([]);
   const [templates, setTemplates] = useState([]);
@@ -89,43 +90,53 @@ export default function ClientView({ q, set, canEdit, account, services, setting
         <div className="qb-totalbox"><span>Quote total</span><b>{moneyIn(totals.total, q.currency)}</b>
           {totals.deposit > 0 && <small>{moneyIn(totals.deposit, q.currency)} deposit · {moneyIn(totals.balance, q.currency)} balance</small>}</div>
       </div>
-      <h3 className="qb-sub">What the customer sees</h3>
-      <div className="qb-show">
-        {SHOW_OPTIONS.map((o) => (
-          <label key={o.key} className="qb-switch">
-            <input type="checkbox" checked={!!show[o.key]} onChange={() => toggleShow(o.key)} disabled={!canEdit} />
-            <span>{o.label}{o.hint && !show[o.key] && <small className="muted"> ({o.hint})</small>}</span>
-          </label>
-        ))}
-      </div>
+      <div className={`qb-cv${cvOpen ? " open" : ""}`}>
+        <button type="button" className="qb-cv-head" onClick={() => setCvOpen(!cvOpen)} aria-expanded={cvOpen}>
+          <Eye size={16} /><b className="grow">What the customer sees</b>
+          <small className="muted">{SHOW_OPTIONS.filter((o) => show[o.key]).length} of {SHOW_OPTIONS.length} shown</small>
+          <ChevronDown size={17} className="qb-chev" />
+        </button>
+        {cvOpen && (
+          <div className="qb-cv-body">
+          <div className="qb-show">
+            {SHOW_OPTIONS.map((o) => (
+              <label key={o.key} className="qb-switch">
+                <input type="checkbox" checked={!!show[o.key]} onChange={() => toggleShow(o.key)} disabled={!canEdit} />
+                <span>{o.label}{o.hint && !show[o.key] && <small className="muted"> ({o.hint})</small>}</span>
+              </label>
+            ))}
+          </div>
 
-      {show.gallery && (
-        <div className="field"><span>Gallery</span>
-          <select className="qb-select" value={galleryService} onChange={(e) => set({ gallery_service: e.target.value, gallery_photos: null })} disabled={!canEdit}>
-            <option value="">Choose a service gallery</option>
-            {services.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-          </select>
-          {canEdit && q.service && (
-            <div className="row-actions" style={{ justifyContent: "flex-start" }}>
-              <button type="button" className="qb-mini" onClick={async () => {
-                const g = await loadGallery(q.service);
-                set({ gallery_service: q.service, gallery_photos: g.length ? g.slice(0, 6).map((x) => x.path) : null });
-              }}><Sparkles size={14} /> Suggest for {svcLabel || "this service"}</button>
+          {show.gallery && (
+            <div className="field"><span>Gallery</span>
+              <select className="qb-select" value={galleryService} onChange={(e) => set({ gallery_service: e.target.value, gallery_photos: null })} disabled={!canEdit}>
+                <option value="">Choose a service gallery</option>
+                {services.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
+              </select>
+              {canEdit && q.service && (
+                <div className="row-actions" style={{ justifyContent: "flex-start" }}>
+                  <button type="button" className="qb-mini" onClick={async () => {
+                    const g = await loadGallery(q.service);
+                    set({ gallery_service: q.service, gallery_photos: g.length ? g.slice(0, 6).map((x) => x.path) : null });
+                  }}><Sparkles size={14} /> Suggest for {svcLabel || "this service"}</button>
+                </div>
+              )}
+              {galleryService && gallery.length === 0 && <small className="muted">No photos in this gallery yet. Add some in Settings → Past project galleries.</small>}
+              {gallery.length > 0 && canEdit && <small className="muted">Tap photos to choose which ones the customer sees.</small>}
+              {gallery.length > 0 && (
+                <div className="gal-grid sm">
+                  {gallery.map((g) => (
+                    <button type="button" key={g.id} className={`gal-cell${picked(g.path) ? " on" : " off"}`} onClick={() => canEdit && togglePhoto(g.path)} aria-pressed={picked(g.path)}>
+                      <img src={mediaUrl(g.path)} alt="" loading="lazy" />{picked(g.path) && <span className="gal-tick"><Check size={13} /></span>}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
-          {galleryService && gallery.length === 0 && <small className="muted">No photos in this gallery yet. Add some in Settings → Past project galleries.</small>}
-          {gallery.length > 0 && canEdit && <small className="muted">Tap photos to choose which ones the customer sees.</small>}
-          {gallery.length > 0 && (
-            <div className="gal-grid sm">
-              {gallery.map((g) => (
-                <button type="button" key={g.id} className={`gal-cell${picked(g.path) ? " on" : " off"}`} onClick={() => canEdit && togglePhoto(g.path)} aria-pressed={picked(g.path)}>
-                  <img src={mediaUrl(g.path)} alt="" loading="lazy" />{picked(g.path) && <span className="gal-tick"><Check size={13} /></span>}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
 
       {show.terms && (
         <div className="field">

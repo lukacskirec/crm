@@ -1786,3 +1786,4 @@ html[data-themed] .dz-toolrow button:not(.on), html[data-themed] .dz-zonerow but
   .qb-print-area li { animation: none !important; }
   @page { margin: 12mm; }
 }
+.pq-items.optional li { border: 1.5px dashed #cbd5e1; border-radius: 14px; padding: 12px 10px; margin-bottom: 8px; }

@@ -1901,3 +1901,36 @@ html[data-themed] .ex-list button { background-color: var(--card-tint); border-c
 .ex-reject { display: flex; gap: 6px; align-items: center; margin-top: 10px; }
 .ex-reject input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); }
 .ex-reopen { display: inline-flex; align-items: center; gap: 4px; margin: 10px 0; font-size: 13px; }
+
+/* ---------- job profitability ---------- */
+.jp { display: flex; flex-direction: column; gap: 10px; }
+.jp .panel { margin: 0; }
+.jp-head { margin: 0; }
+.jp-final, .jp-warn { display: flex; align-items: center; gap: 6px; margin: 0; padding: 10px 12px; border-radius: 12px; font-size: 13px; }
+.jp-final { color: #bbf7d0; background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.35); }
+.jp-warn { color: #fde68a; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.35); }
+.jp-rows { list-style: none; margin: 0; padding: 0; }
+.jp-rows li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.jp-rows li.sub { font-weight: 700; border-top: 1px solid var(--line); }
+.jp-rows li.muted { color: var(--muted); }
+.jp-rows li.total { font-weight: 800; font-size: 17px; border-bottom: 0; }
+.jp-est { width: 100%; border-collapse: collapse; font-size: 14px; }
+.jp-est th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 4px; }
+.jp-est td { padding: 6px 4px; border-top: 1px solid var(--line); }
+.jp-est input { width: 90px; height: 34px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); }
+.jp-est .over { color: #f87171; font-size: 12px; white-space: nowrap; }
+.jp-est .under { color: #4ade80; font-size: 12px; white-space: nowrap; }
+.jp-est .tot td { font-weight: 800; }
+.jp-list { list-style: none; margin: 0; padding: 0; }
+.jp-list li { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+.jp-list li:last-child { border-bottom: 0; }
+.jp-list li > svg { color: var(--muted); flex: none; }
+.jp-list .grow { min-width: 0; overflow-wrap: anywhere; }
+.jp-list .icon-plain { width: 32px; height: 32px; display: grid; place-items: center; color: var(--muted); }
+.jp-st { font-size: 11px; font-weight: 800; text-transform: uppercase; color: #fbbf24; }
+.jp-st.rejected { color: #f87171; }
+.jp-lab-btns { display: flex; gap: 6px; }
+.jp-lab-btns .ghost-sm { height: 36px; font-size: 13px; }
+.jp-labform { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 10px; border-radius: 14px; border: 1px solid var(--line); }
+.jp-labform input { width: 100%; height: 42px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); color-scheme: dark; }
+.jp-actions { margin-top: 4px; }

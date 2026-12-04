@@ -37,10 +37,17 @@ export default function ClientPicker({ q, set, customers, canEdit }) {
     setTerm("");
     setOpen(false);
   }
-  function switchMode(m) {
+  // prefill = whatever they'd typed into the search: a phone number, an email, or a name
+  function switchMode(m, prefill = "") {
     setMode(m);
-    if (m === "new") set({ customer_id: null, property_id: null, client_name: "", phone: "", email: "", address: "", _newClient: true, _nc: { company: "", lead_source: "" } });
-    else set({ _newClient: false });
+    if (m === "new") {
+      const t = prefill.trim();
+      const isEmail = /@/.test(t);
+      const isPhone = !isEmail && t.replace(/\D/g, "").length >= 7 && /^[\d\s()+.-]+$/.test(t);
+      set({ customer_id: null, property_id: null, client_name: isEmail || isPhone ? "" : t, phone: isPhone ? t : "", email: isEmail ? t : "", address: "", _newClient: true, _nc: { company: "", lead_source: "" } });
+      setTerm("");
+      setOpen(false);
+    } else set({ _newClient: false });
   }
   const nc = q._nc || {};
 
@@ -77,7 +84,13 @@ export default function ClientPicker({ q, set, customers, canEdit }) {
             </label>
             {open && (
               <ul className="csuggest qb-suggest">
-                {matches.length === 0 && <li className="muted small" style={{ padding: 12 }}>No match. Tap &ldquo;New client&rdquo; to add them.</li>}
+                <li className="qb-suggest-new">
+                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => switchMode("new", term)}>
+                    <span className="avatar sm"><UserPlus size={15} /></span>
+                    <span className="grow"><b>{term.trim() ? <>Add &ldquo;{term.trim()}&rdquo; as a new client</> : "Add a new client"}</b></span>
+                  </button>
+                </li>
+                {matches.length === 0 && term.trim() && <li className="muted small" style={{ padding: 12 }}>No existing client matches.</li>}
                 {matches.map((c) => (
                   <li key={c.id}>
                     <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>

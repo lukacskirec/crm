@@ -21,10 +21,13 @@ function preset(key) {
   if (key === "month") return [iso(new Date(y, m, 1)), iso(now)];
   if (key === "last") return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))];
   if (key === "quarter") return [iso(new Date(y, m - 2, 1)), iso(now)];
+  if (key === "q") { const qs = Math.floor(m / 3) * 3; return [iso(new Date(y, qs, 1)), iso(new Date(y, qs + 3, 0))]; }
+  if (key === "lq") { const qs = Math.floor(m / 3) * 3 - 3; return [iso(new Date(y, qs, 1)), iso(new Date(y, qs + 3, 0))]; }
   if (key === "year") return [`${y}-01-01`, iso(now)];
   return [iso(new Date(y - 1, m + 1, 1)), iso(now)]; // last 12 months
 }
-const PRESETS = [["month", "This month"], ["last", "Last month"], ["quarter", "3 months"], ["year", "This year"], ["12m", "12 months"]];
+const PRESETS = [["month", "This month"], ["last", "Last month"], ["q", "This quarter"], ["lq", "Last quarter"], ["year", "This year"], ["12m", "12 months"]];
+const catLabel = (k) => (k === "mileage" ? "Mileage" : (CAT_BY_KEY[k] || {}).label || k);
 const monthName = (m) => new Date(`${m}-15T12:00:00`).toLocaleDateString("en-CA", { month: "short" });
 const jobLabel = (j) => `${j.customer_name || "Job"}${j.service ? ` · ${j.service}` : ""}`;
 
@@ -92,7 +95,7 @@ export default function FinancesPage() {
           <select className="qb-select" value={f.employee} onChange={(e) => setF({ ...f, employee: e.target.value })}><option value="">All employees</option>{team.map((t) => <option key={t.id} value={t.id}>{t.full_name || "Teammate"}</option>)}</select>
           <select className="qb-select" value={f.client} onChange={(e) => setF({ ...f, client: e.target.value, job: "" })}><option value="">All clients</option>{clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <select className="qb-select" value={f.job} onChange={(e) => setF({ ...f, job: e.target.value })}><option value="">All jobs</option>{jobsInRange.map((j) => <option key={j.id} value={j.id}>{jobLabel(j)} · {j.scheduled_on}</option>)}</select>
-          <select className="qb-select" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="">All categories</option>{EXPENSE_CATS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select>
+          <select className="qb-select" value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="">All categories</option>{EXPENSE_CATS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}<option value="mileage">Mileage</option></select>
           {active > 0 && <button className="ghost-sm" onClick={() => setF({ employee: "", client: "", job: "", category: "" })}><X size={15} /> Clear filters</button>}
         </div>
       )}
@@ -132,7 +135,7 @@ export default function FinancesPage() {
               <ul className="fin-cats">
                 {cats.map(([k, v]) => (
                   <li key={k}>
-                    <span>{(CAT_BY_KEY[k] || {}).label || k}</span>
+                    <span>{catLabel(k)}</span>
                     <div className="fin-cat-bar"><i style={{ width: `${(v / maxCat) * 100}%`, background: (CAT_BY_KEY[k] || {}).color || "var(--muted)" }} /></div>
                     <b>{money(v)}</b>
                   </li>
@@ -140,6 +143,25 @@ export default function FinancesPage() {
               </ul>
             )}
           </section>
+
+          {s.hst && (
+            <section className="panel">
+              <div className="sec-head"><h2 className="card-label">HST for your return</h2>
+                <button className="ghost-sm" onClick={() => downloadText(`hst-${range[0]}-${range[1]}.csv`, toCsv([
+                  ["Period", `${range[0]} to ${range[1]}`], [],
+                  ["HST collected on invoices", s.hst.collected.toFixed(2)], ["HST paid on expenses (input tax credits)", s.hst.paid.toFixed(2)], ["Net (owing if positive, refund if negative)", s.hst.owing.toFixed(2)], [],
+                  ["Invoice #", "Date", "Subtotal", "HST", "Total"], ...raw.invoices.map((i) => [i.number || "", String(i.sent_at || i.issued_at || i.created_at || "").slice(0, 10), i.subtotal, i.tax, i.total]), [],
+                  ["Expense date", "Vendor", "Category", "Subtotal", "HST", "Total"], ...raw.expenses.map((e) => [e.spent_on, e.vendor || "", catLabel(e.category), e.subtotal ?? "", e.tax ?? "", e.amount]),
+                ]))}><Download size={14} /> For accountant</button>
+              </div>
+              <ul className="jp-rows">
+                <li><span>Collected on invoices</span><b>{money(s.hst.collected)}</b></li>
+                <li><span>Paid on expenses (input tax credits)</span><b>−{money(s.hst.paid)}</b></li>
+                <li className="total"><span>{s.hst.owing >= 0 ? "Net HST owing" : "Net HST refund"}</span><b>{money(Math.abs(s.hst.owing))}</b></li>
+              </ul>
+              <p className="muted small">Counts invoices when they&rsquo;re sent and approved receipts by their date. {s.hst.noTax > 0 ? `${s.hst.noTax} receipt${s.hst.noTax === 1 ? " has" : "s have"} no tax amount entered, so ${s.hst.noTax === 1 ? "it isn't" : "they aren't"} counted. ` : ""}Check with your accountant before filing.</p>
+            </section>
+          )}
 
           <section className="panel">
             <h2 className="card-label">Most profitable jobs</h2>

@@ -120,6 +120,7 @@ export default function JobProfit({ account, jobId }) {
         </ul>
         {!shown.invoiced && shown.quoted > 0 && <p className="muted small">Not invoiced yet, so the quoted price is used as revenue.</p>}
         {!n.rule && shown.salesperson && <p className="muted small">No commission rule for {shown.salesperson}. Add one in Settings → Finances.</p>}
+        {n.mileage > 0 && <p className="muted small">Other job costs include {money(n.mileage)} of mileage.</p>}
         {!d.setup.overhead.length && <p className="muted small">No recurring overhead set up yet (Settings → Finances), so none is shared to this job.</p>}
       </section>
 

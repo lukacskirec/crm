@@ -112,6 +112,16 @@ export default function FinanceSettings({ account }) {
             <small className="muted">After a job has been Completed this long and has no expenses waiting for approval, its profit and commission lock in by themselves. Off means you tap Finalize on each job.</small>
           </div>
 
+          <div className="field"><span>Mileage rate (personal vehicles)</span>
+            <div className="form-2">
+              <label className="field" style={{ margin: 0 }}><span>First 5,000 km in a year ($/km)</span>
+                <input type="number" inputMode="decimal" min="0" step="0.01" defaultValue={s.kmRate1} onBlur={(e) => Number(e.target.value) !== s.kmRate1 && setFinance({ kmRate1: Number(e.target.value) || 0 }, "Mileage rate saved.")} /></label>
+              <label className="field" style={{ margin: 0 }}><span>After 5,000 km ($/km)</span>
+                <input type="number" inputMode="decimal" min="0" step="0.01" defaultValue={s.kmRate2} onBlur={(e) => Number(e.target.value) !== s.kmRate2 && setFinance({ kmRate2: Number(e.target.value) || 0 }, "Mileage rate saved.")} /></label>
+            </div>
+            <small className="muted">CRA&rsquo;s 2026 rates are $0.73 and $0.67. Applies to trips logged from now on.</small>
+          </div>
+
           {/* commissions */}
           <div className="field"><span>Salesperson commissions</span>
             {s.rules.length === 0 ? <small className="muted">No commissions set up.</small> : (

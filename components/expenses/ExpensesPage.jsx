@@ -10,6 +10,7 @@ import { moneyIn } from "@/lib/quoteMath";
 import { EXPENSE_CATS, CAT_BY_KEY, STATUS, loadExpenses, receiptUrls, reviewExpense, markReimbursed, deleteExpense } from "@/lib/expenses";
 import { expensesCsv, downloadText, receiptsPrintable } from "@/lib/financeExport";
 import AddExpense from "@/components/expenses/AddExpense";
+import MileageTab from "@/components/expenses/MileageTab";
 
 const money = (n) => moneyIn(n, "CAD");
 const day = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("en-CA", { month: "short", day: "numeric", year: "numeric" });
@@ -92,7 +93,8 @@ export default function ExpensesPage() {
     { key: "reimburse", label: "To reimburse", n: count((e) => e.reimbursable && !e.reimbursed_at && e.status === "approved") },
     { key: "noreceipt", label: "No receipt", n: count((e) => !e.receipt_path) },
     { key: "mine", label: "Mine" },
-  ] : [{ key: "mine", label: "My expenses" }];
+    { key: "mileage", label: "Mileage" },
+  ] : [{ key: "mine", label: "My expenses" }, { key: "mileage", label: "Mileage" }];
   const total = shown.reduce((s, e) => s + Number(e.amount || 0), 0);
 
   if (!account) return <div className="auth"><Loader2 className="spin" /></div>;
@@ -118,6 +120,7 @@ export default function ExpensesPage() {
           <button key={t.key} className={activeTab === t.key ? "on" : ""} onClick={() => setTab(t.key)}>{t.label}{t.n != null && <span>{t.n}</span>}</button>
         ))}
       </div>
+      {activeTab === "mileage" ? <MileageTab account={account} /> : (<>
       <SearchBar value={term} onChange={setTerm} />
       <div className="list-tools ex-filters">
         <label className="mini-select"><select value={cat} onChange={(e) => setCat(e.target.value)} aria-label="Category"><option value="">All categories</option>{EXPENSE_CATS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select></label>
@@ -172,6 +175,7 @@ export default function ExpensesPage() {
       )}
 
       <button className="ex-fab" onClick={() => setAdding(true)} aria-label="Add expense"><Camera size={24} /><span>Add expense</span></button>
+      </>)}
 
       {adding && <AddExpense account={account} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
       {editing && <AddExpense account={account} existing={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setOpen(null); load(); }} />}

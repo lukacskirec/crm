@@ -14,6 +14,7 @@ import AddExpense from "@/components/expenses/AddExpense";
 import JobPhotos from "@/components/jobs/JobPhotos";
 import JobChecklist from "@/components/jobs/JobChecklist";
 import ReviewAsk from "@/components/jobs/ReviewAsk";
+import PlanSuggest from "@/components/jobs/PlanSuggest";
 import { loadServices } from "@/lib/quoteBuilder";
 
 // One job: details for everyone, and a Profitability tab for owners and managers.
@@ -74,6 +75,7 @@ export default function JobPage({ id }) {
         </section>
       )}
       {tab === "details" && <ReviewAsk account={account} job={job} />}
+      {tab === "details" && <PlanSuggest account={account} job={job} />}
       {tab === "details" && <JobChecklist account={account} job={job} />}
       {tab === "details" && <JobPhotos account={account} job={job} services={services} />}
 

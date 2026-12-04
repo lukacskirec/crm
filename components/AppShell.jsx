@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutGrid, Clock, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
   ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt, Lock, Code2, Sparkles,
-  Wallet, PiggyBank, ReceiptText,
+  Wallet, PiggyBank, ReceiptText, CalendarRange,
 } from "lucide-react";
 import { supabase, getAccount } from "@/lib/supabase";
 import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from "@/lib/settings";
@@ -18,6 +18,7 @@ export const PAGE_ICONS = {
   dashboard: LayoutGrid,
   today: Clock,
   schedule: CalendarDays,
+  calendar: CalendarRange,
   customers: Contact,
   quotes: FileText,
   jobs: Hammer,
@@ -31,7 +32,7 @@ export const PAGE_ICONS = {
 };
 
 const GROUPS = [
-  { key: "work", label: "Work", icon: Briefcase, items: ["today", "schedule"] },
+  { key: "work", label: "Work", icon: Briefcase, items: ["today", "calendar", "schedule"] },
   { key: "clients", label: "Clients", icon: Contact, items: ["customers", "quotes", "jobs", "invoices"] },
   { key: "sales", label: "Sales", icon: TrendingUp, items: ["map"] },
   { key: "people", label: "Team", icon: Users, items: ["livemap", "team"] },
@@ -109,6 +110,7 @@ export default function AppShell({ children }) {
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState({});
   const [counts, setCounts] = useState({});
+  const [crewCalendar, setCrewCalendar] = useState(false); // Settings → Calendar → employees can see it
   const [preview, setPreviewState] = useState("");
 
   useBrowserLayoutEffect(() => {
@@ -142,6 +144,10 @@ export default function AppShell({ children }) {
   useEffect(() => {
     if (!account || account.mode !== "cloud" || !account.company) return;
     loadCounts(account).then(setCounts).catch(() => {});
+    if (account && account.mode === "cloud" && !isManager(account)) {
+      supabase.from("company_settings").select("calendar").eq("company_id", account.company.id).maybeSingle()
+        .then(({ data }) => setCrewCalendar(!!(data && data.calendar && data.calendar.employees)), () => {});
+    }
   }, [account, pathname]);
 
   useEffect(() => {
@@ -191,6 +197,7 @@ export default function AppShell({ children }) {
     const st = pageState(id);
     if (st === "hidden") return null;
     if (id === "finances" && !isManager(account)) return null;
+    if (id === "calendar" && !isManager(account) && !crewCalendar) return null;
     return (
       <Link href={PAGES[id].href} className={`side-link ${nested ? "nested" : ""} ${current === id ? "on" : ""} ${st === "locked" ? "locked" : ""}`}
         aria-current={current === id ? "page" : undefined}>

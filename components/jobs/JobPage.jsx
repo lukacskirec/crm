@@ -13,6 +13,7 @@ import JobProfit from "@/components/jobs/JobProfit";
 import AddExpense from "@/components/expenses/AddExpense";
 import JobPhotos from "@/components/jobs/JobPhotos";
 import JobChecklist from "@/components/jobs/JobChecklist";
+import ReviewAsk from "@/components/jobs/ReviewAsk";
 import { loadServices } from "@/lib/quoteBuilder";
 
 // One job: details for everyone, and a Profitability tab for owners and managers.
@@ -72,6 +73,7 @@ export default function JobPage({ id }) {
           <div className="row-actions"><Link className="ghost-sm" href={`/jobs?open=${job.id}`}><ExternalLink size={15} /> Reschedule or change status</Link></div>
         </section>
       )}
+      {tab === "details" && <ReviewAsk account={account} job={job} />}
       {tab === "details" && <JobChecklist account={account} job={job} />}
       {tab === "details" && <JobPhotos account={account} job={job} services={services} />}
 

@@ -20,6 +20,7 @@ import ContractSettings from "@/components/ContractSettings";
 import FinanceSettings from "@/components/FinanceSettings";
 import ChecklistSettings from "@/components/ChecklistSettings";
 import CalendarSettings from "@/components/CalendarSettings";
+import SalesSettings from "@/components/SalesSettings";
 import TemplateSettings from "@/components/TemplateSettings";
 
 export default function SettingsPage() {
@@ -93,6 +94,7 @@ export default function SettingsPage() {
       <ContractSettings account={account} />
       <FinanceSettings account={account} />
       <CalendarSettings account={account} />
+      <SalesSettings account={account} />
       <ChecklistSettings account={account} />
 
       <TagSettings account={account} />

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2, LogIn, LogOut, Coffee, UtensilsCrossed, Camera } from "lucide-react";
 import AddExpense from "@/components/expenses/AddExpense";
 import FinanceReminders from "@/components/FinanceReminders";
+import SalesNudges from "@/components/SalesNudges";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert } from "@/lib/localdb";
 import { announcePunch, hasSeenConsent, markConsentSeen, askPermission, clearMyLocation } from "@/lib/crewLocation";
@@ -151,6 +152,7 @@ export default function TodayPage() {
       <p className="muted">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p>
       {msg && <p className="auth-msg">{msg}</p>}
       {cloud && manager && <FinanceReminders />}
+      {cloud && <SalesNudges />}
 
       <section className="panel clock">
         <div className="clock-head">

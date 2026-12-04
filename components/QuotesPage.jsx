@@ -1,5 +1,7 @@
 "use client";
 
+import SalesNudges from "@/components/SalesNudges";
+
 import HubTabs from "@/components/HubTabs";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -61,6 +63,7 @@ export default function QuotesPage() {
           <Link href="/quotes/new" className="dash-add"><Plus size={16} /> New quote</Link>
         )}
       </header>
+      <SalesNudges only="quotes" />
       <HubTabs />
       {msg && <p className="auth-msg">{msg}</p>}
 

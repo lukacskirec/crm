@@ -10,6 +10,7 @@ import { useAccount, isManager, useShell } from "@/components/AppShell";
 import { DayTools, SeasonalVisits } from "@/components/calendar/SchedulingTools";
 import { forecast14, wet } from "@/lib/scheduling";
 import { loadQuoteMemory } from "@/lib/quoteBuilder";
+import { generateVisits } from "@/lib/servicePlans";
 import { JOB_STATUS_BY_KEY } from "@/lib/clients";
 import { SERVICE_BY_KEY } from "@/lib/services";
 import { formatJobTime } from "@/components/SchedulePage";
@@ -87,6 +88,8 @@ export default function CalendarPage() {
     forecast14(p ? { lat: p.lat, lon: p.lng } : { city: (settings && settings.weatherCity) || "" }).then((f) => f && setForecast(f)).catch(() => {});
   }, [jobs, forecast, settings]);
   useEffect(() => { if (cloud && manager) loadQuoteMemory(account).then((m) => setMemory(m.items || [])); }, [cloud, manager, account]);
+  // maintenance plans: top up the next 3 weeks of visits when a manager opens the calendar
+  useEffect(() => { if (cloud && manager) generateVisits().then((g) => { if (g.added) load(); }).catch(() => {}); }, [cloud, manager]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!cloud || !allowed) return;
     const ch = supabase.channel("calendar-jobs").on("postgres_changes", { event: "*", schema: "public", table: "jobs" }, () => { if (!dragRef.current) load(); }).subscribe();

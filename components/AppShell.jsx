@@ -6,7 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutGrid, Clock, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
   ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt, Lock, Code2, Sparkles,
-  Wallet, PiggyBank, ReceiptText, CalendarRange,
+  Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat,
 } from "lucide-react";
 import { supabase, getAccount } from "@/lib/supabase";
 import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from "@/lib/settings";
@@ -19,6 +19,7 @@ export const PAGE_ICONS = {
   today: Clock,
   schedule: CalendarDays,
   calendar: CalendarRange,
+  maintenance: Repeat,
   customers: Contact,
   quotes: FileText,
   jobs: Hammer,
@@ -33,7 +34,7 @@ export const PAGE_ICONS = {
 
 const GROUPS = [
   { key: "work", label: "Work", icon: Briefcase, items: ["today", "calendar", "schedule"] },
-  { key: "clients", label: "Clients", icon: Contact, items: ["customers", "quotes", "jobs", "invoices"] },
+  { key: "clients", label: "Clients", icon: Contact, items: ["customers", "quotes", "jobs", "maintenance", "invoices"] },
   { key: "sales", label: "Sales", icon: TrendingUp, items: ["map"] },
   { key: "people", label: "Team", icon: Users, items: ["livemap", "team"] },
   { key: "money", label: "Money", icon: Wallet, items: ["expenses", "finances"] },

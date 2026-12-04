@@ -2038,6 +2038,17 @@ html[data-themed] .ex-list button { background-color: var(--card-tint); border-c
 .lm-range { gap: 2px; padding: 2px; }
 .lm-range button { height: 24px; padding: 0 8px; border-radius: 12px; font-size: 11px; font-weight: 700; color: inherit; background: none; border: 0; }
 .lm-range button.on { background: rgba(var(--accent-rgb), .9); color: #fff; }
+.dt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.dt-wx { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 10px; border-radius: 17px; font-size: 13px; font-weight: 700; border: 1px solid var(--line); }
+.dt-wx.wet { color: #93c5fd; border-color: rgba(59,130,246,.5); background: rgba(59,130,246,.14); }
+.dt .ghost-sm.warn { color: #93c5fd; border-color: rgba(59,130,246,.6); }
+.dt-route { margin: 8px 0 12px; padding-left: 22px; display: grid; gap: 8px; }
+.dt-route b { display: block; }
+.dt-route small { display: block; }
+.dt-pick { flex: 1; display: flex; align-items: center; gap: 10px; padding: 10px 2px; }
+.dt-pick input { width: 20px; height: 20px; flex: none; }
+.dt-pick .muted { display: block; }
+.cal-rain { position: absolute; right: 3px; top: 3px; font-size: 10px; font-weight: 700; color: #93c5fd; }
 /* ---------- jobs calendar ---------- */
 .cal { max-width: 1100px; }
 .cal-top .ghost-sm.on { border-color: rgb(var(--accent-rgb)); color: rgb(var(--accent-rgb)); }

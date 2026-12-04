@@ -6,7 +6,10 @@ import {
   Loader2, ChevronLeft, ChevronRight, Filter, X, Inbox, Undo2, AlertTriangle, MapPin, Clock, Users, Check, Navigation, ExternalLink, User,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { useAccount, isManager } from "@/components/AppShell";
+import { useAccount, isManager, useShell } from "@/components/AppShell";
+import { DayTools, SeasonalVisits } from "@/components/calendar/SchedulingTools";
+import { forecast14, wet } from "@/lib/scheduling";
+import { loadQuoteMemory } from "@/lib/quoteBuilder";
 import { JOB_STATUS_BY_KEY } from "@/lib/clients";
 import { SERVICE_BY_KEY } from "@/lib/services";
 import { formatJobTime } from "@/components/SchedulePage";
@@ -26,6 +29,9 @@ const dayName = (s, o = { weekday: "short" }) => fromISO(s).toLocaleDateString("
 
 export default function CalendarPage() {
   const account = useAccount();
+  const { settings } = useShell();
+  const [forecast, setForecast] = useState(null);
+  const [memory, setMemory] = useState([]);
   const cloud = account && account.mode === "cloud";
   const manager = isManager(account);
   const today = toISO(new Date());
@@ -74,6 +80,13 @@ export default function CalendarPage() {
     supabase.from("profiles").select("id, full_name, role").eq("company_id", account.company.id).order("full_name").then(({ data }) => setTeam(data || []));
   }, [cloud, manager, account]);
   useEffect(() => { if (cloud && allowed) { setJobs(null); load(); } }, [cloud, allowed, load]);
+  // rain forecast: near the jobs if any are on the map, otherwise the weather city from Settings
+  useEffect(() => {
+    if (!jobs || forecast) return;
+    const p = jobs.find((j) => j.lat != null);
+    forecast14(p ? { lat: p.lat, lon: p.lng } : { city: (settings && settings.weatherCity) || "" }).then((f) => f && setForecast(f)).catch(() => {});
+  }, [jobs, forecast, settings]);
+  useEffect(() => { if (cloud && manager) loadQuoteMemory(account).then((m) => setMemory(m.items || [])); }, [cloud, manager, account]);
   useEffect(() => {
     if (!cloud || !allowed) return;
     const ch = supabase.channel("calendar-jobs").on("postgres_changes", { event: "*", schema: "public", table: "jobs" }, () => { if (!dragRef.current) load(); }).subscribe();
@@ -107,11 +120,23 @@ export default function CalendarPage() {
   }
   async function doUndo() {
     if (!undo) return;
-    const { job, prev } = undo;
+    const items = undo.batch || [{ job: undo.job, prev: undo.prev }];
     setUndo(null);
-    const er = await saveJob(job.id, prev);
-    if (er) setMsg(er);
+    for (const it of items) { const er = await saveJob(it.job.id, it.prev); if (er) { setMsg(er); break; } }
     load();
+  }
+  async function moveAll(list, to) {
+    const batch = [];
+    for (const j of list) {
+      const patch = { scheduled_on: to, end_on: null };
+      const er = await saveJob(j.id, patch);
+      if (er) { setMsg(er); break; }
+      batch.push({ job: j, prev: snapshot(j) });
+    }
+    load();
+    clearTimeout(undoTimer.current);
+    setUndo({ batch, label: `Moved ${batch.length} job${batch.length === 1 ? "" : "s"} to ${dayName(to, { weekday: "short", month: "short", day: "numeric" })}` });
+    undoTimer.current = setTimeout(() => setUndo(null), 9000);
   }
 
   // ---------- drag and drop (finger: press and hold; mouse: just drag) ----------
@@ -221,6 +246,7 @@ export default function CalendarPage() {
     <div className={`page cal${drag ? " cal-dragging" : ""}`}>
       <header className="page-top cal-top">
         <h1 className="grow">Calendar</h1>
+        {manager && <SeasonalVisits account={account} memory={memory} onCreated={(n, label) => { setMsg(`Created ${n} ${label.toLowerCase()}${n === 1 ? "" : "s"}. They're in To book.`); setDrawer(true); load(); }} />}
         {manager && <button className={`ghost-sm${drawer ? " on" : ""}`} onClick={() => setDrawer(!drawer)}><Inbox size={15} /> To book{unsched.length ? ` · ${unsched.length}` : ""}</button>}
         <button className={`ghost-sm${showF || f.crew || f.service || f.status ? " on" : ""}`} onClick={() => setShowF(!showF)} aria-label="Filters"><Filter size={15} /></button>
       </header>
@@ -260,6 +286,7 @@ export default function CalendarPage() {
                         <div key={d} data-day={d} className={`cal-cell${d === today ? " today" : ""}${d.slice(0, 7) !== startOfMonth(cursor).slice(0, 7) ? " other" : ""}${previewDays.has(d) ? " drop" : ""}`}
                           style={{ gridColumn: i + 1, gridRow: "1 / -1" }} onClick={() => { if (Date.now() - suppressClick.current > 350) { setCursor(d); setView("day"); } }}>
                           <span className="cal-num">{fromISO(d).getDate()}</span>
+                          {forecast && wet(forecast[d]) && <span className="cal-rain" title={`${forecast[d].rain}% rain`}>💧{forecast[d].rain}%</span>}
                           {bars.filter((b) => b.lane >= 4 && b.col <= i && i < b.col + b.span).length > 0 && (
                             <span className="cal-more">+{bars.filter((b) => b.lane >= 4 && b.col <= i && i < b.col + b.span).length}</span>
                           )}
@@ -278,6 +305,9 @@ export default function CalendarPage() {
               </div>
             )}
 
+            {view === "day" && (
+              <DayTools day={cursor} jobs={shown.filter((j) => overlaps(span(j).start, span(j).end, cursor, cursor))} forecast={forecast} manager={manager} addDays={addDays} onMoveAll={moveAll} />
+            )}
             {(view === "week" || view === "day") && (
               <TimeGrid days={view === "week" ? Array.from({ length: 7 }, (_, i) => addDays(range[0], i)) : [cursor]}
                 jobs={shown} today={today} previewDays={previewDays} preview={preview} barProps={barProps} Resize={Resize}

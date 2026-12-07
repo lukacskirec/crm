@@ -1,0 +1,5 @@
+{
+  "headers": [
+    { "source": "/_sql/(.*)", "headers": [ { "key": "Access-Control-Allow-Origin", "value": "https://supabase.com" }, { "key": "Content-Type", "value": "text/plain; charset=utf-8" } ] }
+  ]
+}

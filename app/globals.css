@@ -2366,6 +2366,9 @@ html[data-themed] .fin-tiles > div, html[data-themed] .fin-tiles > a, html[data-
 html[data-themed] .fin-rem-item, html[data-themed] .jp-final, html[data-themed] .jp-warn { backdrop-filter: blur(var(--card-blur, 6px)); -webkit-backdrop-filter: blur(var(--card-blur, 6px)); background-color: rgba(20,14,0,.55); }
 html[data-themed] .jp-final { background-color: rgba(0,30,10,.55); }
 
+/* ---------- typing on a phone: get bottom bars out of the way of the keyboard (components/KeyboardWatch.jsx) ---------- */
+html.kb-open .tabbar, html.kb-open .qbar, html.kb-open .ex-fab, html.kb-open .cal-undo { display: none !important; }
+html.kb-open .shell .dash, html.kb-open .shell .page { padding-bottom: 24px; }
 /* ---------- booking confirmations (calendar job popup) ---------- */
 .cf-overlay { z-index: 60; }
 .cf-sheet h2 small { font-size: 14px; font-weight: 600; }

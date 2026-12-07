@@ -2428,3 +2428,8 @@ button.cf-tag.stale { cursor: pointer; font-family: inherit; min-height: 34px; }
 }
 .cf-sheet > .cf-tag { margin-bottom: 10px; }
 .cf-ch .link { align-self: center; line-height: 1.2; margin: 0; }
+
+/* EmailButton: sends from inside the app (components/EmailButton.jsx) */
+.eb-err { display: block; flex-basis: 100%; margin-top: 4px; font-size: 12.5px; color: #fca5a5; }
+.qshare-to { margin: 10px 0 4px; }
+.qshare-to input { width: 100%; font-size: 16px; }

@@ -6,6 +6,7 @@ import { Loader2, X, MessageSquare, Mail, Copy, Check, Send, CheckCircle2, Alert
 import { smsHref, mailHref } from "@/lib/sales";
 import { fillConfirm, pickTemplate, whenText, confirmState, sentLabel } from "@/lib/confirmMath";
 import { loadClientContact, recordConfirmation } from "@/lib/confirmations";
+import { sendEmail } from "@/lib/email";
 
 const isTouch = () => typeof window !== "undefined" && ("ontouchstart" in window || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches));
 
@@ -56,15 +57,27 @@ export default function ConfirmSheet({ job, account, confirm, serviceLabel, read
   const emailBody = `${(company && company.name) || ""}\n\n${body}`.trim();
   const sends = (chs) => chs.map((ch) => (ch === "sms" ? { channel: "sms", to: phone, body } : { channel: "email", to: email, subject, body: emailBody }));
 
-  async function record(chs, via) {
+  // send now: texts through the queue (Twilio), email straight from the app (Resend), then mark the job
+  async function sendNow(chs) {
     setBusy(chs.join("+")); setMsg("");
-    const { result, error } = await recordConfirmation(job.id, sends(chs), via);
+    if (chs.includes("email")) {
+      const r = await sendEmail({ to: email, subject, text: body });
+      if (r.error) { setBusy(""); setMsg(r.error); return; }
+    }
+    const texts = chs.filter((c) => c === "sms");
+    if (texts.length) { const ok = await record(texts, "queue", true); if (!ok) return; }
+    if (chs.includes("email")) await record(["email"], "device", true, "Emailed from the app.");
     setBusy("");
-    if (error) { setMsg(error); return false; }
-    const next = { ...done }; chs.forEach((c) => { next[c] = via; });
-    setDone(next);
+  }
+  async function record(chs, via, keepBusy, note) {
+    if (!keepBusy) setBusy(chs.join("+"));
+    setMsg("");
+    const { result, error } = await recordConfirmation(job.id, sends(chs), via);
+    if (!keepBusy) setBusy("");
+    if (error) { setBusy(""); setMsg(error); return false; }
+    setDone((d) => { const next = { ...d }; chs.forEach((c) => { next[c] = via; }); return next; });
     onSent && onSent({ confirmation_sent_at: result.sent_at, confirmation_channel: result.channel, confirmation_for: result.for, confirmation_sent_by: account.user && account.user.id });
-    setMsg(via === "queue" ? "Sent. The client gets it in the next few minutes." : `Marked as confirmed ✓ ${sentLabel(result.sent_at)}.`);
+    setMsg(note ? `${note} Marked as confirmed ✓ ${sentLabel(result.sent_at)}.` : via === "queue" ? "Sent. The client gets it in the next few minutes." : `Marked as confirmed ✓ ${sentLabel(result.sent_at)}.`);
     return true;
   }
   async function copy() {
@@ -117,23 +130,23 @@ export default function ConfirmSheet({ job, account, confirm, serviceLabel, read
 
               <div className="cf-actions">
                 {queueAll ? (
-                  <button className="abtn" disabled={!!busy || !body.trim()} onClick={() => record(chosen, "queue")}>
+                  <button className="abtn" disabled={!!busy || !body.trim()} onClick={() => sendNow(chosen)}>
                     {busy ? <Loader2 size={18} className="spin" /> : <Send size={18} />} Send now
                   </button>
                 ) : (
                   <>
                     {use.sms && (ready && ready.sms
-                      ? <button className="abtn" disabled={!!busy || !body.trim()} onClick={() => record(["sms"], "queue")}>{busy === "sms" ? <Loader2 size={18} className="spin" /> : <Send size={18} />} Send text now</button>
+                      ? <button className="abtn" disabled={!!busy || !body.trim()} onClick={() => sendNow(["sms"])}>{busy === "sms" ? <Loader2 size={18} className="spin" /> : <Send size={18} />} Send text now</button>
                       : <a className={`abtn${!body.trim() ? " disabled" : ""}`} href={smsHref(phone, body)} onClick={() => record(["sms"], "device")}><MessageSquare size={18} /> {done.sms ? "Open in Messages again" : "Open in Messages"}</a>)}
                     {use.email && (ready && ready.email
-                      ? <button className="abtn" disabled={!!busy || !body.trim()} onClick={() => record(["email"], "queue")}><Send size={18} /> Send email now</button>
+                      ? <button className={`abtn${use.sms ? " ghost" : ""}`} disabled={!!busy || !body.trim()} onClick={() => sendNow(["email"])}>{busy === "email" ? <Loader2 size={18} className="spin" /> : <Send size={18} />} {done.email ? "Email again" : "Send email now"}</button>
                       : <a className={`abtn${use.sms ? " ghost" : ""}${!body.trim() ? " disabled" : ""}`} href={mailHref(email, subject, emailBody)} onClick={() => record(["email"], "device")}><Mail size={18} /> {done.email ? "Open in Mail again" : "Open in Mail"}</a>)}
                   </>
                 )}
                 {!touch && <button className="ghost-sm" onClick={copy}>{copied ? <Check size={15} /> : <Copy size={15} />} {copied ? "Copied" : "Copy message"}</button>}
               </div>
               {!chosen.length && <p className="muted small">Tick Text or Email to send.</p>}
-              {chosen.length > 0 && !queueAll && <p className="muted small">Your phone&rsquo;s {use.sms && use.email ? "Messages and Mail apps open" : use.sms ? "Messages app opens" : "Mail app opens"} with everything filled in. Just tap send. It sends from your own phone until texting{use.email ? " and email are" : " is"} connected.</p>}
+              {chosen.length > 0 && !queueAll && <p className="muted small">{use.sms && !(ready && ready.sms) ? "Your phone’s Messages app opens with the text filled in. Just tap send." : ""}{use.email && !(ready && ready.email) ? " Your Mail app opens with the email filled in until email is connected." : ""}{use.email && ready && ready.email ? " The email sends straight from the app." : ""}</p>}
             </>
           )}
         {msg && <p className="muted small cf-msg">{msg}</p>}

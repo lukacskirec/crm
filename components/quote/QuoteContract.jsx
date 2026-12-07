@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FileSignature, Copy, Check, ExternalLink, Loader2, MessageSquare, Mail } from "lucide-react";
 import { isManager } from "@/components/AppShell";
 import { contractsFor, makeContract, contractUrl } from "@/lib/contracts";
+import EmailButton from "@/components/EmailButton";
 
 // On an approved quote: the contract's status, its link to send, or "Make contract" if it wasn't set up in time.
 export default function QuoteContract({ account, quote }) {
@@ -55,7 +56,10 @@ export default function QuoteContract({ account, quote }) {
             <>
               <button className="ghost-sm" onClick={async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {} }}>{copied ? <Check size={14} /> : <Copy size={14} />} Copy link</button>
               <a className="ghost-sm" href={`sms:${quote.phone || ""}?&body=${encodeURIComponent(text)}`}><MessageSquare size={14} /> Text</a>
-              <a className="ghost-sm" href={`mailto:${quote.email || ""}?subject=${encodeURIComponent("Your service agreement")}&body=${encodeURIComponent(text)}`}><Mail size={14} /> Email</a>
+              <EmailButton account={account} className="ghost-sm" to={quote.email || ""} subject="Your service agreement to sign"
+                text={`Hi ${first},\n\nHere's your service agreement. Tap the button below to read and sign it.`} button={{ label: "Read and sign", url }} sentLabel="Emailed">
+                <Mail size={14} /> Email
+              </EmailButton>
             </>
           )}
         </div>

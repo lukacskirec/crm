@@ -50,11 +50,16 @@ Deno.serve(async (req) => {
   const sb = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: req.headers.get("Authorization") || "" } } });
   const { data: u } = await sb.auth.getUser();
   if (!u || !u.user) return json({ error: "Please sign in again." }, 401);
-  const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { data: prof } = await admin.from("profiles").select("company_id, full_name, role").eq("id", u.user.id).maybeSingle();
-  if (!prof || !prof.company_id) return json({ error: "No company on this account." }, 403);
+  // read the sender's profile and company with their own sign-in (the same access the app has), so this
+  // doesn't depend on the service-role key; fall back to it only if that comes back empty
+  let { data: prof } = await sb.from("profiles").select("company_id, full_name, role").eq("id", u.user.id).maybeSingle();
+  const svc = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+  const admin = svc ? createClient(url, svc) : null;
+  if ((!prof || !prof.company_id) && admin) ({ data: prof } = await admin.from("profiles").select("company_id, full_name, role").eq("id", u.user.id).maybeSingle());
+  if (!prof || !prof.company_id) return json({ error: "Your account isn't linked to a company yet. Sign out and back in, then try again." }, 403);
   if (prof.role === "crew") return json({ error: "Only owners, managers and office staff can send email." }, 403);
-  const { data: co } = await admin.from("companies").select("name").eq("id", prof.company_id).maybeSingle();
+  let { data: co } = await sb.from("companies").select("name").eq("id", prof.company_id).maybeSingle();
+  if (!co && admin) ({ data: co } = await admin.from("companies").select("name").eq("id", prof.company_id).maybeSingle());
   const company = (co && co.name) || "Crewly";
 
   if (input.action !== "send") return json({ error: "Unknown action" }, 400);

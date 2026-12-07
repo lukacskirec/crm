@@ -5,6 +5,7 @@ import { Eye, Printer, Send, X, Check, Mail, MessageSquare, ExternalLink, Loader
 import StepHead from "@/components/quote/StepHead";
 import { mediaUrl } from "@/lib/quoteBuilder";
 import { SHOW_OPTIONS, loadGallery, loadTemplates } from "@/lib/quotePresentation";
+import { emailStatus, sendEmail, EMAIL_REASON } from "@/lib/email";
 import { QuoteView, DEFAULT_SHOW } from "@/components/PublicQuote";
 import { moneyIn } from "@/lib/quoteMath";
 import { isManager } from "@/components/AppShell";
@@ -208,28 +209,45 @@ export default function ClientView({ q, set, canEdit, account, services, setting
       )}
       {review && (
         <ReviewSheet checks={checks} onClose={() => setReview(false)} onPreview={() => { setReview(false); setSheet("preview"); }}
-          onSend={async () => { setReview(false); await onSave("sent"); }} busy={busy} account={account} q={q}
+          onSend={async () => { setReview(false); await onSave("sent"); }} busy={busy} account={account} q={q} template={template}
           prepareTest={async () => { const saved = await onSave(); return saved && saved.token ? `${window.location.origin}/q/${saved.token}?test=1` : null; }} />
       )}
     </section>
   );
 }
 
-function ReviewSheet({ checks, onClose, onPreview, onSend, busy, account, q, prepareTest }) {
+function ReviewSheet({ checks, onClose, onPreview, onSend, busy, account, q, prepareTest, template }) {
   const blocking = checks.some((c) => !c.ok && !c.warn);
   const me = (account && account.user) || {};
-  const [test, setTest] = useState({ open: false, phone: (account && account.profile && account.profile.phone) || "", email: me.email || "", sms: true, mail: true, link: "", busy: false, sent: [], err: "" });
+  const [test, setTest] = useState({ open: false, phone: (account && account.profile && account.profile.phone) || "", email: me.email || "", sms: false, mail: true, link: "", busy: false, sent: [], err: "", mailErr: "" });
+  const [mailOk, setMailOk] = useState(null); // { ok, reason } — can the app send email itself?
+  useEffect(() => { if (test.open && !mailOk) emailStatus(account).then(setMailOk); }, [test.open, mailOk, account]);
   const company = (account && account.company && account.company.name) || "us";
   const first = String(q.client_name || "").trim().split(" ")[0] || "there";
   // exactly what the client gets (same wording as the real send), labelled as a test
   const clientText = (link) => `Hi ${first}, here's your quote from ${company}: ${link}`;
   const testText = (link) => `TEST (only you got this): ${clientText(link)}`;
-  async function ready() {
-    setTest((t) => ({ ...t, busy: true, err: "" }));
-    const link = await prepareTest();
-    setTest((t) => ({ ...t, busy: false, link: link || "", err: link ? "" : "Couldn't save the quote for a test. Check it and try again." }));
-  }
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(test.email).trim());
   const mark = (how) => setTest((t) => ({ ...t, sent: [...new Set([...t.sent, how])] }));
+  // one tap: save a test link, then email it from inside the app
+  async function sendTest() {
+    setTest((t) => ({ ...t, busy: true, err: "", mailErr: "" }));
+    const link = test.link || await prepareTest();
+    if (!link) { setTest((t) => ({ ...t, busy: false, err: "Couldn't save the quote for a test. Check it and try again." })); return; }
+    let mailErr = "";
+    let sent = test.sent;
+    if (test.mail && mailOk && mailOk.ok) {
+      const r = await sendEmail({
+        to: String(test.email).trim(), test: true,
+        subject: `Your quote from ${company}${q.title ? ` – ${q.title}` : ""}`,
+        text: `Hi ${first},\n\nHere's your quote from ${company}. Tap the button below to view it${q.status === "draft" ? ", pick any options" : ""} and approve it online.`,
+        button: { label: "View your quote", url: link },
+        logo: template && template.logo_path ? mediaUrl(template.logo_path) : "", color: (template && template.color) || "",
+      });
+      if (r.error) mailErr = r.error; else sent = [...new Set([...sent, "email"])];
+    }
+    setTest((t) => ({ ...t, busy: false, link, mailErr, sent }));
+  }
   return (
     <div className="dash-overlay" onClick={onClose}>
       <div className="dash-sheet glass" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Review and send">
@@ -245,27 +263,31 @@ function ReviewSheet({ checks, onClose, onPreview, onSend, busy, account, q, pre
           ) : (
             <>
               <div className="rs-test-top"><FlaskConical size={17} /><b className="grow">Send a test to me</b><button type="button" className="icon-plain" onClick={() => setTest({ ...test, open: false })} aria-label="Close test"><X size={16} /></button></div>
-              {!test.link ? (
-                <>
-                  <label className="rs-test-opt"><input type="checkbox" checked={test.sms} onChange={(e) => setTest({ ...test, sms: e.target.checked })} /> Text to
-                    <input type="tel" inputMode="tel" value={test.phone} onChange={(e) => setTest({ ...test, phone: e.target.value })} placeholder="Your mobile" aria-label="Your mobile" /></label>
-                  <label className="rs-test-opt"><input type="checkbox" checked={test.mail} onChange={(e) => setTest({ ...test, mail: e.target.checked })} /> Email to
-                    <input type="email" inputMode="email" value={test.email} onChange={(e) => setTest({ ...test, email: e.target.value })} placeholder="Your email" aria-label="Your email" /></label>
-                  <button type="button" className="primary-sm" disabled={test.busy || (!test.sms && !test.mail)} onClick={ready}>{test.busy ? <Loader2 size={15} className="spin" /> : <><FlaskConical size={15} /> Make test</>}</button>
-                  <small className="muted">Saves the quote, but doesn&rsquo;t mark it Sent or change anything the client sees.</small>
-                </>
-              ) : (
-                <>
-                  <p className="rs-test-msg">{testText(test.link)}</p>
-                  <div className="qshare-btns rs-test-btns">
-                    {test.sms && <a href={`sms:${String(test.phone).replace(/[^\d+]/g, "")}?&body=${encodeURIComponent(testText(test.link))}`} onClick={() => mark("text")}><MessageSquare size={20} /><span>Text it to me</span></a>}
-                    {test.mail && <a href={`mailto:${test.email}?subject=${encodeURIComponent(`TEST: Your quote from ${company}`)}&body=${encodeURIComponent(testText(test.link))}`} onClick={() => mark("email")}><Mail size={20} /><span>Email it to me</span></a>}
-                    <a href={test.link} target="_blank" rel="noreferrer" onClick={() => mark("opened")}><ExternalLink size={20} /><span>Open it</span></a>
-                  </div>
-                  {test.sent.length > 0 && <p className="rs-test-done"><Check size={15} /> Test {test.sent.includes("opened") && test.sent.length === 1 ? "opened" : "sent to you"}. When it looks right, send it to the client below.</p>}
-                  <small className="muted">Your phone&rsquo;s Messages or Mail opens with the test ready: press send. The test link shows &ldquo;Test copy&rdquo;, can&rsquo;t be approved, and doesn&rsquo;t count as the client opening it.</small>
-                </>
+              <label className="rs-test-opt"><input type="checkbox" checked={test.mail} onChange={(e) => setTest({ ...test, mail: e.target.checked })} /> Email to
+                <input type="email" inputMode="email" autoComplete="email" value={test.email} onChange={(e) => setTest({ ...test, email: e.target.value, sent: test.sent.filter((x) => x !== "email") })} placeholder="Your email" aria-label="Your email" /></label>
+              <label className="rs-test-opt"><input type="checkbox" checked={test.sms} onChange={(e) => setTest({ ...test, sms: e.target.checked })} /> Text to
+                <input type="tel" inputMode="tel" value={test.phone} onChange={(e) => setTest({ ...test, phone: e.target.value })} placeholder="Your mobile" aria-label="Your mobile" /></label>
+
+              {test.mail && mailOk && !mailOk.ok && (
+                <p className="rs-test-warn"><AlertTriangle size={14} /> <span>{EMAIL_REASON[mailOk.reason] || EMAIL_REASON.offline} {isManager(account)
+                  ? <a className="link" href="/settings#email">Connect email</a> : "Ask your manager to connect email."} Until then, use Open in Mail below.</span></p>
               )}
+
+              <button type="button" className="primary-sm rs-test-send" disabled={test.busy || (!test.sms && !test.mail) || (test.mail && !validEmail) || (test.mail && !mailOk)} onClick={sendTest}>
+                {test.busy ? <Loader2 size={15} className="spin" /> : <><Send size={15} /> {test.mail && mailOk && mailOk.ok ? (test.sent.includes("email") ? "Send the test email again" : "Send test email") : "Make test"}</>}
+              </button>
+              {test.mail && !validEmail && test.email && <small className="field-hint">That email address doesn&rsquo;t look right.</small>}
+              {test.sent.includes("email") && <p className="rs-test-done"><Check size={15} /> Test emailed to {String(test.email).trim()}. Check your inbox (and junk folder). When it looks right, send it to the client below.</p>}
+              {test.mailErr && <p className="auth-msg">{test.mailErr}</p>}
+
+              {test.link && (
+                <div className="qshare-btns rs-test-btns">
+                  {test.sms && <a href={`sms:${String(test.phone).replace(/[^\d+]/g, "")}?&body=${encodeURIComponent(testText(test.link))}`} onClick={() => mark("text")}><MessageSquare size={20} /><span>Text it to me</span></a>}
+                  {test.mail && !(mailOk && mailOk.ok) && <a href={`mailto:${test.email}?subject=${encodeURIComponent(`TEST: Your quote from ${company}`)}&body=${encodeURIComponent(testText(test.link))}`} onClick={() => mark("email-app")}><Mail size={20} /><span>Open in Mail</span></a>}
+                  <a href={test.link} target="_blank" rel="noreferrer" onClick={() => mark("opened")}><ExternalLink size={20} /><span>Open it</span></a>
+                </div>
+              )}
+              <small className="muted">Saves the quote, but doesn&rsquo;t mark it Sent or change anything the client sees. The test link shows &ldquo;Test copy&rdquo;, can&rsquo;t be approved, and doesn&rsquo;t count as the client opening it.{test.sms ? " Texts open your phone\u2019s Messages until texting is connected." : ""}</small>
               {test.err && <p className="auth-msg">{test.err}</p>}
             </>
           )}

@@ -2365,3 +2365,17 @@ html[data-themed] .fin-tiles > div, html[data-themed] .fin-tiles > a, html[data-
   background-color: var(--card-tint); border-color: var(--card-border); backdrop-filter: blur(var(--card-blur, 6px)) saturate(140%); -webkit-backdrop-filter: blur(var(--card-blur, 6px)) saturate(140%); }
 html[data-themed] .fin-rem-item, html[data-themed] .jp-final, html[data-themed] .jp-warn { backdrop-filter: blur(var(--card-blur, 6px)); -webkit-backdrop-filter: blur(var(--card-blur, 6px)); background-color: rgba(20,14,0,.55); }
 html[data-themed] .jp-final { background-color: rgba(0,30,10,.55); }
+
+/* Side-by-side fields: iPhone date/time boxes have a built-in minimum width that pushed them over the next field
+   (e.g. "Valid until" over "Currency"). Let both columns shrink and keep each box inside its own column. */
+.form-2 > .field, .form-2 > * { min-width: 0; }
+.form-2 input[type="date"], .form-2 input[type="time"], .field input[type="date"], .field input[type="time"] { min-width: 0; max-width: 100%; width: 100%; -webkit-appearance: none; appearance: none; display: block; text-align: left; min-height: 46px; }
+.field input[type="date"]::-webkit-date-and-time-value, .field input[type="time"]::-webkit-date-and-time-value { text-align: left; }
+.rs-test-opt input[type=tel], .rs-test-opt input[type=email] { font-size: 16px; } /* 16px stops iPhone zooming in */
+.rs-test-send { height: 44px; justify-content: center; }
+.rs-test-done { align-items: flex-start; }
+.rs-test-done svg { flex: none; margin-top: 2px; }
+.rs-test-warn { display: flex; gap: 6px; align-items: flex-start; margin: 0; padding: 8px 10px; border-radius: 10px; font-size: 13px; color: #fde68a; background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.35); }
+.rs-test-warn svg { flex: none; margin-top: 2px; }
+.rs-test-warn .link { font-weight: 700; }
+.rs-test-warn span { line-height: 1.45; } .rs-test-warn .link { display: inline; margin: 0; min-height: 0; height: auto; padding: 0; line-height: inherit; }

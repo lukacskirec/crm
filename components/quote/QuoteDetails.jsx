@@ -86,7 +86,7 @@ export default function QuoteDetails({ q, set, canEdit, account, services, setSe
         </div>
       </div>
 
-      <div className="form-2">
+      <div className="form-2 qd-pair">
         <label className="field"><span>Valid until</span>
           <input type="date" value={q.valid_until || ""} onChange={(e) => set({ valid_until: e.target.value })} disabled={!canEdit} /></label>
         <label className="field"><span>Currency</span>

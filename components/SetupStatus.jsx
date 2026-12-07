@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Loader2, CheckCircle2, AlertCircle, Sparkles, Database, RefreshCw, ExternalLink, ChevronDown } from "lucide-react";
+import { Loader2, CheckCircle2, AlertCircle, Sparkles, Database, RefreshCw, ExternalLink, ChevronDown, Mail } from "lucide-react";
+import { emailStatus, EMAIL_REASON } from "@/lib/email";
 import { isManager } from "@/components/AppShell";
 import { aiStatus, AI_REASON } from "@/lib/ai";
 import { checkDbUpdates } from "@/lib/dbUpdates";
@@ -14,15 +15,20 @@ export default function SetupStatus({ account }) {
   const [ai, setAi] = useState(null);
   const [db, setDb] = useState(null);
   const [openAi, setOpenAi] = useState(false);
+  const [mail, setMail] = useState(null);
+  const [openMail, setOpenMail] = useState(false);
   const [openDb, setOpenDb] = useState(false);
   const [busy, setBusy] = useState("");
   const checkAi = async () => { setBusy("ai"); setAi(await aiStatus(account, { fresh: true })); setBusy(""); };
+  const checkMail = async () => { setBusy("mail"); setMail(await emailStatus(account, { fresh: true })); setBusy(""); };
   const checkDb = async () => { setBusy("db"); setDb(await checkDbUpdates()); setBusy(""); };
   useEffect(() => {
     if (!allowed) return;
     aiStatus(account, { fresh: true }).then(setAi);
     checkDbUpdates().then((r) => { setDb(r); if (r.missing.length) setOpenDb(true); });
+    emailStatus(account, { fresh: true }).then(setMail);
     if (typeof window !== "undefined" && window.location.hash === "#ai") setOpenAi(true);
+    if (typeof window !== "undefined" && window.location.hash === "#email") { setOpenMail(true); setTimeout(() => { const el = document.getElementById("email"); if (el) el.scrollIntoView({ block: "center" }); }, 300); }
   }, [allowed, account]);
   if (!allowed) return null;
   const n = db ? db.missing.length : 0;
@@ -51,6 +57,32 @@ export default function SetupStatus({ account }) {
         </ol>
       )}
       {ai && !ai.ok && <button className="ghost-sm ss-again" onClick={checkAi} disabled={busy === "ai"}>{busy === "ai" ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Check again</button>}
+
+      {/* Email from inside the app */}
+      <div className={`ss-row ${mail ? (mail.ok ? (mail.domain ? "ok" : "") : "bad") : ""}`} id="email">
+        <Mail size={18} />
+        <div className="grow">
+          <b>Email</b>
+          <small>{!mail ? "Checking…" : mail.ok
+            ? (mail.domain ? "Connected. Test emails (and client emails as they're added) send from inside the app."
+              : "Connected, but only to your own email: until your website's domain is verified in Resend, email can only go to the address you signed up to Resend with. Tests to yourself work.")
+            : EMAIL_REASON[mail.reason] || EMAIL_REASON.offline}</small>
+        </div>
+        {mail && (mail.ok && mail.domain ? <CheckCircle2 size={18} className="ss-ok" /> : <button className="qb-mini" onClick={() => setOpenMail(!openMail)}>{mail.ok ? "Verify domain" : "How to connect"} <ChevronDown size={12} /></button>)}
+      </div>
+      {mail && !(mail.ok && mail.domain) && openMail && (
+        <ol className="ss-steps">
+          {mail.reason === "not_deployed" && (
+            <li>In Supabase, open <b>Edge Functions → Deploy a new function</b>, name it <code>email-send</code>, and paste the code from <a href={`${REPO}/supabase/functions/email-send/index.ts`} target="_blank" rel="noreferrer">supabase/functions/email-send/index.ts <ExternalLink size={11} /></a>.</li>
+          )}
+          {!mail.ok && <li>Sign up free at <a href="https://resend.com" target="_blank" rel="noreferrer">resend.com <ExternalLink size={11} /></a> with the email you want tests sent to, then open <b>API Keys → Create API key</b> and copy it.</li>}
+          {!mail.ok && <li>In Supabase, open <b>Edge Functions → Secrets</b>, add <code>RESEND_API_KEY</code> and paste the key.</li>}
+          <li>To email clients (not just yourself): in Resend open <b>Domains → Add domain</b>, enter your website (e.g. edenslandscapedesign.com) and add the records it shows in your website&rsquo;s DNS settings (Wix: Domains → Manage DNS records).</li>
+          <li>Once Resend says the domain is verified, add a Supabase secret <code>EMAIL_FROM</code> such as <code>Edens Sprinklers &lt;quotes@edenslandscapedesign.com&gt;</code>.</li>
+          <li>Come back here and tap <b>Check again</b>.</li>
+        </ol>
+      )}
+      {mail && !(mail.ok && mail.domain) && <button className="ghost-sm ss-again" onClick={checkMail} disabled={busy === "mail"}>{busy === "mail" ? <Loader2 size={14} className="spin" /> : <RefreshCw size={14} />} Check again</button>}
 
       {/* Database updates */}
       <div className={`ss-row ${db ? (n ? "bad" : "ok") : ""}`} id="database">

@@ -5,6 +5,7 @@ import { Loader2, Send, ShieldCheck, ShieldOff, ShieldAlert, MessageSquare, X, A
 import { supabase } from "@/lib/supabase";
 import { textingReady, sendText, loadTemplates, fillTemplate, CONSENT_HOW, consentHowLabel } from "@/lib/sms";
 import { ACTIVE_JOB } from "@/lib/clients";
+import { setupMsg } from "@/lib/dbUpdates";
 
 const day = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 const time = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
@@ -31,7 +32,7 @@ export default function ClientMessages({ account, client, jobs, canWrite, onClie
 
   async function load() {
     const { data, error } = await supabase.from("messages").select("*").eq("customer_id", client.id).order("created_at");
-    if (error) { setSetupErr(/messages|does not exist|schema cache/.test(error.message) ? "Run supabase/014_texting.sql in Supabase to turn on texting." : error.message); setMsgs([]); return; }
+    if (error) { setSetupErr(/messages|does not exist|schema cache/.test(error.message) ? setupMsg("014") : error.message); setMsgs([]); return; }
     setMsgs(data || []);
     if ((data || []).some((m) => m.direction === "in" && !m.read_at)) {
       await supabase.rpc("mark_messages_read", { p_customer: client.id });
@@ -185,7 +186,7 @@ function ConsentSheet({ client, onClose, onSaved }) {
     const p_how = choice === "yes" ? how : "";
     const { error } = await supabase.rpc("set_sms_consent", { p_customer: client.id, p_consent: choice, p_how });
     setBusy(false);
-    if (error) return setErr(/set_sms_consent|function/.test(error.message) ? "Run supabase/014_texting.sql in Supabase first." : error.message);
+    if (error) return setErr(/set_sms_consent|function/.test(error.message) ? setupMsg("014") : error.message);
     onSaved({ sms_consent: choice, sms_consent_how: p_how, sms_consent_at: new Date().toISOString() });
   }
 

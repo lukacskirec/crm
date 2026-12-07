@@ -11,6 +11,7 @@ import { quoteTotals, lineTotal, money, round2 } from "@/lib/quoteMath";
 import { INVOICE_VIEW, invoiceView, invoiceBalance, invoiceNumber, PAYMENT_METHODS, canManageMoney } from "@/lib/clients";
 import { todayISO } from "@/lib/dashboard";
 import { fireConfetti } from "@/lib/confetti";
+import { setupMsg } from "@/lib/dbUpdates";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const inDays = (n) => todayISO(new Date(Date.now() + n * 86400000));
@@ -128,7 +129,7 @@ export default function InvoiceEditor({ id }) {
       : await supabase.from("invoices").insert({ ...row, company_id: account.company.id, created_by: account.user.id }).select("*").single();
     setBusy(false);
     if (res.error) {
-      return setMsg(/column|items|customer_id|number/.test(res.error.message) ? "Run supabase/011_clients.sql in Supabase first." : res.error.message);
+      return setMsg(/column|items|customer_id|number/.test(res.error.message) ? setupMsg("011") : res.error.message);
     }
     setInv({ ...inv, ...res.data, items: res.data.items || [] });
     setMsg(status === "sent" ? "Marked as sent." : "Saved.");
@@ -140,7 +141,7 @@ export default function InvoiceEditor({ id }) {
       company_id: account.company.id, invoice_id: inv.id, created_by: account.user.id,
       amount: p.amount, paid_on: p.paidOn, method: p.method, note: p.note || "",
     });
-    if (error) return /payments/.test(error.message) ? "Run supabase/011_clients.sql in Supabase first." : error.message;
+    if (error) return /payments/.test(error.message) ? setupMsg("011") : error.message;
     const { data } = await supabase.from("invoices").select("*").eq("id", inv.id).single();
     if (data) setInv({ ...inv, ...data, items: data.items || [] });
     await loadPayments(inv.id);

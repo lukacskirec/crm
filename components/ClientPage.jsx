@@ -36,6 +36,7 @@ import {
 import { money } from "@/lib/quoteMath";
 import { uploadPropertyPhoto, removePropertyPhoto, photoUrls } from "@/lib/photos";
 import { formatJobDay } from "@/components/SchedulePage";
+import { setupMsg } from "@/lib/dbUpdates";
 
 export default function ClientPage({ id }) {
   const account = useAccount();
@@ -152,7 +153,7 @@ export default function ClientPage({ id }) {
     setC((x) => ({ ...x, tags }));
     if (!cloud) return localUpdate("customers", id, { tags });
     const { error } = await supabase.from("customers").update({ tags, updated_at: new Date().toISOString() }).eq("id", id);
-    if (error) setMsg(/tags|column/.test(error.message) ? "Run supabase/013_tags_rebook.sql in Supabase to save tags." : error.message);
+    if (error) setMsg(/tags|column/.test(error.message) ? setupMsg("013") : error.message);
   }
 
   const workCount = (prices ? quotes.length : 0) + jobs.length + (money_ ? invoices.length : 0);
@@ -487,7 +488,7 @@ function PropertyForm({ account, customerId, initial, urls, onClose, onSaved }) 
       }
       onSaved();
     } catch (e2) {
-      setErr(/properties|bucket|storage/i.test(e2.message || "") ? `${e2.message}. Run supabase/011_clients.sql in Supabase.` : e2.message);
+      setErr(/properties|bucket|storage/i.test(e2.message || "") ? setupMsg("011") : e2.message);
       setBusy(false);
     }
   }

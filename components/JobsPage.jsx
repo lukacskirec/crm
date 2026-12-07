@@ -13,6 +13,7 @@ import { JobForm, RescheduleSheet, formatJobDay, formatJobTime } from "@/compone
 import { JOB_STATUSES, JOB_STATUS_BY_KEY, ACTIVE_JOB, matches, canSeePrices, canManageMoney } from "@/lib/clients";
 import { rebookList } from "@/lib/timeline";
 import { money } from "@/lib/quoteMath";
+import { setupMsg } from "@/lib/dbUpdates";
 
 const FILTERS = [...JOB_STATUSES.map(({ key, label }) => ({ key, label })), { key: "rebook", label: "Rebook" }];
 
@@ -117,7 +118,7 @@ export default function JobsPage() {
       localInsert("jobs", form);
     } else {
       const { error } = await supabase.from("jobs").insert({ ...form, company_id: account.company.id, created_by: me });
-      if (error) return /status|scheduled_on/.test(error.message) ? "Run supabase/011_clients.sql in Supabase to use the new job statuses." : error.message;
+      if (error) return /status|scheduled_on/.test(error.message) ? setupMsg("011") : error.message;
     }
     setAdding(null);
     router.replace("/jobs");
@@ -137,7 +138,7 @@ export default function JobsPage() {
     }
     const { error } = await supabase.from("jobs").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", job.id);
     if (error) {
-      setMsg(/check constraint|status/.test(error.message) ? "Run supabase/011_clients.sql in Supabase to use the new job statuses." : error.message);
+      setMsg(/check constraint|status/.test(error.message) ? setupMsg("011") : error.message);
       load();
     }
   }

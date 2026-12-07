@@ -5,6 +5,7 @@ import { Loader2, Plus, Trash2, MessageSquareText } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { isManager } from "@/components/AppShell";
 import { loadTemplates } from "@/lib/sms";
+import { setupMsg } from "@/lib/dbUpdates";
 
 // Owners and managers edit the quick replies shown above the text box ({first}, {name}, {company} get filled in).
 export default function TemplateSettings({ account }) {
@@ -27,7 +28,7 @@ export default function TemplateSettings({ account }) {
     const del = await supabase.from("sms_templates").delete().eq("company_id", account.company.id);
     if (del.error) {
       setBusy(false);
-      return setMsg(/sms_templates|does not exist|schema cache/.test(del.error.message) ? "Run supabase/014_texting.sql in Supabase first." : del.error.message);
+      return setMsg(/sms_templates|does not exist|schema cache/.test(del.error.message) ? setupMsg("014") : del.error.message);
     }
     if (clean.length) {
       const { error } = await supabase.from("sms_templates").insert(clean.map((r, i) => ({ ...r, sort: i, company_id: account.company.id })));

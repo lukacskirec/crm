@@ -33,6 +33,7 @@ import {
   loadQuoteSettings, saveQuoteSettings, loadServices, loadSalespeople, loadQuoteMemory, readColumns, addDays, QUOTE_DEFAULTS,
 } from "@/lib/quoteBuilder";
 import { fireConfetti } from "@/lib/confetti";
+import { setupMsg, setupNote } from "@/lib/dbUpdates";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -283,17 +284,17 @@ export default function QuoteEditor({ id }) {
     if (isNew || !q.id) {
       const ins = (r) => supabase.from("quotes").insert({ ...r, company_id: account.company.id, created_by: account.user.id, pin_id: q.pin_id || null }).select("*").single();
       let { data, error } = await ins(row);
-      if (needsSchedSql(error)) { const { payment_schedule: _p, ...r } = row; ({ data, error } = await ins(r)); note = " (run supabase/029_payment_schedule.sql to keep the payment schedule)"; }
-      if (needsCostSql(error)) { ({ data, error } = await ins(noCosts)); note = " (run supabase/022_quote_costs_templates.sql to keep internal costs)"; }
-      if (needsSql(error)) { ({ data, error } = await ins(oldRow)); note = " (run supabase/017_quote_builder.sql to keep the new details)"; }
+      if (needsSchedSql(error)) { const { payment_schedule: _p, ...r } = row; ({ data, error } = await ins(r)); note = setupNote("029"); }
+      if (needsCostSql(error)) { ({ data, error } = await ins(noCosts)); note = setupNote("022"); }
+      if (needsSql(error)) { ({ data, error } = await ins(oldRow)); note = setupNote("017"); }
       if (error) { setBusy(false); return setMsg(error.message); }
       saved = data;
     } else {
       const upd = (r) => supabase.from("quotes").update(r).eq("id", q.id).select("*").single();
       let { data, error } = await upd(row);
-      if (needsSchedSql(error)) { const { payment_schedule: _p, ...r } = row; ({ data, error } = await upd(r)); note = " (run supabase/029_payment_schedule.sql to keep the payment schedule)"; }
-      if (needsCostSql(error)) { ({ data, error } = await upd(noCosts)); note = " (run supabase/022_quote_costs_templates.sql to keep internal costs)"; }
-      if (needsSql(error)) { ({ data, error } = await upd(oldRow)); note = " (run supabase/017_quote_builder.sql to keep the new details)"; }
+      if (needsSchedSql(error)) { const { payment_schedule: _p, ...r } = row; ({ data, error } = await upd(r)); note = setupNote("029"); }
+      if (needsCostSql(error)) { ({ data, error } = await upd(noCosts)); note = setupNote("022"); }
+      if (needsSql(error)) { ({ data, error } = await upd(oldRow)); note = setupNote("017"); }
       if (error) { setBusy(false); return setMsg(error.message); }
       saved = data;
     }
@@ -349,7 +350,7 @@ export default function QuoteEditor({ id }) {
     const items = (q.items || []).map(({ _linkOpen, ...it }) => ({ ...it, links: linksOf(it).filter((x) => x.trim()) }));
     const data = { title: q.title || "", description: q.description || "", notes: q.notes || "", terms: q.terms || "", items, costs: q.costs || {}, markup: q.markup ?? null, payment_schedule: cleanSchedule(q.payment_schedule) };
     const { data: row, error } = await supabase.from("quote_starters").insert({ company_id: account.company.id, created_by: account.user.id, name, service: q.service || "", data }).select("*").single();
-    if (error) return setMsg(/quote_starters|schema cache|does not exist/.test(error.message || "") ? "Run supabase/022_quote_costs_templates.sql in Supabase first." : error.message);
+    if (error) return setMsg(/quote_starters|schema cache|does not exist/.test(error.message || "") ? setupMsg("022") : error.message);
     setStarters((all) => [...all, { ...row, canDelete: true }].sort((a, b) => a.name.localeCompare(b.name)));
     setTplName(null);
     setMsg(`Saved as template “${name}”.`);
@@ -428,7 +429,7 @@ export default function QuoteEditor({ id }) {
       };
       let { data: job, error } = await supabase.from("jobs").insert(row).select("id").single();
       if (error && /items|property_id|status|scheduled_on/.test(error.message || "")) {
-        throw new Error("Run supabase/011_clients.sql in Supabase first, then try again.");
+        throw new Error(setupMsg("011"));
       }
       if (error) throw error;
       fireConfetti({ count: 120 });

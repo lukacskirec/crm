@@ -13,6 +13,7 @@ import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from 
 import { loadCounts } from "@/lib/clients";
 import { accessFor, readPreview, writePreview, PLAN_BY_KEY, TOOLS } from "@/lib/plans";
 import CrewlyLogo from "@/components/CrewlyLogo";
+import { setViewerRole } from "@/lib/dbUpdates";
 
 export const PAGE_ICONS = {
   dashboard: LayoutGrid,
@@ -144,6 +145,8 @@ export default function AppShell({ children }) {
   // Little count badges in the sidebar (open quotes, active jobs, unpaid invoices).
   useEffect(() => {
     if (!account || account.mode !== "cloud" || !account.company) return;
+    // "needs a database update" messages read differently for owners/managers and everyone else
+    setViewerRole(account && account.profile ? account.profile.role || "owner" : "owner");
     loadCounts(account).then(setCounts).catch(() => {});
     if (account && account.mode === "cloud" && !isManager(account)) {
       supabase.from("company_settings").select("calendar").eq("company_id", account.company.id).maybeSingle()

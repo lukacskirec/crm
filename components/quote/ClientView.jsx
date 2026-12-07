@@ -6,6 +6,7 @@ import StepHead from "@/components/quote/StepHead";
 import { mediaUrl } from "@/lib/quoteBuilder";
 import { SHOW_OPTIONS, loadGallery, loadTemplates } from "@/lib/quotePresentation";
 import { emailStatus, sendEmail, EMAIL_REASON } from "@/lib/email";
+import EmailButton from "@/components/EmailButton";
 import { QuoteView, DEFAULT_SHOW } from "@/components/PublicQuote";
 import { moneyIn } from "@/lib/quoteMath";
 import { isManager } from "@/components/AppShell";
@@ -19,6 +20,7 @@ export default function ClientView({ q, set, canEdit, account, services, setting
   const [gallery, setGallery] = useState([]);
   const [templates, setTemplates] = useState([]);
   const [sheet, setSheet] = useState(null); // preview | test | review | print
+  const [testTo, setTestTo] = useState((account && account.user && account.user.email) || "");
   const [link, setLink] = useState("");
   const Tools = TextTools || (() => null);
   const company = (account.company && account.company.name) || "Your company";
@@ -192,8 +194,15 @@ export default function ClientView({ q, set, canEdit, account, services, setting
             <h2>Send a test to yourself</h2>
             <p className="muted">This link shows the quote exactly as your client will see it, marked as a preview. It can&rsquo;t be approved until you send it for real.</p>
             <div className="invite-link"><code>{link}</code></div>
+            <label className="field qshare-to"><span>Send the test to</span>
+              <input type="email" inputMode="email" autoComplete="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="Your email" /></label>
             <div className="qshare-btns">
-              <a href={`mailto:${(account.user && account.user.email) || ""}?subject=${encodeURIComponent(`TEST: quote for ${q.client_name || "client"}`)}&body=${encodeURIComponent(`Test of the quote for ${q.client_name}: ${link}`)}`}><Mail size={20} /><span>Email me</span></a>
+              <EmailButton account={account} to={testTo.trim()} test sentLabel="Emailed"
+                subject={`Your quote from ${company}${q.title ? ` – ${q.title}` : ""}`}
+                text={`Hi ${String(q.client_name || "").trim().split(" ")[0] || "there"},\n\nHere's your quote from ${company}. Tap the button below to view it and approve it online.`}
+                button={{ label: "View your quote", url: link }} logo={template && template.logo_path ? mediaUrl(template.logo_path) : ""} color={(template && template.color) || ""}>
+                <Mail size={20} /><span>Email me</span>
+              </EmailButton>
               <a href={`sms:?&body=${encodeURIComponent(`Test quote: ${link}`)}`}><MessageSquare size={20} /><span>Text me</span></a>
               <a href={link} target="_blank" rel="noreferrer"><ExternalLink size={20} /><span>Open</span></a>
             </div>

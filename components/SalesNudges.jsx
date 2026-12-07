@@ -6,6 +6,7 @@ import { MessageSquare, Mail, Check, Star, Send, ChevronDown } from "lucide-reac
 import { useAccount, canWriteWork } from "@/components/AppShell";
 import { moneyIn } from "@/lib/quoteMath";
 import { loadSales, loadFollowUps, markFollowedUp, loadReviewAsks, markReviewAsked, fill, smsHref, mailHref } from "@/lib/sales";
+import EmailButton from "@/components/EmailButton";
 
 const first = (n) => String(n || "there").trim().split(" ")[0] || "there";
 
@@ -45,7 +46,7 @@ export default function SalesNudges({ only }) {
                   <li key={q.id}>
                     <Link href={`/quotes/${q.id}`} className="grow sn-main"><b>{q.client_name}</b><small>{q.why} · {moneyIn(q.total, q.currency || "CAD")}</small></Link>
                     {q.phone && <a className="sn-btn" href={smsHref(q.phone, text)} onClick={done} aria-label={`Text ${q.client_name}`}><MessageSquare size={16} /></a>}
-                    {q.email && <a className="sn-btn" href={mailHref(q.email, `Your quote from ${company}`, text)} onClick={done} aria-label={`Email ${q.client_name}`}><Mail size={16} /></a>}
+                    {q.email && <EmailButton account={account} className="sn-btn" to={q.email} subject={`Your quote from ${company}`} text={text} onSent={done} labelled={false} ariaLabel={`Email ${q.client_name}`}><Mail size={16} /></EmailButton>}
                     <button className="sn-btn" onClick={done} aria-label="Done, hide for 3 days"><Check size={16} /></button>
                   </li>
                 );
@@ -67,7 +68,7 @@ export default function SalesNudges({ only }) {
                   <li key={j.id}>
                     <Link href={`/jobs/${j.id}`} className="grow sn-main"><b>{j.client.name}</b><small>Finished {new Date(j.completed_at).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}</small></Link>
                     {canText && <a className="sn-btn" href={smsHref(j.client.phone, text)} onClick={done} aria-label={`Text ${j.client.name}`}><MessageSquare size={16} /></a>}
-                    {j.client.email && <a className="sn-btn" href={mailHref(j.client.email, `Thanks from ${company}`, text)} onClick={done} aria-label={`Email ${j.client.name}`}><Mail size={16} /></a>}
+                    {j.client.email && <EmailButton account={account} className="sn-btn" to={j.client.email} subject={`Thanks from ${company}`} text={text} onSent={done} labelled={false} ariaLabel={`Email ${j.client.name}`}><Mail size={16} /></EmailButton>}
                     <button className="sn-btn" onClick={done} aria-label="Already asked"><Check size={16} /></button>
                   </li>
                 );

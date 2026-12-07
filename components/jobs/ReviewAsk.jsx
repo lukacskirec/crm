@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Star, MessageSquare, Mail, Check } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { loadSales, fill, smsHref, mailHref, markReviewAsked } from "@/lib/sales";
+import EmailButton from "@/components/EmailButton";
 
 // On a finished job: ask the client for a Google review from your own phone.
 export default function ReviewAsk({ account, job }) {
@@ -25,7 +26,7 @@ export default function ReviewAsk({ account, job }) {
       <p className="muted small">{asked ? "You've asked this client. You can send it again if needed." : "Happy client? One tap opens your phone with the message ready."}</p>
       <div className="row-actions" style={{ justifyContent: "flex-start" }}>
         {c.phone && c.sms_consent !== "no" && <a className="ghost-sm" href={smsHref(c.phone, text)} onClick={done}><MessageSquare size={15} /> Text</a>}
-        {c.email && <a className="ghost-sm" href={mailHref(c.email, `Thanks from ${company}`, text)} onClick={done}><Mail size={15} /> Email</a>}
+        {c.email && <EmailButton account={account} className="ghost-sm" to={c.email} subject={`Thanks from ${company}`} text={text} onSent={done} sentLabel="Emailed"><Mail size={15} /> Email</EmailButton>}
       </div>
     </section>
   );

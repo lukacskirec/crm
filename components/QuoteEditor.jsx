@@ -3,6 +3,7 @@
 import { DoNotServiceWarning } from "@/components/Tags";
 import { quoteItemsFromDesign } from "@/lib/designs";
 import { useEffect, useMemo, useState } from "react";
+import EmailButton from "@/components/EmailButton";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft, Loader2, Plus, Trash2, Send, Copy, Check, MessageSquare, Mail, ExternalLink,
@@ -631,7 +632,12 @@ export default function QuoteEditor({ id }) {
             <div className="qshare-btns">
               <button onClick={copy}>{copied ? <Check size={20} /> : <Copy size={20} />}<span>{copied ? "Copied" : "Copy link"}</span></button>
               <a href={`sms:${q.phone || ""}?&body=${encodeURIComponent(shareText)}`}><MessageSquare size={20} /><span>Text</span></a>
-              <a href={`mailto:${q.email || ""}?subject=${encodeURIComponent(`Your quote from ${(account.company && account.company.name) || "us"}`)}&body=${encodeURIComponent(shareText)}`}><Mail size={20} /><span>Email</span></a>
+              <EmailButton account={account} to={q.email || ""} sentLabel="Emailed"
+                subject={`Your quote from ${(account.company && account.company.name) || "us"}${q.title ? ` – ${q.title}` : ""}`}
+                text={`Hi ${first},\n\nHere's your quote from ${(account.company && account.company.name) || "us"}. Tap the button below to view it and approve it online.`}
+                button={{ label: "View your quote", url: link }}>
+                <Mail size={20} /><span>Email</span>
+              </EmailButton>
               <a href={link} target="_blank" rel="noreferrer"><ExternalLink size={20} /><span>Preview</span></a>
             </div>
             {q.phone && <p className="muted small">Texting goes to {q.phone}.</p>}

@@ -11,7 +11,7 @@ import {
 
 const TL_ICONS = {
   client: UserPlus, quote_draft: PenLine, quote_sent: Send, quote_viewed: Eye, quote_approved: CheckCircle2, quote_declined: XCircle,
-  job_scheduled: CalendarCheck, job_added: CalendarPlus, job_done: BadgeCheck, invoice_sent: Receipt, payment: DollarSign, note: StickyNote,
+  job_scheduled: CalendarCheck, job_added: CalendarPlus, job_done: BadgeCheck, invoice_sent: Receipt, payment: DollarSign, note: StickyNote, confirmation: Send,
 };
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
@@ -29,6 +29,7 @@ import { textingReady } from "@/lib/sms";
 import { useTags, TagChips, TagPicker, DoNotServiceWarning } from "@/components/Tags";
 import { isDoNotService } from "@/lib/tags";
 import { buildTimeline, timelineWhen } from "@/lib/timeline";
+import { loadClientConfirmations } from "@/lib/confirmations";
 import {
   quoteView, QUOTE_VIEW, JOB_STATUS_BY_KEY, invoiceView, INVOICE_VIEW, invoiceBalance, invoiceNumber,
   canSeePrices, canManageMoney, clientStatus,
@@ -55,6 +56,7 @@ export default function ClientPage({ id }) {
   const [tab, setTab] = useState("overview");
   const [payments, setPayments] = useState([]);
   const [noteRows, setNoteRows] = useState([]);
+  const [confirms, setConfirms] = useState([]);
   const [tagging, setTagging] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const tagList = useTags(account);
@@ -95,6 +97,7 @@ export default function ClientPage({ id }) {
     const ur = await supabase.from("messages").select("id", { count: "exact", head: true }).eq("customer_id", id).eq("direction", "in").is("read_at", null);
     setUnread(ur.error ? 0 : ur.count || 0);
     setNoteRows(nt.error ? [] : nt.data || []);
+    setConfirms(await loadClientConfirmations(id));
     setProps(p.data || []);
     setQuotes(qu.data || []);
     setJobs(j.data || []);
@@ -147,7 +150,7 @@ export default function ClientPage({ id }) {
   const status = clientStatus({ quotes, jobs, invoices });
   const lastDone = jobs.filter((j) => j.status === "done")
     .sort((a, b) => new Date(b.completed_at || b.updated_at || b.created_at) - new Date(a.completed_at || a.updated_at || a.created_at))[0];
-  const timeline = buildTimeline({ client: c, quotes, jobs, invoices, payments, notes: noteRows, prices, money_: money_ && cloud });
+  const timeline = buildTimeline({ client: c, quotes, jobs, invoices, payments, notes: noteRows, confirmations: confirms, prices, money_: money_ && cloud });
 
   async function saveTags(tags) {
     setC((x) => ({ ...x, tags }));

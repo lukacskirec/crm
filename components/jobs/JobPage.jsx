@@ -15,6 +15,7 @@ import JobPhotos from "@/components/jobs/JobPhotos";
 import JobChecklist from "@/components/jobs/JobChecklist";
 import ReviewAsk from "@/components/jobs/ReviewAsk";
 import PlanSuggest from "@/components/jobs/PlanSuggest";
+import JobConfirm from "@/components/jobs/JobConfirm";
 import { loadServices } from "@/lib/quoteBuilder";
 
 // One job: details for everyone, and a Profitability tab for owners and managers.
@@ -52,6 +53,8 @@ export default function JobPage({ id }) {
           <h1>{job.customer_name || "Job"}</h1>
           {job.service && <p className="muted" style={{ margin: 0 }}>{job.service}</p>}
           <StatusPill label={st.label} hue={st.hue} />
+          <JobConfirm account={account} job={job} serviceLabel={(services.find((x) => x.key === job.service) || {}).label || job.service}
+            onChange={(patch) => setJob((j) => ({ ...j, ...patch }))} />
         </div>
         <div className="chead-btns"><button className="ghost-sm" onClick={() => setReceipt(true)}><Camera size={16} /> Receipt</button></div>
       </header>

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  Loader2, ChevronLeft, ChevronRight, Filter, X, Inbox, Undo2, AlertTriangle, MapPin, Clock, Users, Check, Navigation, ExternalLink, User,
+  Loader2, ChevronLeft, ChevronRight, Filter, X, Inbox, Undo2, AlertTriangle, MapPin, Clock, Users, Check, Navigation, ExternalLink, User, Send, CheckCircle2,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAccount, isManager, useShell } from "@/components/AppShell";
@@ -19,11 +19,17 @@ import {
 } from "@/lib/calendarMath";
 import { loadRange, loadUnscheduled, saveJob, snapshot, crewColor, onTheWay, markDone, loadCalendarSettings } from "@/lib/calendar";
 import { setupMsg } from "@/lib/dbUpdates";
+import ConfirmSheet, { ConfirmTag } from "@/components/calendar/ConfirmSheet";
+import BulkConfirm from "@/components/calendar/BulkConfirm";
+import { loadConfirmState, sendingReady } from "@/lib/confirmations";
+import { confirmState, canConfirm } from "@/lib/confirmMath";
+import { loadServices } from "@/lib/quoteBuilder";
 
 const VIEWS = [["month", "Month"], ["week", "Week"], ["day", "Day"], ["list", "List"]];
 const HOURS = Array.from({ length: 15 }, (_, i) => i + 6); // 6 am – 8 pm
 const SLOT = 52; // px per hour
-const svcLabel = (k) => (SERVICE_BY_KEY[k] || {}).label || (k && !String(k).startsWith("custom:") ? k : "");
+let customLabels = {};
+const svcLabel = (k) => (SERVICE_BY_KEY[k] || {}).label || customLabels[k] || (k && !String(k).startsWith("custom:") ? k : "");
 const hhmm = (t) => (t ? String(t).slice(0, 5) : "");
 const mins = (t) => { if (!t) return null; const [h, m] = String(t).split(":").map(Number); return h * 60 + m; };
 const fromMins = (n) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
@@ -57,6 +63,14 @@ export default function CalendarPage() {
   const dragRef = useRef(null);
   const suppressClick = useRef(0);
   const undoTimer = useRef(null);
+  const [cal, setCal] = useState({});
+  const [confirmOn, setConfirmOn] = useState(true); // false until database update 034 is run
+  const [ready, setReady] = useState({ sms: false, email: false });
+  const [confirmJob, setConfirmJob] = useState(null);
+  const [bulk, setBulk] = useState(null); // snapshot of tomorrow's jobs to confirm
+  const role = account && account.profile ? account.profile.role : null;
+  const canSend = (j) => confirmOn && canConfirm(role, j, account && account.user && account.user.id, !!(cal.confirm && cal.confirm.crew));
+  const officeSender = !role || ["owner", "manager", "rep"].includes(role);
 
 
   // what range is on screen
@@ -71,14 +85,17 @@ export default function CalendarPage() {
     const r = await loadRange(range[0], range[1]);
     setMissing(r.missing);
     if (r.error && !r.missing) setMsg(r.error);
-    setJobs(r.jobs);
+    const c = await loadConfirmState(r.jobs.map((j) => j.id));
+    setConfirmOn(c.ready);
+    setJobs(r.jobs.map((j) => ({ ...j, ...(c.byId[j.id] || {}) })));
     if (manager) loadUnscheduled().then(setUnsched);
   }, [range, manager]);
 
   useEffect(() => {
     if (!cloud) return;
-    if (manager) setAllowed(true);
-    else loadCalendarSettings(account).then(({ cal }) => setAllowed(!!cal.employees));
+    loadCalendarSettings(account).then(({ cal: c }) => { setCal(c || {}); setAllowed(manager || !!(c && c.employees)); });
+    sendingReady(account).then(setReady);
+    loadServices(account).then((list) => { customLabels = Object.fromEntries(list.filter((x) => x.custom).map((x) => [x.key, x.label])); });
     supabase.from("profiles").select("id, full_name, role").eq("company_id", account.company.id).order("full_name").then(({ data }) => setTeam(data || []));
   }, [cloud, manager, account]);
   useEffect(() => { if (cloud && allowed) { setJobs(null); load(); } }, [cloud, allowed, load]);
@@ -100,6 +117,22 @@ export default function CalendarPage() {
   const shown = useMemo(() => (jobs || []).filter((j) =>
     (!f.crew || (j.crew_ids || []).includes(f.crew)) && (!f.service || j.service === f.service) && (!f.status || j.status === f.status)), [jobs, f]);
   const services = useMemo(() => [...new Set((jobs || []).map((j) => j.service).filter(Boolean))], [jobs]);
+  // after a confirmation is sent: update the job everywhere it's on screen
+  const patchJob = (id, patch) => {
+    setJobs((list) => (list || []).map((j) => (j.id === id ? { ...j, ...patch } : j)));
+    setEdit((e) => (e && e.id === id ? { ...e, ...patch } : e));
+    setConfirmJob((e) => (e && e.id === id ? { ...e, ...patch } : e));
+    setBulk((b) => (b ? { ...b, jobs: b.jobs.map((j) => (j.id === id ? { ...j, ...patch } : j)) } : b));
+  };
+  async function openBulk() {
+    const day = addDays(today, 1);
+    const r = await loadRange(day, day);
+    const c = await loadConfirmState(r.jobs.map((j) => j.id));
+    if (!c.ready) { setMsg(setupMsg("034")); return; }
+    const list = r.jobs.map((j) => ({ ...j, ...(c.byId[j.id] || {}) }))
+      .filter((j) => j.customer_id && !["done", "cancelled"].includes(j.status) && confirmState(j) !== "confirmed");
+    setBulk({ day: dayName(day, { weekday: "long", month: "long", day: "numeric" }), jobs: list });
+  }
 
   // ---------- saving a move (with crew clash check and undo) ----------
   async function commit(job, patch, { force = false } = {}) {
@@ -273,6 +306,9 @@ export default function CalendarPage() {
       )}
       {missing && <p className="auth-msg">Multi-day jobs and drag-to-stretch aren&rsquo;t switched on yet. {setupMsg("026")}</p>}
       {msg && <p className="auth-msg" onClick={() => setMsg("")}>{msg}</p>}
+      {officeSender && (view === "day" || view === "week") && (
+        <div className="cf-bulkbar"><button className="ghost-sm" onClick={openBulk}><Send size={15} /> Confirm tomorrow&rsquo;s jobs</button></div>
+      )}
       {manager && view !== "list" && <p className="muted small cal-hint">{typeof window !== "undefined" && "ontouchstart" in window ? "Press and hold a job to move it. Hold its right edge to stretch it." : "Drag a job to move it. Drag its right edge to stretch it."}</p>}
 
       <div className="cal-body">
@@ -299,7 +335,7 @@ export default function CalendarPage() {
                       {bars.filter((b) => b.lane < 4).map((b) => (
                         <div key={b.job.id} {...barProps(b.job)} data-cont={`${b.contLeft ? "l" : ""}${b.contRight ? "r" : ""}`}
                           style={{ ...barProps(b.job).style, gridColumn: `${b.col + 1} / span ${b.span}`, gridRow: b.lane + 2 }}>
-                          <span className="cal-bar-t">{b.job.start_time && !b.contLeft ? `${formatJobTime(b.job.start_time)} ` : ""}{b.job.customer_name || "Job"}</span>
+                          <span className="cal-bar-t">{confirmState(b.job) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{b.job.start_time && !b.contLeft ? `${formatJobTime(b.job.start_time)} ` : ""}{b.job.customer_name || "Job"}</span>
                           {!b.contRight && <Resize j={b.job} />}
                         </div>
                       ))}
@@ -382,8 +418,13 @@ export default function CalendarPage() {
       )}
 
       {edit && <EditSheet job={edit} team={team} manager={manager} account={account} onClose={() => setEdit(null)}
+        canSend={canSend(edit)} confirmOn={confirmOn} officeSender={officeSender} onConfirm={() => setConfirmJob(edit)}
         onSave={async (patch) => { const j = edit; setEdit(null); await commit(j, patch); }}
         onChanged={() => { setEdit(null); load(); }} />}
+      {confirmJob && <ConfirmSheet job={confirmJob} account={account} confirm={cal.confirm} serviceLabel={svcLabel(confirmJob.service)} ready={ready}
+        onClose={() => setConfirmJob(null)} onSent={(patch) => patchJob(confirmJob.id, patch)} />}
+      {bulk && <BulkConfirm day={bulk.day} jobs={bulk.jobs} account={account} confirm={cal.confirm} svcLabel={svcLabel} ready={ready}
+        onClose={() => setBulk(null)} onSent={patchJob} />}
     </div>
   );
 }
@@ -405,6 +446,7 @@ function JobRow({ j, d, team, onClick }) {
       <span className="grow">{j.customer_name || "Job"}
         <small className="muted"> · {svcLabel(j.service) || st.label}{j.start_time ? ` · ${formatJobTime(j.start_time)}` : ""}{s.days > 1 ? ` · day ${diffDays(s.start, d) + 1} of ${s.days}` : ""}{(j.crew_ids || []).length ? ` · ${(j.crew_ids || []).map((id) => ((team.find((t) => t.id === id) || {}).full_name || "").split(" ")[0]).filter(Boolean).join(", ")}` : ""}</small>
       </span>
+      <ConfirmTag job={j} compact />
       <small className="cal-st" style={{ color: st.hue }}>{st.label}</small>
     </li>
   );
@@ -426,7 +468,7 @@ function TimeGrid({ days, jobs, today, previewDays, preview, barProps, Resize, o
         {days.map((d, i) => <div key={d} data-day={d} className={`cal-tg-allcell${previewDays.has(d) && !(preview && preview.start_time) ? " drop" : ""}`} style={{ gridColumn: i + 2, gridRow: `1 / span ${lanes}` }} />)}
         {bars.map((b) => (
           <div key={b.job.id} {...barProps(b.job)} style={{ ...barProps(b.job).style, gridColumn: `${b.col + 2} / span ${b.span}`, gridRow: b.lane + 1 }}>
-            <span className="cal-bar-t">{b.job.customer_name || "Job"}</span>{!b.contRight && <Resize j={b.job} />}
+            <span className="cal-bar-t">{confirmState(b.job) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{b.job.customer_name || "Job"}</span>{!b.contRight && <Resize j={b.job} />}
           </div>
         ))}
       </div>
@@ -453,7 +495,7 @@ function TimeGrid({ days, jobs, today, previewDays, preview, barProps, Resize, o
               {placed.map(({ j, st, en, c }) => (
                 <div key={j.id} {...barProps(j)} className={`${barProps(j).className} cal-timed`}
                   style={{ ...barProps(j).style, top: Math.max(0, ((st - 360) / 60) * SLOT), height: Math.max(24, ((en - st) / 60) * SLOT - 2), left: `${(c / cols.length) * 100}%`, width: `${100 / cols.length}%` }}>
-                  <span className="cal-bar-t">{formatJobTime(j.start_time)} {j.customer_name || "Job"}</span>
+                  <span className="cal-bar-t">{confirmState(j) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{formatJobTime(j.start_time)} {j.customer_name || "Job"}</span>
                   <small>{svcLabel(j.service)}</small>
                   <Resize j={j} />
                 </div>
@@ -466,7 +508,7 @@ function TimeGrid({ days, jobs, today, previewDays, preview, barProps, Resize, o
   );
 }
 
-function EditSheet({ job, team, manager, account, onClose, onSave, onChanged }) {
+function EditSheet({ job, team, manager, account, onClose, onSave, onChanged, canSend, confirmOn, officeSender, onConfirm }) {
   const [v, setV] = useState({
     scheduled_on: job.scheduled_on || "", start_time: hhmm(job.start_time), end_on: job.end_on || job.scheduled_on || "", end_time: hhmm(job.end_time),
     crew_ids: job.crew_ids || [], status: job.status, notes: job.notes || "",
@@ -488,6 +530,13 @@ function EditSheet({ job, team, manager, account, onClose, onSave, onChanged }) 
         <h2>{job.customer_name || "Job"}</h2>
         <p className="muted small">{[svcLabel(job.service), st.label].filter(Boolean).join(" · ")}</p>
         {job.address && <a className="cal-addr" href={`https://maps.google.com/?q=${encodeURIComponent(job.address)}`} target="_blank" rel="noreferrer"><MapPin size={15} /> {job.address}</a>}
+        <div className="cf-top">
+          {canSend && job.scheduled_on && confirmState(job) !== "stale" && (
+            <button className="primary-sm" onClick={onConfirm}><Send size={15} /> {confirmState(job) === "confirmed" ? "Send again" : "Send confirmation"}</button>
+          )}
+          <ConfirmTag job={job} onResend={canSend ? onConfirm : null} />
+          {!confirmOn && officeSender && job.scheduled_on && <small className="muted">Send confirmation: {setupMsg("034")}</small>}
+        </div>
 
         {manager ? (
           <>

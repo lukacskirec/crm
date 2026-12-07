@@ -2379,3 +2379,52 @@ html[data-themed] .jp-final { background-color: rgba(0,30,10,.55); }
 .rs-test-warn svg { flex: none; margin-top: 2px; }
 .rs-test-warn .link { font-weight: 700; }
 .rs-test-warn span { line-height: 1.45; } .rs-test-warn .link { display: inline; margin: 0; min-height: 0; height: auto; padding: 0; line-height: inherit; }
+/* ---------- typing on a phone: get bottom bars out of the way of the keyboard (components/KeyboardWatch.jsx) ---------- */
+html.kb-open .tabbar, html.kb-open .qbar, html.kb-open .ex-fab, html.kb-open .cal-undo { display: none !important; }
+html.kb-open .shell .dash, html.kb-open .shell .page { padding-bottom: 24px; }
+/* ---------- booking confirmations (calendar job popup) ---------- */
+.cf-overlay { z-index: 60; }
+.cf-sheet h2 small { font-size: 14px; font-weight: 600; }
+.cf-when { margin: -6px 0 8px; }
+.cf-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; }
+.cf-jobrow { margin: 8px 0 0; }
+.cf-jobnote { margin: 6px 0 0; }
+.cf-tag { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 700; line-height: 1.2; border: 1px solid; white-space: nowrap; }
+.cf-tag.ok { color: #bbf7d0; background: rgba(34,197,94,.16); border-color: rgba(34,197,94,.4); }
+.cf-tag.stale { color: #fde68a; background: rgba(245,158,11,.16); border-color: rgba(245,158,11,.45); white-space: normal; text-align: left; }
+button.cf-tag.stale { cursor: pointer; font-family: inherit; min-height: 34px; }
+.cf-mark { flex: none; margin-right: 3px; vertical-align: -1px; color: #4ade80; filter: drop-shadow(0 0 1px rgba(0,0,0,.6)); }
+.cf-to { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; margin-bottom: 10px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.05); }
+.cf-to > b { font-size: 15px; }
+.cf-ch { display: flex; align-items: center; gap: 8px; min-height: 40px; color: var(--ink); font-size: 15px; flex-wrap: wrap; }
+.cf-ch input { width: 20px; height: 20px; accent-color: var(--blue); flex: none; }
+.cf-ch.off { opacity: .6; }
+.cf-ch small { overflow-wrap: anywhere; }
+.cf-ch .link { font-weight: 700; }
+.cf-done { color: #4ade80; }
+.cf-sheet textarea, .cf-sheet .field input { width: 100%; }
+.cf-note { display: block; margin: -4px 0 8px; }
+.cf-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.cf-actions .abtn { margin-top: 0; color: #fff; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 8px; }
+.cf-actions .abtn.ghost { background: rgba(255,255,255,.08); border: 1px solid var(--line); color: var(--ink); box-shadow: none; }
+.cf-actions .abtn.disabled { opacity: .5; pointer-events: none; }
+.cf-actions .ghost-sm { align-self: center; }
+.cf-msg { margin-top: 10px; }
+.cf-bulkbar { display: flex; justify-content: flex-end; margin: 4px 0 6px; }
+.cf-bulk li { padding: 0; }
+.cf-bulk-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 2px; cursor: pointer; flex-wrap: wrap; }
+.cf-bulk-row input { width: 20px; height: 20px; accent-color: var(--blue); flex: none; }
+.cf-settings { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.cf-settings textarea, .cf-settings input:not([type="checkbox"]) { width: 100%; }
+.cf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+.cf-chips button { height: 32px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ink); background: rgba(var(--accent-rgb, 59,130,246), .16); border: 1px solid rgba(var(--accent-rgb, 59,130,246), .4); }
+.cf-svc { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.cf-svc-head { display: flex; align-items: center; gap: 8px; }
+.cf-svc-add { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+.cf-svc-add select { flex: 1; min-width: 0; }
+@media (max-width: 899px) {
+  .cf-overlay .cf-sheet { max-width: none; max-height: 100dvh; height: 100dvh; border-radius: 0; padding-top: calc(env(safe-area-inset-top) + 14px); padding-bottom: calc(env(safe-area-inset-bottom) + 18px); }
+  .cf-overlay .cf-sheet .grab { display: none; }
+}
+.cf-sheet > .cf-tag { margin-bottom: 10px; }
+.cf-ch .link { align-self: center; line-height: 1.2; margin: 0; }

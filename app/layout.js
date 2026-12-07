@@ -3,6 +3,7 @@ import "./globals.css";
 import LocationSharer from "@/components/LocationSharer";
 import QuoteCelebrator from "@/components/QuoteCelebrator";
 import ThemeRoot from "@/components/ThemeRoot";
+import KeyboardWatch from "@/components/KeyboardWatch";
 import { themeBootScript } from "@/lib/themes";
 
 export const metadata = {
@@ -30,6 +31,7 @@ export default function RootLayout({ children }) {
       </head>
       <body>
         <ThemeRoot />
+        <KeyboardWatch />
         {children}
         <LocationSharer />
         <QuoteCelebrator />

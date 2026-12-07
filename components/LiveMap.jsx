@@ -6,6 +6,7 @@ import { Navigation, Maximize2, LocateFixed, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { timeAgo } from "@/lib/statuses";
 import { loadLiveData, jobWhen, JOB_COLORS, STALE_MIN } from "@/lib/livemap";
+import { setupMsg } from "@/lib/dbUpdates";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 const DEFAULT_CENTER = [-79.42, 43.95]; // York Region / GTA
@@ -264,7 +265,7 @@ export default function LiveMap({ account, compact = false, editing = false }) {
               </span>
             )}
             {data.unplaced > 0 && <span className="lm-chip off">{data.unplaced} not on the map (no address found)</span>}
-            {data.missingSql && <span className="lm-chip off">Run supabase/010_live_map.sql</span>}
+            {data.missingSql && <span className="lm-chip off">{setupMsg("010")}</span>}
           </>
         )}
       </div>

@@ -9,6 +9,7 @@ import { todayISO } from "@/lib/dashboard";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 
 import { JOB_STATUSES } from "@/lib/clients";
+import { setupMsg } from "@/lib/dbUpdates";
 
 // Same statuses as the Jobs page ("done" shows as Completed), plus Cancelled.
 export const JOB_STATUS = [...JOB_STATUSES.map(({ key, label }) => ({ key, label })), { key: "cancelled", label: "Cancelled" }];
@@ -58,7 +59,7 @@ export default function SchedulePage() {
       supabase.from("profiles").select("id, full_name").eq("company_id", account.company.id).order("full_name"),
       supabase.from("customers").select("*").order("name"),
     ]);
-    if (j.error) setMsg("Jobs aren't set up in the database yet. Run supabase/005_app.sql in Supabase.");
+    if (j.error) setMsg(setupMsg("005"));
     setJobs(j.data || []);
     setTeam(t.data || []);
     setCustomers(c.data || []);

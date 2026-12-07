@@ -214,7 +214,8 @@ export function QuoteView({ q, picks = [], onPick, footer }) {
   return (
     <div className={`pq-card ${t ? `pq-branded ${FONTS[t.font] || ""}` : ""} ${t && t.header === "center" ? "pq-head-center" : ""}`}
       style={t ? { "--pq-brand": t.color, "--pq-accent": t.accent } : undefined}>
-      {q.preview && <p className="pq-preview-tag">Preview: this is what your client will see</p>}
+      {q.test ? <p className="pq-preview-tag pq-test-tag">TEST COPY: this is exactly what your client will see</p>
+        : q.preview && <p className="pq-preview-tag">Preview: this is what your client will see</p>}
       <header className="pq-head">
         {t && t.logo_path
           ? <img className="pq-logo-img" src={mediaUrl(t.logo_path)} alt={q.company} />
@@ -253,8 +254,19 @@ export default function PublicQuote({ token }) {
   const [contract, setContract] = useState(null);
   const [chg, setChg] = useState(null); // null | { text } while writing | "sent"
 
+  // ?test=1: a "Send a test to me" link. Same quote, but it never counts as the client opening it,
+  // and approving is switched off.
+  const isTest = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("test") === "1";
   useEffect(() => {
-    supabase.rpc("get_public_quote", { p_token: token }).then(({ data, error }) => setQ(error ? null : data));
+    const load = async () => {
+      if (isTest) {
+        const t = await supabase.rpc("get_public_quote_test", { p_token: token });
+        if (!t.error) return setQ(t.data ? { ...t.data, test: true } : null);
+      }
+      const { data, error } = await supabase.rpc("get_public_quote", { p_token: token });
+      setQ(error ? null : data && isTest ? { ...data, test: true } : data);
+    };
+    load();
     supabase.rpc("quote_contract_token", { p_token: token }).then(({ data }) => setContract(data || null));
   }, [token]);
 
@@ -333,8 +345,8 @@ export default function PublicQuote({ token }) {
       <h2>Quote declined</h2>
       <p>No problem. If you change your mind, just reach out to {q.company}.</p>
     </div>
-  ) : q.preview ? (
-    <div className="pq-done declined"><p>This is a preview. Your client will be able to approve and sign here.</p></div>
+  ) : q.preview || q.test ? (
+    <div className="pq-done declined"><p>{q.test ? "Test copy: your client approves and signs here. It's switched off on this test link." : "This is a preview. Your client will be able to approve and sign here."}</p></div>
   ) : (
     <div className="pq-approve">
       {q.changes_requested_at && chg !== "sent" && (

@@ -18,6 +18,7 @@ import {
   toISO, fromISO, addDays, diffDays, startOfWeek, startOfMonth, monthWeeks, span, layoutWeek, moved, stretched, crewClashes, overlaps,
 } from "@/lib/calendarMath";
 import { loadRange, loadUnscheduled, saveJob, snapshot, crewColor, onTheWay, markDone, loadCalendarSettings } from "@/lib/calendar";
+import { setupMsg } from "@/lib/dbUpdates";
 
 const VIEWS = [["month", "Month"], ["week", "Week"], ["day", "Day"], ["list", "List"]];
 const HOURS = Array.from({ length: 15 }, (_, i) => i + 6); // 6 am – 8 pm
@@ -270,7 +271,7 @@ export default function CalendarPage() {
           {(f.crew || f.service || f.status) && <button className="ghost-sm" onClick={() => setF({ crew: "", service: "", status: "" })}><X size={14} /> Clear</button>}
         </div>
       )}
-      {missing && <p className="auth-msg">Run supabase/026_calendar.sql in Supabase to get multi-day jobs and drag-to-stretch.</p>}
+      {missing && <p className="auth-msg">Multi-day jobs and drag-to-stretch aren&rsquo;t switched on yet. {setupMsg("026")}</p>}
       {msg && <p className="auth-msg" onClick={() => setMsg("")}>{msg}</p>}
       {manager && view !== "list" && <p className="muted small cal-hint">{typeof window !== "undefined" && "ontouchstart" in window ? "Press and hold a job to move it. Hold its right edge to stretch it." : "Drag a job to move it. Drag its right edge to stretch it."}</p>}
 

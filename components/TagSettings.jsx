@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { isManager } from "@/components/AppShell";
 import { STARTER_TAGS, TAG_COLORS, loadTags } from "@/lib/tags";
 import { TagChips } from "@/components/Tags";
+import { setupMsg } from "@/lib/dbUpdates";
 
 // Owners and managers add their own client tags. The starter tags are always there.
 export default function TagSettings({ account }) {
@@ -29,7 +30,7 @@ export default function TagSettings({ account }) {
     setBusy(true);
     const { error } = await supabase.from("company_tags").insert({ company_id: account.company.id, name: n, color });
     setBusy(false);
-    if (error) return setMsg(/company_tags|does not exist|schema cache/.test(error.message) ? "Run supabase/013_tags_rebook.sql in Supabase to add your own tags." : error.message);
+    if (error) return setMsg(/company_tags|does not exist|schema cache/.test(error.message) ? setupMsg("013") : error.message);
     setName("");
     setMsg(`Added "${n}".`);
     refresh();

@@ -10,6 +10,7 @@ import { supabase } from "@/lib/supabase";
 import { localList, localInsert } from "@/lib/localdb";
 import { announcePunch, hasSeenConsent, markConsentSeen, askPermission, clearMyLocation } from "@/lib/crewLocation";
 import { useAccount, isManager } from "@/components/AppShell";
+import { setupMsg } from "@/lib/dbUpdates";
 
 const STATUS = {
   working: { label: "Working", cls: "st-working" },
@@ -85,7 +86,7 @@ export default function TodayPage() {
       supabase.from("profiles").select("id, full_name, role").eq("company_id", account.company.id).order("full_name"),
       supabase.from("time_punches").select("user_id, kind, at").gte("at", since).order("at"),
     ]);
-    if (error) setMsg("The time clock isn't set up in the database yet. Run supabase/005_app.sql in Supabase.");
+    if (error) setMsg(setupMsg("005"));
     setPeople(ppl || []);
     setPunches(pun || []);
   }

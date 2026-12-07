@@ -19,6 +19,7 @@ import {
   WIDGETS, SIZES, EXPENSE_CATEGORIES, canSee, loadLayout, saveLayout, loadStats, addExpense, checkWins,
   yearTotals, profitYears, formatMoney, greetingFor, greetingEmoji, partOfDay, firstName, todayISO,
 } from "@/lib/dashboard";
+import { setupMsg } from "@/lib/dbUpdates";
 
 const LONG_PRESS_MS = 500;
 const MOVE_CANCEL_PX = 8;
@@ -451,19 +452,19 @@ export default function Dashboard() {
 
       {stats && stats.missingProfitTables && canSee("profit", role) && (
         <p className="dash-note muted small">
-          Profit needs expenses set up in the database. Run <code>supabase/004_profit.sql</code> in Supabase&rsquo;s SQL Editor.
+          Profit isn&rsquo;t switched on yet. {setupMsg("004")}
         </p>
       )}
 
       {stats && stats.missingAppTables && (
         <p className="dash-note muted small">
-          Upcoming jobs need the schedule set up in the database. Run <code>supabase/005_app.sql</code> in Supabase&rsquo;s SQL Editor.
+          Upcoming jobs aren&rsquo;t switched on yet. {setupMsg("005")}
         </p>
       )}
 
       {stats && stats.missingTables && canSeeMoney && (
         <p className="dash-note muted small">
-          Quotes and invoices aren&rsquo;t set up in the database yet, so money shows $0. Run <code>supabase/003_dashboard.sql</code> in Supabase&rsquo;s SQL Editor.
+          Money shows $0 because quotes and invoices aren&rsquo;t switched on yet. {setupMsg("003")}
         </p>
       )}
 

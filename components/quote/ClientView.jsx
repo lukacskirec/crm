@@ -51,7 +51,7 @@ export default function ClientView({ q, set, canEdit, account, services, setting
   async function openTest() {
     const saved = await onSave();
     if (!saved || !saved.token) return;
-    setLink(`${window.location.origin}/q/${saved.token}`);
+    setLink(`${window.location.origin}/q/${saved.token}?test=1`);
     setSheet("test");
   }
   function printPdf() {
@@ -208,20 +208,69 @@ export default function ClientView({ q, set, canEdit, account, services, setting
       )}
       {review && (
         <ReviewSheet checks={checks} onClose={() => setReview(false)} onPreview={() => { setReview(false); setSheet("preview"); }}
-          onSend={async () => { setReview(false); await onSave("sent"); }} busy={busy} />
+          onSend={async () => { setReview(false); await onSave("sent"); }} busy={busy} account={account} q={q}
+          prepareTest={async () => { const saved = await onSave(); return saved && saved.token ? `${window.location.origin}/q/${saved.token}?test=1` : null; }} />
       )}
     </section>
   );
 }
 
-function ReviewSheet({ checks, onClose, onPreview, onSend, busy }) {
+function ReviewSheet({ checks, onClose, onPreview, onSend, busy, account, q, prepareTest }) {
   const blocking = checks.some((c) => !c.ok && !c.warn);
+  const me = (account && account.user) || {};
+  const [test, setTest] = useState({ open: false, phone: (account && account.profile && account.profile.phone) || "", email: me.email || "", sms: true, mail: true, link: "", busy: false, sent: [], err: "" });
+  const company = (account && account.company && account.company.name) || "us";
+  const first = String(q.client_name || "").trim().split(" ")[0] || "there";
+  // exactly what the client gets (same wording as the real send), labelled as a test
+  const clientText = (link) => `Hi ${first}, here's your quote from ${company}: ${link}`;
+  const testText = (link) => `TEST (only you got this): ${clientText(link)}`;
+  async function ready() {
+    setTest((t) => ({ ...t, busy: true, err: "" }));
+    const link = await prepareTest();
+    setTest((t) => ({ ...t, busy: false, link: link || "", err: link ? "" : "Couldn't save the quote for a test. Check it and try again." }));
+  }
+  const mark = (how) => setTest((t) => ({ ...t, sent: [...new Set([...t.sent, how])] }));
   return (
     <div className="dash-overlay" onClick={onClose}>
       <div className="dash-sheet glass" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Review and send">
         <div className="grab" />
         <button className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
         <h2>Review &amp; send</h2>
+
+        <div className={`rs-test${test.open ? " open" : ""}`}>
+          {!test.open ? (
+            <button type="button" className="rs-test-head" onClick={() => setTest({ ...test, open: true })}>
+              <FlaskConical size={17} /><span className="grow"><b>Send a test to me</b><small>See exactly what your client gets, before they do</small></span>
+            </button>
+          ) : (
+            <>
+              <div className="rs-test-top"><FlaskConical size={17} /><b className="grow">Send a test to me</b><button type="button" className="icon-plain" onClick={() => setTest({ ...test, open: false })} aria-label="Close test"><X size={16} /></button></div>
+              {!test.link ? (
+                <>
+                  <label className="rs-test-opt"><input type="checkbox" checked={test.sms} onChange={(e) => setTest({ ...test, sms: e.target.checked })} /> Text to
+                    <input type="tel" inputMode="tel" value={test.phone} onChange={(e) => setTest({ ...test, phone: e.target.value })} placeholder="Your mobile" aria-label="Your mobile" /></label>
+                  <label className="rs-test-opt"><input type="checkbox" checked={test.mail} onChange={(e) => setTest({ ...test, mail: e.target.checked })} /> Email to
+                    <input type="email" inputMode="email" value={test.email} onChange={(e) => setTest({ ...test, email: e.target.value })} placeholder="Your email" aria-label="Your email" /></label>
+                  <button type="button" className="primary-sm" disabled={test.busy || (!test.sms && !test.mail)} onClick={ready}>{test.busy ? <Loader2 size={15} className="spin" /> : <><FlaskConical size={15} /> Make test</>}</button>
+                  <small className="muted">Saves the quote, but doesn&rsquo;t mark it Sent or change anything the client sees.</small>
+                </>
+              ) : (
+                <>
+                  <p className="rs-test-msg">{testText(test.link)}</p>
+                  <div className="qshare-btns rs-test-btns">
+                    {test.sms && <a href={`sms:${String(test.phone).replace(/[^\d+]/g, "")}?&body=${encodeURIComponent(testText(test.link))}`} onClick={() => mark("text")}><MessageSquare size={20} /><span>Text it to me</span></a>}
+                    {test.mail && <a href={`mailto:${test.email}?subject=${encodeURIComponent(`TEST: Your quote from ${company}`)}&body=${encodeURIComponent(testText(test.link))}`} onClick={() => mark("email")}><Mail size={20} /><span>Email it to me</span></a>}
+                    <a href={test.link} target="_blank" rel="noreferrer" onClick={() => mark("opened")}><ExternalLink size={20} /><span>Open it</span></a>
+                  </div>
+                  {test.sent.length > 0 && <p className="rs-test-done"><Check size={15} /> Test {test.sent.includes("opened") && test.sent.length === 1 ? "opened" : "sent to you"}. When it looks right, send it to the client below.</p>}
+                  <small className="muted">Your phone&rsquo;s Messages or Mail opens with the test ready: press send. The test link shows &ldquo;Test copy&rdquo;, can&rsquo;t be approved, and doesn&rsquo;t count as the client opening it.</small>
+                </>
+              )}
+              {test.err && <p className="auth-msg">{test.err}</p>}
+            </>
+          )}
+        </div>
+
         <ul className="qb-checks">
           {checks.map((c) => (
             <li key={c.label} className={c.ok ? "ok" : c.warn ? "warn" : "bad"}>

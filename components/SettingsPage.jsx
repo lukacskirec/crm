@@ -18,10 +18,12 @@ import QuoteLookSettings from "@/components/QuoteLookSettings";
 import GallerySettings from "@/components/GallerySettings";
 import ContractSettings from "@/components/ContractSettings";
 import FinanceSettings from "@/components/FinanceSettings";
+import SetupStatus from "@/components/SetupStatus";
 import ChecklistSettings from "@/components/ChecklistSettings";
 import CalendarSettings from "@/components/CalendarSettings";
 import SalesSettings from "@/components/SalesSettings";
 import TemplateSettings from "@/components/TemplateSettings";
+import { setupMsg } from "@/lib/dbUpdates";
 
 export default function SettingsPage() {
   const account = useAccount();
@@ -32,7 +34,7 @@ export default function SettingsPage() {
 
   async function save(patch, okMsg) {
     const res = await updateSettings(patch);
-    setMsg(res.ok ? okMsg : "Saved on this device. Run supabase/005_app.sql in Supabase to sync it to your account.");
+    setMsg(res.ok ? okMsg : setupMsg("005"));
     setTimeout(() => setMsg(""), 3000);
   }
 
@@ -41,6 +43,7 @@ export default function SettingsPage() {
       <header className="page-top"><h1>Settings</h1></header>
       {msg && <p className="auth-msg">{msg}</p>}
 
+      <SetupStatus account={account} />
       <PlanSettings account={account} />
 
       <section className="panel">

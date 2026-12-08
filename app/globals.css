@@ -239,7 +239,8 @@ input, textarea { font: inherit; font-size: 16px; }
 .size-wide { grid-column: 1 / -1; grid-row: span 2; }
 
 .dash-cell { position: relative; min-width: 0; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.dash-grid.editing .dash-cell { touch-action: none; cursor: grab; }
+/* edit mode: swiping scrolls the page; hold a widget to pick it up (mouse: drag straight away) */
+.dash-grid.editing .dash-cell { touch-action: pan-y; cursor: grab; }
 .dash-cell.dragging { z-index: 5; cursor: grabbing; }
 .dash-card { position: relative; height: 100%; border-radius: 22px; padding: 16px; overflow: hidden; display: flex; flex-direction: column;
   background: rgba(255,255,255,.06); border: 1px solid var(--line); transition: box-shadow .2s; }
@@ -3085,3 +3086,8 @@ select option:disabled { color: #94a3b8; }
 .mh-ratenone { font-size: 15px; color: var(--ink); }
 .mh-jobrates { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 14px; color: var(--muted); }
 .mh-jobrates b { color: var(--ink); }
+
+/* picked-up widget: lifted with a shadow (the move itself is done with transform) */
+.dash-cell.dragging { touch-action: none; }
+.dash-cell.dragging .dash-card { box-shadow: 0 26px 50px rgba(0,0,0,.6); }
+html:has(.dash-cell.dragging) { overscroll-behavior: none; }

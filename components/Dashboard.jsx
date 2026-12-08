@@ -213,6 +213,7 @@ export default function Dashboard() {
     p.lastSwap = 0;
     setDragId(p.id);
     positionDrag();
+    p.raf = requestAnimationFrame(autoScroll);
   }
 
   // Move the picked-up widget to where the finger is: onto another widget (takes its spot, and its
@@ -272,20 +273,38 @@ export default function Dashboard() {
   }
 
   function onTouchMove(e) {
-    // Once a widget is picked up (or long-pressed), stop the page from scrolling under the finger.
-    if (press.current && press.current.mode === "edit" && e.cancelable) e.preventDefault();
+    // Once a widget is picked up, stop the page from scrolling under the finger (edge auto-scroll still runs).
+    if (press.current && press.current.dragging && e.cancelable) e.preventDefault();
+  }
+
+  // While a widget is held near the top or bottom of the screen, scroll the page (faster nearer the edge).
+  function autoScroll() {
+    const p = press.current;
+    if (!p || !p.dragging) return;
+    const top = 90, bottom = 120; // the bottom bar sits at the bottom on phones
+    const h = window.innerHeight;
+    let v = 0;
+    if (p.lastY < top) v = -Math.ceil(((top - p.lastY) / top) * 18);
+    else if (p.lastY > h - bottom) v = Math.ceil(((p.lastY - (h - bottom)) / bottom) * 18);
+    if (v) {
+      const before = window.scrollY;
+      window.scrollBy(0, v);
+      if (window.scrollY !== before) { positionDrag(); swapIfOver(); }
+    }
+    p.raf = requestAnimationFrame(autoScroll);
   }
 
   function finishPress() {
     const p = press.current;
     if (!p) return;
     clearTimeout(p.timer);
+    if (p.raf) cancelAnimationFrame(p.raf);
     const h = p.handlers;
     window.removeEventListener("pointermove", h.move);
     window.removeEventListener("pointerup", h.up);
     window.removeEventListener("pointercancel", h.up);
     window.removeEventListener("touchmove", h.touch);
-    tapRef.current = !p.dragging && p.tapEdit && p.mode === "edit" && p.up ? p.id : null; // a tap in edit mode opens the menu (on click)
+    tapRef.current = !p.dragging && p.tapEdit && p.up ? p.id : null; // a tap in edit mode opens the menu (on click)
     if (p.dragging) {
       const el = itemEls.current.get(p.id);
       if (el) {
@@ -303,7 +322,7 @@ export default function Dashboard() {
     suppressClick.current = false;
     const p = {
       id, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY,
-      mode: editingRef.current ? "edit" : "press", dragging: false, timer: null, tapEdit: editingRef.current,
+      mode: editingRef.current && e.pointerType === "mouse" ? "edit" : "press", dragging: false, timer: null, tapEdit: editingRef.current,
     };
     // Keep the exact listener functions so they can be removed after re-renders.
     p.handlers = { move: (ev) => onMove(ev), up: (ev) => { if (ev && ev.type === "pointerup") p.up = true; finishPress(); }, touch: (ev) => onTouchMove(ev) };
@@ -314,11 +333,14 @@ export default function Dashboard() {
     window.addEventListener("touchmove", p.handlers.touch, { passive: false });
     if (p.mode === "press") {
       p.timer = setTimeout(() => {
-        // Long press: jiggle mode, and keep holding to drag straight away (like the iPhone).
+        // Hold: (turn on edit mode and) lift the widget so it follows the finger, like the iPhone.
+        // A finger that moved before this is a scroll, and finishPress() already cancelled the hold.
         suppressClick.current = true;
-        startEditing();
+        if (!editingRef.current) startEditing();
         if (navigator.vibrate) navigator.vibrate(12);
         p.mode = "edit";
+        p.tapEdit = false;
+        beginDrag();
       }, LONG_PRESS_MS);
     }
   }

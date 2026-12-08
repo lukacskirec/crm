@@ -41,6 +41,7 @@ export default function Join() {
   async function join() {
     setBusy(true);
     setMsg("");
+    if (name.trim().replace(/\s/g, "").toUpperCase() === code) { setBusy(false); return setMsg("That's the invite code. Type your name here instead."); }
     const { error } = await supabase.rpc("join_company", { p_code: code, p_full_name: name.trim() });
     setBusy(false);
     if (error) return setMsg(error.message);
@@ -92,8 +93,9 @@ export default function Join() {
                   <p className="auth-msg">You&rsquo;re currently in {account.company.name}. Joining will move you to {company}.</p>
                 )}
                 <label className="field">
-                  <span>Your name</span>
-                  <input value={name} onChange={(e) => setName(e.target.value)} />
+                  <span>Your full name</span>
+                  <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Derek Smith" autoComplete="name" autoCapitalize="words" />
+                  <small className="muted">This is how your team sees you. The invite code is already filled in.</small>
                 </label>
                 {msg && <p className="auth-msg">{msg}</p>}
                 <button className="primary" disabled={busy || !name.trim()} onClick={join}>

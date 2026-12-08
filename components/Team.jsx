@@ -97,7 +97,7 @@ export default function Team() {
               <a href="/settings#plan" className="primary slim">See plans</a>
             </div>
           ) : (<>
-          <p className="muted small">Send this link to your partners, reps or crew. They sign up for Crewly and join {acc.company.name} as a sales rep. You can change their role below.</p>
+          <p className="muted small">Send this link to your partners, reps or crew. They sign up for Crewly and join {acc.company.name} as Crew (their jobs only, no prices). Change anyone's role below.</p>
           <div className="invite-link">
             <code>{link}</code>
           </div>

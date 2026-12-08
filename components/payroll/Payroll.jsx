@@ -96,6 +96,7 @@ export default function Payroll() {
                     {(x.overtime_hours > 0 || x.overtime > 0) && <div><dt>Overtime</dt><dd>{hhmm(x.overtime_hours)} h</dd><dd>{$(x.overtime)}</dd></div>}
                     {x.commission > 0 && <div><dt>Commission</dt><dd /><dd>{$(x.commission)}</dd></div>}
                     <div><dt>Vacation pay</dt><dd>{settings.vacation_pct}%</dd><dd>{$(x.vacation)}</dd></div>
+                    {(x.bonuses || []).map((b, i) => <div key={i} className="pr-bonus"><dt>Bonus: {b.goal_name}</dt><dd /><dd>{$(b.amount)}</dd></div>)}
                   </dl>
                 </li>
               ))}
@@ -110,6 +111,7 @@ export default function Payroll() {
                 <div><dt>Overtime</dt><dd>{hhmm(result.totals.overtime_hours)} h</dd><dd>{$(result.totals.overtime)}</dd></div>
                 <div><dt>Commission</dt><dd /><dd>{$(result.totals.commission)}</dd></div>
                 <div><dt>Vacation pay</dt><dd /><dd>{$(result.totals.vacation)}</dd></div>
+                {result.totals.bonus > 0 && <div><dt>Goal bonuses</dt><dd /><dd>{$(result.totals.bonus)}</dd></div>}
                 <div className="grand"><dt>Gross pay</dt><dd /><dd>{$(result.totals.total)}</dd></div>
               </dl>
               <p className="muted small">Gross pay before deductions. Your payroll service works out CPP, EI and income tax, and pays everyone.</p>

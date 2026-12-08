@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useState } from 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutGrid, Clock, Timer, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
+  LayoutGrid, Clock, Timer, Target, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
   ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt, Lock, Code2, Sparkles,
   Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat,
 } from "lucide-react";
@@ -23,6 +23,7 @@ export const PAGE_ICONS = {
   dashboard: LayoutGrid,
   today: Clock,
   hours: Timer,
+  goals: Target,
   schedule: CalendarDays,
   calendar: CalendarRange,
   maintenance: Repeat,
@@ -39,7 +40,7 @@ export const PAGE_ICONS = {
 };
 
 const GROUPS = [
-  { key: "work", label: "Work", icon: Briefcase, items: ["today", "hours", "calendar", "schedule"] },
+  { key: "work", label: "Work", icon: Briefcase, items: ["today", "hours", "goals", "calendar", "schedule"] },
   { key: "clients", label: "Clients", icon: Contact, items: ["customers", "quotes", "jobs", "maintenance", "invoices"] },
   { key: "sales", label: "Sales", icon: TrendingUp, items: ["map"] },
   { key: "people", label: "Team", icon: Users, items: ["livemap", "team"] },
@@ -364,9 +365,11 @@ export default function AppShell({ children }) {
         <nav className="tabbar" aria-label="Pinned pages">
           {(crewView
             ? (() => {
-              const mine = settings.bottomTabs.filter((id) => crewAllowed(id));
-              const base = mine.length >= 2 ? mine : CREW_TABS;
-              return base.includes("hours") ? base : [base[0], "hours", ...base.slice(1)].slice(0, 5); // crew always get My hours
+              // crew: Goals instead of Clients, and always My hours and Goals
+              const mine = settings.bottomTabs.map((id) => (id === "customers" ? "goals" : id)).filter((id, i, l) => crewAllowed(id) && l.indexOf(id) === i);
+              let base = mine.length >= 2 ? mine : CREW_TABS;
+              for (const want of ["hours", "goals"]) if (!base.includes(want)) base = [base[0], want, ...base.slice(1)];
+              return base.slice(0, 5);
             })()
             : settings.bottomTabs).filter((id) => pageState(id) === "on").map((id) => {
             const Icon = PAGE_ICONS[id];

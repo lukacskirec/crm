@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Loader2, LogIn, LogOut, Coffee, Play, MapPin, CloudOff, AlertTriangle, Briefcase, ChevronDown } from "lucide-react";
+import { Loader2, LogIn, LogOut, Coffee, Play, MapPin, CloudOff, AlertTriangle, Briefcase, ChevronDown, ChevronRight, Timer } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { todayISO } from "@/lib/dashboard";
 import { clock, flushQueue, loadClockSettings, myEntries, readQueue, applyQueue, where, CLOCK_EVENT } from "@/lib/timeclock";
@@ -180,7 +180,13 @@ export default function TimeClock({ account, compact = false, fallback = null })
           <button className="tc-btn stop" disabled={!!busy} onClick={() => go("out")}>{busy === "out" ? <Loader2 className="spin" size={20} /> : <LogOut size={20} />} Clock out</button>
         </>}
       </div>
-      {!compact && <a className="tc-hours" href="/hours">My hours →</a>}
+      {!compact && (
+        <a className="tc-hours-tile" href="/hours">
+          <Timer size={22} />
+          <span className="grow"><b>My hours</b><span>Your rate, this pay period&rsquo;s hours and every shift</span></span>
+          <ChevronRight size={20} />
+        </a>
+      )}
       {c.queued > 0 && <p className="tc-queue"><CloudOff size={14} /> {c.queued} tap{c.queued === 1 ? "" : "s"} saved on this phone. Sending when there&rsquo;s signal.</p>}
       {msg && <p className="auth-msg">{msg}</p>}
       {consent && <LocationConsent onClose={() => setConsent(false)} onOk={async () => { markConsentSeen(); setConsent(false); await askPermission(); go("in"); }} />}

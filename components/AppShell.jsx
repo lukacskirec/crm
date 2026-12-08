@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useState } from 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  LayoutGrid, Clock, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
+  LayoutGrid, Clock, Timer, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
   ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt, Lock, Code2, Sparkles,
   Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat,
 } from "lucide-react";
@@ -22,6 +22,7 @@ import { lockReady, lockRequired, needsLock, markUnlocked, touchActive, forgetIf
 export const PAGE_ICONS = {
   dashboard: LayoutGrid,
   today: Clock,
+  hours: Timer,
   schedule: CalendarDays,
   calendar: CalendarRange,
   maintenance: Repeat,
@@ -38,7 +39,7 @@ export const PAGE_ICONS = {
 };
 
 const GROUPS = [
-  { key: "work", label: "Work", icon: Briefcase, items: ["today", "calendar", "schedule"] },
+  { key: "work", label: "Work", icon: Briefcase, items: ["today", "hours", "calendar", "schedule"] },
   { key: "clients", label: "Clients", icon: Contact, items: ["customers", "quotes", "jobs", "maintenance", "invoices"] },
   { key: "sales", label: "Sales", icon: TrendingUp, items: ["map"] },
   { key: "people", label: "Team", icon: Users, items: ["livemap", "team"] },
@@ -362,7 +363,11 @@ export default function AppShell({ children }) {
         {cloud && !crewView && ["owner", "manager"].includes(realRole) && settings.pullWho !== false && <WhoPullMount account={account} />}
         <nav className="tabbar" aria-label="Pinned pages">
           {(crewView
-            ? (() => { const mine = settings.bottomTabs.filter((id) => crewAllowed(id)); return mine.length >= 2 ? mine : CREW_TABS; })()
+            ? (() => {
+              const mine = settings.bottomTabs.filter((id) => crewAllowed(id));
+              const base = mine.length >= 2 ? mine : CREW_TABS;
+              return base.includes("hours") ? base : [base[0], "hours", ...base.slice(1)].slice(0, 5); // crew always get My hours
+            })()
             : settings.bottomTabs).filter((id) => pageState(id) === "on").map((id) => {
             const Icon = PAGE_ICONS[id];
             return (

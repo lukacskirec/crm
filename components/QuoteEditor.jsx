@@ -35,6 +35,7 @@ import {
 } from "@/lib/quoteBuilder";
 import { fireConfetti } from "@/lib/confetti";
 import { setupMsg, setupNote } from "@/lib/dbUpdates";
+import { copyText } from "@/lib/copy";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -372,13 +373,10 @@ export default function QuoteEditor({ id }) {
   const jobLines = priced.items.filter((it) => !it.optional || (q.chosen_optional || []).includes(it.id));
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(link);
+    if (await copyText(link)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setMsg("Press and hold the link to copy it.");
-    }
+    } else setMsg("Couldn't copy here. Press and hold the link to copy it.");
   }
 
   async function bookJob() {

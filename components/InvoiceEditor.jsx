@@ -19,6 +19,7 @@ import { INVOICE_VIEW, invoiceView, invoiceBalance, invoiceNumber, PAYMENT_METHO
 import { todayISO } from "@/lib/dashboard";
 import { fireConfetti } from "@/lib/confetti";
 import { setupMsg } from "@/lib/dbUpdates";
+import { copyText } from "@/lib/copy";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const digits = (v) => String(v || "").replace(/\D/g, "");
@@ -570,7 +571,7 @@ function SendSheet({ account, inv, totals, onClose, save, onDone }) {
       setTimeout(onDone, 600);
     } else if (how === "copy") {
       setBusy(false);
-      try { await navigator.clipboard.writeText(url); setCopied(true); } catch { setErr("Couldn't copy. Open the invoice and copy the link from there."); }
+      if (await copyText(url)) setCopied(true); else setErr("Couldn't copy here. Open the invoice and copy the link from there.");
     } else { setBusy(false); onDone(); }
   }
 

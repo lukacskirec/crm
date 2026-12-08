@@ -7,6 +7,7 @@ import { smsHref, mailHref } from "@/lib/sales";
 import { fillConfirm, pickTemplate, whenText, confirmState, sentLabel } from "@/lib/confirmMath";
 import { loadClientContact, recordConfirmation } from "@/lib/confirmations";
 import { sendEmail } from "@/lib/email";
+import { copyText } from "@/lib/copy";
 
 const isTouch = () => typeof window !== "undefined" && ("ontouchstart" in window || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches));
 
@@ -81,7 +82,7 @@ export default function ConfirmSheet({ job, account, confirm, serviceLabel, read
     return true;
   }
   async function copy() {
-    try { await navigator.clipboard.writeText(body); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { setMsg("Couldn't copy. Select the message and copy it yourself."); }
+    if (await copyText(body)) { setCopied(true); setTimeout(() => setCopied(false), 2000); } else setMsg("Couldn't copy here. Select the message and copy it yourself.");
   }
 
   const chosen = ["sms", "email"].filter((c) => use[c]);

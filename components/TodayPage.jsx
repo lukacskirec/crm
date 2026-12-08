@@ -11,6 +11,8 @@ import { localList, localInsert } from "@/lib/localdb";
 import { announcePunch, hasSeenConsent, markConsentSeen, askPermission, clearMyLocation } from "@/lib/crewLocation";
 import { useAccount, isManager, useShell } from "@/components/AppShell";
 import CrewToday from "@/components/CrewToday";
+import TimeClock from "@/components/TimeClock";
+import WhosWorking from "@/components/WhosWorking";
 import { setupMsg } from "@/lib/dbUpdates";
 
 const STATUS = {
@@ -162,32 +164,38 @@ export default function TodayPage() {
       {cloud && manager && <FinanceReminders />}
       {cloud && !crew && <SalesNudges />}
 
-      <section className="panel clock">
-        <div className="clock-head">
-          <h2>You</h2>
-          <span className={`st-chip ${STATUS[mine.status].cls}`}>{STATUS[mine.status].label}</span>
-        </div>
-        <p className="muted small">
-          {mine.firstIn ? `In at ${time(mine.firstIn)}` : "Not punched in today"}
-          {mine.workedMins > 0 && ` · ${hm(mine.workedMins)} worked`}
-          {mine.lunchMins > 0 && ` · ${mine.lunchMins} min lunch`}
-          {mine.status === "out" && mine.lastOut && ` · Out at ${time(mine.lastOut)}`}
-        </p>
-        <div className="clock-btns">
-          {actions.map((a) => {
-            const Icon = a.icon;
-            return (
-              <button key={a.kind} className={`clock-btn ${a.cls}`} disabled={busy} onClick={() => punch(a.kind)}>
-                {busy ? <Loader2 size={22} className="spin" /> : <Icon size={22} />} {a.label}
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      {(() => {
+        const oldClock = (
+        <section className="panel clock">
+          <div className="clock-head">
+            <h2>You</h2>
+            <span className={`st-chip ${STATUS[mine.status].cls}`}>{STATUS[mine.status].label}</span>
+          </div>
+          <p className="muted small">
+            {mine.firstIn ? `In at ${time(mine.firstIn)}` : "Not punched in today"}
+            {mine.workedMins > 0 && ` · ${hm(mine.workedMins)} worked`}
+            {mine.lunchMins > 0 && ` · ${mine.lunchMins} min lunch`}
+            {mine.status === "out" && mine.lastOut && ` · Out at ${time(mine.lastOut)}`}
+          </p>
+          <div className="clock-btns">
+            {actions.map((a) => {
+              const Icon = a.icon;
+              return (
+                <button key={a.kind} className={`clock-btn ${a.cls}`} disabled={busy} onClick={() => punch(a.kind)}>
+                  {busy ? <Loader2 size={22} className="spin" /> : <Icon size={22} />} {a.label}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+        );
+        return cloud ? <TimeClock account={account} fallback={oldClock} /> : oldClock;
+      })()}
 
       {cloud && manager && (
+        <WhosWorking account={account} fallback={(
         <section className="panel">
-          <h2>Your team</h2>
+          <div className="clock-head"><h2>Your team</h2><a className="ghost-sm" href="/team/timesheets">Timesheets</a></div>
           {team.length === 0 ? (
             <p className="muted small">No one else on the team yet. Invite people from Team &amp; invites.</p>
           ) : (
@@ -212,6 +220,7 @@ export default function TodayPage() {
             </ul>
           )}
         </section>
+        )} />
       )}
       {consent && (
         <div className="dash-overlay" onClick={() => setConsent(false)}>

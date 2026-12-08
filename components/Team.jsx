@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Copy, RefreshCw, Loader2, UserMinus, Check, Share2 } from "lucide-react";
+import { ArrowLeft, Copy, RefreshCw, Loader2, UserMinus, Check, Share2, Clock, Wallet, DollarSign } from "lucide-react";
+import Link from "next/link";
+import PayRateSheet from "@/components/payroll/PayRateSheet";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
 import { accessFor, readPreview } from "@/lib/plans";
 import { copyText, canShare, shareText } from "@/lib/copy";
@@ -21,6 +23,7 @@ export default function Team() {
   const [copied, setCopied] = useState(false);
   const [msg, setMsg] = useState("");
   const [confirmId, setConfirmId] = useState(null);
+  const [payFor, setPayFor] = useState(null);
 
   async function load() {
     const a = await getAccount();
@@ -84,6 +87,14 @@ export default function Team() {
         <h1>Team</h1>
       </header>
 
+      {acc.mode === "cloud" && (
+        <div className="team-links">
+          {canManage && <Link href="/team/timesheets" className="team-link"><Clock size={18} /> <span>Timesheets</span></Link>}
+          {canManage && <Link href="/team/payroll" className="team-link"><Wallet size={18} /> <span>Payroll</span></Link>}
+          <Link href="/hours" className="team-link"><Clock size={18} /> <span>My hours</span></Link>
+        </div>
+      )}
+
       {canManage && (
         <section className="panel">
           <h2>Invite people</h2>
@@ -127,6 +138,7 @@ export default function Team() {
               </div>
               {canManage && m.id !== me.id ? (
                 <div className="member-actions">
+                  <button className="icon-plain" onClick={() => setPayFor(m)} aria-label={`Pay for ${m.full_name || "this person"}`}><DollarSign size={18} /></button>
                   <select value={m.role} onChange={(e) => setRole(m.id, e.target.value)}>
                     {ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
                   </select>
@@ -135,13 +147,18 @@ export default function Team() {
                   </button>
                 </div>
               ) : (
-                <span className="role-tag">{ROLES.find((r) => r.key === m.role)?.label}</span>
+                <div className="member-actions">
+                  {canManage && <button className="icon-plain" onClick={() => setPayFor(m)} aria-label="Your pay"><DollarSign size={18} /></button>}
+                  <span className="role-tag">{ROLES.find((r) => r.key === m.role)?.label}</span>
+                </div>
               )}
             </li>
           ))}
         </ul>
         {confirmId && <p className="muted small">Tap the remove button again to remove them.</p>}
+        {canManage && acc.mode === "cloud" && <p className="muted small">Tap $ to set someone&rsquo;s pay for payroll.</p>}
       </section>
+      {payFor && <PayRateSheet account={acc} person={payFor} onClose={() => setPayFor(null)} onSaved={(m) => { setPayFor(null); setMsg(m); }} />}
     </div>
   );
 }

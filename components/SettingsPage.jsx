@@ -20,6 +20,7 @@ import ContractSettings from "@/components/ContractSettings";
 import FinanceSettings from "@/components/FinanceSettings";
 import PaymentSettings from "@/components/PaymentSettings";
 import CrewSettings from "@/components/CrewSettings";
+import SecuritySettings from "@/components/SecuritySettings";
 import SetupStatus from "@/components/SetupStatus";
 import ChecklistSettings from "@/components/ChecklistSettings";
 import CalendarSettings from "@/components/CalendarSettings";
@@ -30,7 +31,7 @@ import { setupMsg } from "@/lib/dbUpdates";
 // iPhone-style Settings: a search bar, grouped rows with coloured icons, each row opens its own page
 // (/settings?s=<key>) with a "‹ Settings" back button. Old /settings#… links open the matching page.
 const SECTIONS = [
-  { key: "account", group: "You", label: "Account", icon: UserRound, color: "#64748b", words: "name email phone mobile password sign out log out profile" },
+  { key: "account", group: "You", label: "Account", icon: UserRound, color: "#64748b", words: "name email phone mobile password sign out log out profile security face id lock passkey touch id fingerprint devices" },
   { key: "themes", group: "You", label: "Themes", icon: Palette, color: "#a855f7", words: "theme colour color background picture scene dark accent look wallpaper" },
   { key: "bottombar", group: "You", label: "Bottom bar", icon: PanelBottom, color: "#0ea5e9", words: "pin tabs menu bottom navigation favourite pages" },
   { key: "celebrations", group: "You", label: "Sounds & celebrations", icon: PartyPopper, color: "#f43f5e", words: "confetti party horn sound approve celebrate" },
@@ -93,7 +94,7 @@ export default function SettingsPage() {
   const section = visible.find((x) => x.key === open);
   if (section) {
     const body = {
-      account: <AccountSettings account={account} />,
+      account: <><AccountSettings account={account} /><SecuritySettings account={account} /></>,
       themes: (
         <section className="panel">
           <p className="muted small">The scene behind the whole app, and the accent colour for buttons.</p>

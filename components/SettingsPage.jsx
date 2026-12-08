@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
-import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench } from "lucide-react";
 import { PLANS, FEATURE_SWITCHES } from "@/lib/plans";
 import { SERVICES } from "@/lib/services";
 import { supabase } from "@/lib/supabase";
 import { PAGES, THEMES, MAX_TABS } from "@/lib/settings";
-import { useShell, useAccount, PAGE_ICONS } from "@/components/AppShell";
+import { useShell, useAccount, PAGE_ICONS, isManager } from "@/components/AppShell";
 import { ThemeScene } from "@/components/ThemeBackdrop";
 import NewPasswordForm from "@/components/NewPasswordForm";
 import { getLocationState, subscribeLocation } from "@/lib/crewLocation";
@@ -26,10 +26,48 @@ import SalesSettings from "@/components/SalesSettings";
 import TemplateSettings from "@/components/TemplateSettings";
 import { setupMsg } from "@/lib/dbUpdates";
 
+// iPhone-style Settings: a search bar, grouped rows with coloured icons, each row opens its own page
+// (/settings?s=<key>) with a "‹ Settings" back button. Old /settings#… links open the matching page.
+const SECTIONS = [
+  { key: "account", group: "You", label: "Account", icon: UserRound, color: "#64748b", words: "name email phone mobile password sign out log out profile" },
+  { key: "themes", group: "You", label: "Themes", icon: Palette, color: "#a855f7", words: "theme colour color background picture scene dark accent look wallpaper" },
+  { key: "bottombar", group: "You", label: "Bottom bar", icon: PanelBottom, color: "#0ea5e9", words: "pin tabs menu bottom navigation favourite pages" },
+  { key: "celebrations", group: "You", label: "Sounds & celebrations", icon: PartyPopper, color: "#f43f5e", words: "confetti party horn sound approve celebrate" },
+  { key: "weather", group: "You", label: "Weather", icon: CloudSun, color: "#38bdf8", words: "weather city location forecast" },
+  { key: "location", group: "You", label: "Location sharing", icon: MapPin, color: "#22c55e", words: "location gps live map punch in sharing privacy", cloud: true },
+  { key: "plan", group: "Business", label: "Plan & services", icon: Sparkles, color: "#6366f1", words: "plan services tools upgrade developer mode features" },
+  { key: "paid", group: "Business", label: "Getting paid", icon: Wallet, color: "#16a34a", words: "payments pay e-transfer etransfer interac stripe card credit cheque cash invoice autodeposit", manager: true },
+  { key: "finances", group: "Business", label: "Finances", icon: PiggyBank, color: "#10b981", words: "overhead commission rates profit labour cost money", manager: true },
+  { key: "quotes", group: "Business", label: "Quotes", icon: FileText, color: "#3b82f6", words: "quote terms upsells add-ons pairings service types salespeople", manager: true },
+  { key: "quotelook", group: "Business", label: "Quote look", icon: Brush, color: "#8b5cf6", words: "logo brand colour template font header quote design", manager: true },
+  { key: "gallery", group: "Business", label: "Past project galleries", icon: Images, color: "#ec4899", words: "photos gallery past work pictures", manager: true },
+  { key: "contracts", group: "Business", label: "Contracts", icon: FileSignature, color: "#0f766e", words: "contract agreement signature legal", manager: true },
+  { key: "calendar", group: "Business", label: "Calendar & messages", icon: CalendarDays, color: "#ef4444", words: "calendar reminders booking confirmations messages texts on my way arrival window", manager: true },
+  { key: "sales", group: "Business", label: "Sales follow-ups", icon: TrendingUp, color: "#f59e0b", words: "follow up reviews google review sales nudges", manager: true },
+  { key: "checklists", group: "Business", label: "Job checklists", icon: ListChecks, color: "#14b8a6", words: "checklist job tasks crew", manager: true },
+  { key: "tags", group: "Business", label: "Tags", icon: TagIcon, color: "#f97316", words: "tags labels clients", manager: true },
+  { key: "templates", group: "Business", label: "Templates", icon: LayoutTemplate, color: "#0284c7", words: "templates starters quote starters", manager: true },
+  { key: "setup", group: "Setup", label: "Setup & updates", icon: Wrench, color: "#78716c", words: "setup database updates ai writing email resend anthropic key connect check again" },
+];
+// old links: /settings#ai → Setup, #getting-paid → Getting paid …
+const HASH_TO = { ai: "setup", email: "setup", "db-updates": "setup", setup: "setup", plan: "plan", "getting-paid": "paid", finances: "finances", confirmations: "calendar", calendar: "calendar", contracts: "contracts" };
+
 export default function SettingsPage() {
   const account = useAccount();
   const { settings, updateSettings } = useShell();
+  const router = useRouter();
+  const params = useSearchParams();
+  const open = params.get("s") || "";
   const [msg, setMsg] = useState("");
+  const [term, setTerm] = useState("");
+
+  // old #links open the right page
+  useEffect(() => {
+    if (open || typeof window === "undefined") return;
+    const h = window.location.hash.replace("#", "");
+    if (h && HASH_TO[h]) router.replace(`/settings?s=${HASH_TO[h]}#${h}`);
+  }, [open, router]);
+  useEffect(() => { window.scrollTo(0, 0); }, [open]);
 
   if (!account) return <div className="auth"><Loader2 className="spin" /></div>;
 
@@ -39,76 +77,120 @@ export default function SettingsPage() {
     setTimeout(() => setMsg(""), 3000);
   }
 
-  return (
-    <div className="page">
-      <header className="page-top"><h1>Settings</h1></header>
-      {msg && <p className="auth-msg">{msg}</p>}
+  const manager = isManager(account);
+  const visible = SECTIONS.filter((x) => (!x.manager || manager) && (!x.cloud || account.mode === "cloud"));
+  const themeLabel = (THEMES.find((t) => t.key === settings.theme) || THEMES[0] || {}).label;
+  const value = {
+    account: account.mode === "cloud" ? (account.profile && account.profile.full_name) || account.user.email : "This phone only",
+    themes: themeLabel,
+    bottombar: `${(settings.bottomTabs || []).length} pinned`,
+    celebrations: settings.celebrationSounds !== false ? "On" : "Off",
+    weather: settings.weatherCity || "My location",
+  };
 
-      <SetupStatus account={account} />
-      <PlanSettings account={account} />
+  const section = visible.find((x) => x.key === open);
+  if (section) {
+    const body = {
+      account: <AccountSettings account={account} />,
+      themes: (
+        <section className="panel">
+          <p className="muted small">The scene behind the whole app, and the accent colour for buttons.</p>
+          <div className="theme-cards">
+            {THEMES.map((t) => (
+              <button key={t.key} className={`theme-card ${settings.theme === t.key ? "on" : ""}`} onClick={() => save({ theme: t.key }, `${t.label} theme on`)} aria-pressed={settings.theme === t.key}>
+                <div className={`theme-thumb thumb-${t.key}`}><ThemeScene theme={t.key} small /></div>
+                <div className="theme-name"><b>{t.label}</b>{settings.theme === t.key && <Check size={18} />}</div>
+                <span className="muted small">{t.hint}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ),
+      bottombar: <BottomBarSettings tabs={settings.bottomTabs} onSave={(bottomTabs) => save({ bottomTabs }, "Bottom bar saved")} />,
+      celebrations: (
+        <section className="panel">
+          <p className="muted small">When a client approves a quote, everyone with Crewly open gets confetti and a party horn.</p>
+          <label className="toggle-row big">
+            <input type="checkbox" checked={settings.celebrationSounds !== false}
+              onChange={(e) => save({ celebrationSounds: e.target.checked }, e.target.checked ? "Celebration sounds on" : "Celebration sounds off")} />
+            Celebration sounds
+          </label>
+          <button className="ghost" style={{ marginTop: 10 }} onClick={() => celebrate({ sound: settings.celebrationSounds !== false })}>🎉 Try it</button>
+        </section>
+      ),
+      weather: <WeatherSettings city={settings.weatherCity} onSave={(weatherCity) => save({ weatherCity }, weatherCity ? `Weather set to ${weatherCity}` : "Weather will use your location")} />,
+      location: <LocationSettings />,
+      plan: <PlanSettings account={account} />,
+      paid: <PaymentSettings account={account} />,
+      finances: <FinanceSettings account={account} />,
+      quotes: <QuoteSettings account={account} />,
+      quotelook: <QuoteLookSettings account={account} />,
+      gallery: <GallerySettings account={account} />,
+      contracts: <ContractSettings account={account} />,
+      calendar: <CalendarSettings account={account} />,
+      sales: <SalesSettings account={account} />,
+      checklists: <ChecklistSettings account={account} />,
+      tags: <TagSettings account={account} />,
+      templates: <TemplateSettings account={account} />,
+      setup: <SetupStatus account={account} />,
+    }[section.key];
+    return (
+      <div className="page set-sub">
+        <header className="set-subhead">
+          <button className="set-back" onClick={() => (window.history.length > 1 ? router.back() : router.push("/settings"))}><ChevronLeft size={22} /> Settings</button>
+          <h1>{section.label}</h1>
+        </header>
+        {msg && <p className="auth-msg ok">{msg}</p>}
+        {body}
+      </div>
+    );
+  }
 
-      <section className="panel">
-        <h2>Theme</h2>
-        <p className="muted small">The scene behind the whole app, and the accent colour for buttons.</p>
-        <div className="theme-cards">
-          {THEMES.map((t) => (
-            <button
-              key={t.key}
-              className={`theme-card ${settings.theme === t.key ? "on" : ""}`}
-              onClick={() => save({ theme: t.key }, `${t.label} theme on`)}
-              aria-pressed={settings.theme === t.key}
-            >
-              <div className={`theme-thumb thumb-${t.key}`}><ThemeScene theme={t.key} small /></div>
-              <div className="theme-name">
-                <b>{t.label}</b>
-                {settings.theme === t.key && <Check size={18} />}
-              </div>
-              <span className="muted small">{t.hint}</span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="panel">
-        <h2>Celebrations</h2>
-        <p className="muted small">When a client approves a quote, everyone with Crewly open gets confetti and a party horn.</p>
-        <label className="toggle-row big">
-          <input
-            type="checkbox"
-            checked={settings.celebrationSounds !== false}
-            onChange={(e) => save({ celebrationSounds: e.target.checked }, e.target.checked ? "Celebration sounds on" : "Celebration sounds off")}
-          />
-          Celebration sounds
-        </label>
-        <button className="ghost" style={{ marginTop: 10 }} onClick={() => celebrate({ sound: settings.celebrationSounds !== false })}>
-          🎉 Try it
+  const t = term.trim().toLowerCase();
+  const hits = t ? visible.filter((x) => `${x.label} ${x.words}`.toLowerCase().includes(t)) : null;
+  const Row = ({ x }) => {
+    const I = x.icon;
+    return (
+      <li>
+        <button className="set-row" onClick={() => router.push(`/settings?s=${x.key}`)}>
+          <span className="set-ico" style={{ background: x.color }}><I size={17} /></span>
+          <span className="set-label">{x.label}</span>
+          {value[x.key] && <span className="set-val">{value[x.key]}</span>}
+          <ChevronRight size={18} className="set-chev" />
         </button>
-      </section>
+      </li>
+    );
+  };
 
-      <BottomBarSettings tabs={settings.bottomTabs} onSave={(bottomTabs) => save({ bottomTabs }, "Bottom bar saved")} />
-
-      <WeatherSettings city={settings.weatherCity} onSave={(weatherCity) => save({ weatherCity }, weatherCity ? `Weather set to ${weatherCity}` : "Weather will use your location")} />
-
-      <QuoteSettings account={account} />
-
-      <QuoteLookSettings account={account} />
-
-      <GallerySettings account={account} />
-
-      <ContractSettings account={account} />
-      <PaymentSettings account={account} />
-      <FinanceSettings account={account} />
-      <CalendarSettings account={account} />
-      <SalesSettings account={account} />
-      <ChecklistSettings account={account} />
-
-      <TagSettings account={account} />
-
-      <TemplateSettings account={account} />
-
-      <AccountSettings account={account} />
-
-      {account.mode === "cloud" && <LocationSettings />}
+  return (
+    <div className="page set-index">
+      <header className="page-top"><h1>Settings</h1></header>
+      <label className="set-search">
+        <Search size={17} />
+        <input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="Search settings" aria-label="Search settings" autoComplete="off" enterKeyHint="search" />
+        {term && <button className="icon-plain" onClick={() => setTerm("")} aria-label="Clear"><X size={16} /></button>}
+      </label>
+      {account.mode === "cloud" && !t && (
+        <button className="set-me" onClick={() => router.push("/settings?s=account")}>
+          <span className="avatar">{String((account.profile && account.profile.full_name) || account.user.email || "?").slice(0, 1).toUpperCase()}</span>
+          <span className="grow"><b>{(account.profile && account.profile.full_name) || "Your account"}</b><small>{account.user.email} · {account.company && account.company.name}</small></span>
+          <ChevronRight size={18} className="set-chev" />
+        </button>
+      )}
+      {hits ? (
+        hits.length ? <ul className="set-group">{hits.map((x) => <Row key={x.key} x={x} />)}</ul>
+          : <p className="muted set-none">No settings match &ldquo;{term.trim()}&rdquo;.</p>
+      ) : (
+        ["You", "Business", "Setup"].map((g) => {
+          const rows = visible.filter((x) => x.group === g && x.key !== "account");
+          return rows.length ? (
+            <div key={g}>
+              <h2 className="set-gh">{g}</h2>
+              <ul className="set-group">{rows.map((x) => <Row key={x.key} x={x} />)}</ul>
+            </div>
+          ) : null;
+        })
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench } from "lucide-react";
+import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat } from "lucide-react";
 import { PLANS, FEATURE_SWITCHES } from "@/lib/plans";
 import { SERVICES } from "@/lib/services";
 import { supabase } from "@/lib/supabase";
@@ -19,6 +19,7 @@ import GallerySettings from "@/components/GallerySettings";
 import ContractSettings from "@/components/ContractSettings";
 import FinanceSettings from "@/components/FinanceSettings";
 import PaymentSettings from "@/components/PaymentSettings";
+import CrewSettings from "@/components/CrewSettings";
 import SetupStatus from "@/components/SetupStatus";
 import ChecklistSettings from "@/components/ChecklistSettings";
 import CalendarSettings from "@/components/CalendarSettings";
@@ -36,6 +37,7 @@ const SECTIONS = [
   { key: "weather", group: "You", label: "Weather", icon: CloudSun, color: "#38bdf8", words: "weather city location forecast" },
   { key: "location", group: "You", label: "Location sharing", icon: MapPin, color: "#22c55e", words: "location gps live map punch in sharing privacy", cloud: true },
   { key: "plan", group: "Business", label: "Plan & services", icon: Sparkles, color: "#6366f1", words: "plan services tools upgrade developer mode features" },
+  { key: "crew", group: "Business", label: "Crew permissions", icon: HardHat, color: "#ea580c", words: "crew permissions preview employees workers team today prices hide", manager: true },
   { key: "paid", group: "Business", label: "Getting paid", icon: Wallet, color: "#16a34a", words: "payments pay e-transfer etransfer interac stripe card credit cheque cash invoice autodeposit", manager: true },
   { key: "finances", group: "Business", label: "Finances", icon: PiggyBank, color: "#10b981", words: "overhead commission rates profit labour cost money", manager: true },
   { key: "quotes", group: "Business", label: "Quotes", icon: FileText, color: "#3b82f6", words: "quote terms upsells add-ons pairings service types salespeople", manager: true },
@@ -50,7 +52,7 @@ const SECTIONS = [
   { key: "setup", group: "Setup", label: "Setup & updates", icon: Wrench, color: "#78716c", words: "setup database updates ai writing email resend anthropic key connect check again" },
 ];
 // old links: /settings#ai → Setup, #getting-paid → Getting paid …
-const HASH_TO = { ai: "setup", email: "setup", "db-updates": "setup", setup: "setup", plan: "plan", "getting-paid": "paid", finances: "finances", confirmations: "calendar", calendar: "calendar", contracts: "contracts" };
+const HASH_TO = { crew: "crew", ai: "setup", email: "setup", "db-updates": "setup", setup: "setup", plan: "plan", "getting-paid": "paid", finances: "finances", confirmations: "calendar", calendar: "calendar", contracts: "contracts" };
 
 export default function SettingsPage() {
   const account = useAccount();
@@ -122,6 +124,7 @@ export default function SettingsPage() {
       location: <LocationSettings />,
       plan: <PlanSettings account={account} />,
       paid: <PaymentSettings account={account} />,
+      crew: <CrewSettings account={account} />,
       finances: <FinanceSettings account={account} />,
       quotes: <QuoteSettings account={account} />,
       quotelook: <QuoteLookSettings account={account} />,

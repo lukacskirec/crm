@@ -8,7 +8,8 @@ import {
   ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt, Lock, Code2, Sparkles,
   Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat,
 } from "lucide-react";
-import { supabase, getAccount } from "@/lib/supabase";
+import { supabase, getAccount, setCrewPreviewMode } from "@/lib/supabase";
+import { CREW_PAGES, CREW_TABS, loadCrewPerms, readCrewPreview, writeCrewPreview } from "@/lib/crew";
 import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from "@/lib/settings";
 import { loadCounts } from "@/lib/clients";
 import { accessFor, readPreview, writePreview, PLAN_BY_KEY, TOOLS } from "@/lib/plans";
@@ -114,11 +115,18 @@ export default function AppShell({ children }) {
   const [counts, setCounts] = useState({});
   const [crewCalendar, setCrewCalendar] = useState(false); // Settings → Calendar → employees can see it
   const [preview, setPreviewState] = useState("");
+  const [crewPreview, setCrewPreviewState] = useState(null); // owners: { id, name } while previewing as crew
+  const [crewPerms, setCrewPerms] = useState(null);
 
   useBrowserLayoutEffect(() => {
     setGroups(readGroups());
     setPreviewState(readPreview());
+    setCrewPreviewState(readCrewPreview());
   }, []);
+  function setCrewPreview(v) {
+    writeCrewPreview(v);
+    setCrewPreviewState(v);
+  }
 
   function setPreview(plan) {
     writePreview(plan);
@@ -128,6 +136,23 @@ export default function AppShell({ children }) {
   async function refreshAccount() {
     setAccount(await getAccount());
   }
+
+  // Crew view: real crew, or an owner/manager previewing it. While previewing, the app gets the account
+  // as a crew member would (so every screen hides what crew can't see) and reads the crew-safe views.
+  const realRole = account && account.profile ? account.profile.role : null;
+  const previewing = !!(crewPreview && account && account.mode === "cloud" && (realRole === "owner" || realRole === "manager"));
+  const crewView = realRole === "crew" || previewing;
+  const shownAccount = previewing ? { ...account, profile: { ...account.profile, role: "crew" }, crewPreview } : account;
+  useEffect(() => { if (account && account.mode === "cloud" && realRole !== "crew") setCrewPreviewMode(previewing); }, [previewing, account, realRole]);
+  useEffect(() => { if (crewView && account) loadCrewPerms(account).then(setCrewPerms); }, [crewView, account]);
+  const crewAllowed = (id) => CREW_PAGES.includes(id) || (id === "map" && crewPerms && crewPerms.door_map);
+  useEffect(() => {
+    if (!crewView || !account) return;
+    const page = Object.keys(PAGES).find((k) => pathname.startsWith(PAGES[k].href));
+    const jobDetail = /^\/jobs\/[0-9a-f-]{36}/.test(pathname);
+    if (page && !crewAllowed(page) && !jobDetail) router.replace("/today");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [crewView, pathname, account, crewPerms]);
 
   const access = accessFor(account, preview);
 
@@ -200,8 +225,9 @@ export default function AppShell({ children }) {
     const Icon = PAGE_ICONS[id];
     const st = pageState(id);
     if (st === "hidden") return null;
+    if (crewView && !crewAllowed(id)) return null;
     if (id === "finances" && !isManager(account)) return null;
-    if (id === "calendar" && !isManager(account) && !crewCalendar) return null;
+    if (id === "calendar" && !isManager(account) && !crewCalendar && !crewView) return null;
     return (
       <Link href={PAGES[id].href} className={`side-link ${nested ? "nested" : ""} ${current === id ? "on" : ""} ${st === "locked" ? "locked" : ""}`}
         aria-current={current === id ? "page" : undefined}>
@@ -214,7 +240,7 @@ export default function AppShell({ children }) {
   };
 
   return (
-    <ShellContext.Provider value={{ account, settings, updateSettings, access, setPreview, refreshAccount }}>
+    <ShellContext.Provider value={{ account: shownAccount, realAccount: account, settings, updateSettings, access, setPreview, refreshAccount, crewPreview: previewing ? crewPreview : null, setCrewPreview }}>
       <div className="shell">
 
         <button className="side-burger" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>
@@ -238,7 +264,7 @@ export default function AppShell({ children }) {
           </div>
 
           <nav className="side-nav">
-            <NavLink id="dashboard" />
+            {!crewView && <NavLink id="dashboard" />}
             {GROUPS.map((g) => {
               if (g.items.every((id) => pageState(id) === "hidden")) return null;
               const GIcon = g.icon;
@@ -264,6 +290,12 @@ export default function AppShell({ children }) {
         </aside>
 
         <main className="shell-main">
+          {previewing && (
+            <div className="crew-preview-bar" role="status">
+              <span>Previewing as <b>{crewPreview.name || "crew"}</b> (crew). Prices are hidden, just like they see it.</span>
+              <button onClick={() => { setCrewPreview(null); router.push("/settings?s=crew"); }}>Exit</button>
+            </div>
+          )}
           {currentState === "on" ? children : (
             <div className="page">
               <header className="page-top"><h1>{PAGES[current].label}</h1></header>
@@ -279,7 +311,9 @@ export default function AppShell({ children }) {
         </main>
 
         <nav className="tabbar" aria-label="Pinned pages">
-          {settings.bottomTabs.filter((id) => pageState(id) === "on").map((id) => {
+          {(crewView
+            ? (() => { const mine = settings.bottomTabs.filter((id) => crewAllowed(id)); return mine.length >= 2 ? mine : CREW_TABS; })()
+            : settings.bottomTabs).filter((id) => pageState(id) === "on").map((id) => {
             const Icon = PAGE_ICONS[id];
             return (
               <Link key={id} href={PAGES[id].href} className={`tab ${current === id ? "on" : ""}`}

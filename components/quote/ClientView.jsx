@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Eye, Printer, Send, X, Check, Mail, MessageSquare, ExternalLink, Loader2, AlertTriangle, FlaskConical, ScrollText, Save, LayoutTemplate, Sparkles, ChevronDown } from "lucide-react";
 import StepHead from "@/components/quote/StepHead";
 import { mediaUrl } from "@/lib/quoteBuilder";
@@ -59,6 +60,15 @@ export default function ClientView({ q, set, canEdit, account, services, setting
     setLink(`${window.location.origin}/q/${saved.token}?test=1`);
     setSheet("test");
   }
+  // While the preview is open, take the rest of the app out of the page so the phone lays the preview out at
+  // exactly the screen width (a wider editor behind it was stretching the page and pushing prices off the edge).
+  const previewing = sheet === "preview" || sheet === "print";
+  useEffect(() => {
+    if (!previewing) return;
+    const y = window.scrollY;
+    document.documentElement.classList.add("qb-previewing");
+    return () => { document.documentElement.classList.remove("qb-previewing"); window.scrollTo(0, y); };
+  }, [previewing]);
   function printPdf() {
     setSheet("print");
     setTimeout(() => window.print(), 350);
@@ -174,7 +184,8 @@ export default function ClientView({ q, set, canEdit, account, services, setting
         {canEdit && <button type="button" className="ghost-sm" onClick={openTest} disabled={busy}>{busy ? <Loader2 size={16} className="spin" /> : <FlaskConical size={16} />} Send test to me</button>}
       </div>
 
-      {(sheet === "preview" || sheet === "print") && (
+      {(sheet === "preview" || sheet === "print") && typeof document !== "undefined" && createPortal(
+        // rendered straight into <body> so nothing in the editor can squeeze or clip it (screen and PDF)
         <div className="qb-preview-wrap" onClick={() => setSheet(null)}>
           <div className="qb-preview-bar" onClick={(e) => e.stopPropagation()}>
             <b>Preview</b><span className="grow" />
@@ -184,7 +195,8 @@ export default function ClientView({ q, set, canEdit, account, services, setting
           <div className="pq qb-print-area" onClick={(e) => e.stopPropagation()}>
             <QuoteView q={viewData} />
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {sheet === "test" && (

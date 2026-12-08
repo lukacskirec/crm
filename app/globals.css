@@ -2434,6 +2434,44 @@ button.cf-tag.stale { cursor: pointer; font-family: inherit; min-height: 34px; }
 .qshare-to { margin: 10px 0 4px; }
 .qshare-to input { width: 100%; font-size: 16px; }
 
+/* ---------- Jobs list on phones: compact 3-line cards (components/JobsPage.jsx) ---------- */
+.jm { display: none; }
+@media (max-width: 699px) {
+  .job-list li.job { display: block; padding: 0; }
+  .job-list li.job > :not(.jm) { display: none !important; }
+  .job-list li.job.focus { padding: 0; }
+  .jm { display: flex; flex-direction: column; gap: 3px; padding: 11px 2px; cursor: pointer; min-width: 0; -webkit-tap-highlight-color: transparent; }
+  .jm:active { background: rgba(255,255,255,.04); }
+  .jm-1 { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .jm-name { flex: 1; min-width: 0; font-size: 16px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jm-1 .qpill { flex: none; font-size: 11.5px; padding: 3px 9px; }
+  .jm-2 { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 28px; }
+  .jm-when { flex: 1; min-width: 0; font-size: 13.5px; color: var(--muted); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jm-more { flex: none; width: 40px; height: 32px; margin: -4px -4px -4px 0; display: grid; place-items: center; border-radius: 10px; color: var(--ink); background: rgba(255,255,255,.07); border: 1px solid var(--line); }
+  .jm-3 { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 13px; color: var(--muted); text-decoration: none; }
+  .jm-3 svg { flex: none; }
+  .jm-3 span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jm-4 { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 12.5px; color: var(--muted); }
+  .jm-crew { display: inline-flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jm-4 .job-price { flex: none; font-size: 12.5px; }
+  .job.st-done .jm-name, .job.st-cancelled .jm-name { text-decoration: line-through; opacity: .65; }
+}
+.jm-sheet-t { margin: 0 40px 2px 0; overflow-wrap: anywhere; }
+.jm-acts { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; }
+.jm-acts > button, .jm-acts > a { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; padding: 0 14px; border-radius: 14px; text-align: left; text-decoration: none;
+  color: var(--ink); font-size: 15.5px; font-weight: 700; background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+.jm-acts > button .grow { text-align: left; }
+.jm-statuses { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 2px 6px; }
+.jm-statuses button { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; padding: 0 14px; border-radius: 999px; font-weight: 700; font-size: 14px; color: var(--ink); background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+.jm-statuses button.on { background: rgba(var(--accent-rgb, 59,130,246), .22); border-color: rgba(var(--accent-rgb, 59,130,246), .6); }
+@media (max-width: 699px) {
+  .jm { gap: 1px; padding: 8px 2px; }
+  .jm-2 { min-height: 26px; }
+  .jm-more { height: 28px; margin: -3px -4px -3px 0; }
+  .jm-name { line-height: 1.25; }
+  .jm-3, .jm-4 { line-height: 1.35; }
+}
+@media (max-width: 699px) { .jm-crew { display: block; flex: 0 1 auto; } .jm-crew svg { vertical-align: -2px; margin-right: 3px; } }
 /* ---------- client search (quotes + invoices): components/ClientSearch.jsx ---------- */
 .csearch { position: relative; scroll-margin-top: calc(var(--top, 0px) + 12px); }
 .csearch-label { display: block; font-size: 13px; font-weight: 700; color: var(--muted); margin: 0 0 6px; }
@@ -2503,3 +2541,26 @@ button.cf-tag.stale { cursor: pointer; font-family: inherit; min-height: 34px; }
   .inv-l-total b { font-size: 15px; }
   .inv-l-nums .qdel { width: 32px; }
 }
+/* Quote preview / PDF: the preview sits directly in <body> (portal), so it always gets the full screen width.
+   Long words wrap instead of pushing the prices off the right edge; prices never wrap or shrink. */
+.pq-desc { min-width: 0; overflow-wrap: anywhere; }
+.pq-items li > b, .pq-totals > div > :last-child, .pq-pay li > b { flex: none; white-space: nowrap; }
+.pq-totals > div > :first-child { min-width: 0; }
+.pq-card { max-width: min(560px, 100%); overflow-wrap: anywhere; }
+.pq-card img { max-width: 100%; }
+.qb-preview-wrap { overflow-x: hidden; }
+@media (max-width: 380px) { .pq-grand b { font-size: 26px; } .qb-preview-wrap .pq { padding-left: 10px; padding-right: 10px; } }
+@media print {
+  /* print only the preview: take the rest of the app out of the page entirely (not just hidden),
+     so phones lay the quote out at the paper's width */
+  body:has(> .qb-preview-wrap) > *:not(.qb-preview-wrap) { display: none !important; }
+  body:has(> .qb-preview-wrap) { overflow: visible !important; height: auto !important; }
+  .qb-preview-wrap { position: static !important; overflow: visible !important; background: #fff !important; }
+  .qb-preview-bar { display: none !important; }
+  .qb-print-area { position: static !important; width: auto !important; min-height: 0 !important; }
+  .qb-print-area .pq-card { max-width: 100% !important; width: 100% !important; margin: 0 !important; padding: 0 !important; border-radius: 0 !important; }
+}
+/* preview open: nothing else on the page, so it can't be stretched wider than the screen */
+html.qb-previewing body > *:not(.qb-preview-wrap) { display: none !important; }
+html.qb-previewing, html.qb-previewing body { overflow-x: hidden; }
+html.qb-previewing .qb-preview-wrap { background: #0b1220; }

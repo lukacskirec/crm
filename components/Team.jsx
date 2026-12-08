@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Copy, RefreshCw, Loader2, UserMinus, Check, Share2, Clock, Wallet, DollarSign, ChevronDown } from "lucide-react";
+import { ArrowLeft, Copy, RefreshCw, Loader2, UserMinus, Check, Share2, Clock, Wallet, DollarSign, ChevronDown, Target } from "lucide-react";
 import RolePicker from "@/components/RolePicker";
 import Link from "next/link";
 import PayRateSheet from "@/components/payroll/PayRateSheet";
@@ -94,6 +94,7 @@ export default function Team() {
         <div className="team-links">
           {canManage && <Link href="/team/timesheets" className="team-link"><Clock size={18} /> <span>Timesheets</span></Link>}
           {canManage && <Link href="/team/payroll" className="team-link"><Wallet size={18} /> <span>Payroll</span></Link>}
+          {canManage && <Link href="/team/goals" className="team-link"><Target size={18} /> <span>Goals</span></Link>}
           <Link href="/hours" className="team-link"><Clock size={18} /> <span>My hours</span></Link>
         </div>
       )}

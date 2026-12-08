@@ -7,6 +7,7 @@ import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
 import CrewlyLogo from "@/components/CrewlyLogo";
 import AuthScene from "@/components/AuthScene";
 import AuthField from "@/components/AuthField";
+import { setRemember as setRememberDevice, markUnlocked } from "@/lib/applock";
 
 const WORDS = ["Knock.", "Quote.", "Schedule.", "Get paid."];
 
@@ -16,6 +17,7 @@ export default function Login() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [resetSent, setResetSent] = useState(false);
@@ -89,6 +91,8 @@ export default function Login() {
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        setRememberDevice(remember);
+        markUnlocked(); // just typed the password: don't ask again straight away
         const acc = await getAccount();
         router.replace(nextPath(acc));
       }
@@ -175,6 +179,9 @@ export default function Login() {
                     minLength={mode === "signup" ? 8 : 6}
                     autoComplete={mode === "signup" ? "new-password" : "current-password"}
                   />
+                  {mode === "signin" && (
+                    <label className="remember-row"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> Remember me on this device</label>
+                  )}
                   {mode === "signin" && (
                     <button type="button" className="forgot-link" onClick={() => { setMode("forgot"); setMsg(""); }}>
                       Forgot password?

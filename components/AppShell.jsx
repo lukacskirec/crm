@@ -15,6 +15,8 @@ import { loadCounts } from "@/lib/clients";
 import { accessFor, readPreview, writePreview, PLAN_BY_KEY, TOOLS } from "@/lib/plans";
 import CrewlyLogo from "@/components/CrewlyLogo";
 import { setViewerRole } from "@/lib/dbUpdates";
+import { LockScreen, FacePrompt } from "@/components/LockScreen";
+import { lockReady, lockRequired, needsLock, markUnlocked, touchActive, forgetIfClosed, faceOnHere, askedAboutFace, passkeysSupported } from "@/lib/applock";
 
 export const PAGE_ICONS = {
   dashboard: LayoutGrid,
@@ -117,6 +119,10 @@ export default function AppShell({ children }) {
   const [preview, setPreviewState] = useState("");
   const [crewPreview, setCrewPreviewState] = useState(null); // owners: { id, name } while previewing as crew
   const [crewPerms, setCrewPerms] = useState(null);
+  // app lock: "checking" until we know, then "locked" or "open"; nothing in the app renders until "open"
+  const [lock, setLock] = useState("checking");
+  const [lockReq, setLockReq] = useState(false);
+  const [askFace, setAskFace] = useState(false);
 
   useBrowserLayoutEffect(() => {
     setGroups(readGroups());
@@ -166,6 +172,41 @@ export default function AppShell({ children }) {
   }, []);
 
   useEffect(() => setOpen(false), [pathname]);
+
+  // App lock (database update 037): decide on open, and again when the app comes back from the background
+  useEffect(() => {
+    if (!account) return;
+    if (account.mode !== "cloud" || !account.user) { setLock("open"); return; }
+    let live = true;
+    (async () => {
+      if (await forgetIfClosed()) { window.location.href = "/login"; return; }
+      if (!(await lockReady())) { if (live) setLock("open"); return; }
+      const req = await lockRequired(account);
+      if (!live) return;
+      setLockReq(req);
+      if (needsLock(req, "open")) setLock("locked");
+      else { markUnlocked(); setLock("open"); }
+    })();
+    return () => { live = false; };
+  }, [account]);
+  useEffect(() => {
+    if (lock === "checking" || !account || account.mode !== "cloud") return;
+    const onVis = () => {
+      if (document.visibilityState === "hidden") { touchActive(); document.documentElement.classList.add("app-hidden"); return; }
+      document.documentElement.classList.remove("app-hidden");
+      if (lock === "open" && needsLock(lockReq, "return")) setLock("locked");
+    };
+    document.addEventListener("visibilitychange", onVis);
+    const t = setInterval(() => { if (document.visibilityState === "visible" && lock === "open") touchActive(); }, 30000);
+    return () => { document.removeEventListener("visibilitychange", onVis); clearInterval(t); };
+  }, [lock, lockReq, account]);
+  // after unlocking on a phone that can do Face ID: offer to turn it on (once per device)
+  useEffect(() => {
+    if (lock !== "open" || !account || account.mode !== "cloud" || faceOnHere() || askedAboutFace()) return;
+    let live = true;
+    lockReady().then(async (ok) => { if (ok && live && (await passkeysSupported())) setAskFace(true); });
+    return () => { live = false; };
+  }, [lock, account]);
 
   // Little count badges in the sidebar (open quotes, active jobs, unpaid invoices).
   useEffect(() => {
@@ -239,6 +280,12 @@ export default function AppShell({ children }) {
     );
   };
 
+  if (account && account.mode === "cloud" && account.user && lock !== "open") {
+    return lock === "locked"
+      ? <LockScreen account={account} onUnlock={() => { markUnlocked(); setLock("open"); }} />
+      : <div className="lock-screen" aria-busy="true" />;
+  }
+
   return (
     <ShellContext.Provider value={{ account: shownAccount, realAccount: account, settings, updateSettings, access, setPreview, refreshAccount, crewPreview: previewing ? crewPreview : null, setCrewPreview }}>
       <div className="shell">
@@ -310,6 +357,7 @@ export default function AppShell({ children }) {
           )}
         </main>
 
+        {askFace && <FacePrompt onDone={() => setAskFace(false)} />}
         <nav className="tabbar" aria-label="Pinned pages">
           {(crewView
             ? (() => { const mine = settings.bottomTabs.filter((id) => crewAllowed(id)); return mine.length >= 2 ? mine : CREW_TABS; })()

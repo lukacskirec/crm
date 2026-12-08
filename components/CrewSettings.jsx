@@ -17,9 +17,12 @@ export default function CrewSettings({ account }) {
   const [pick, setPick] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const [lockAll, setLockAll] = useState(null); // null = database update 037 not run
   useEffect(() => {
     if (!allowed) return;
     loadCrewPerms(account).then(setP);
+    supabase.from("company_settings").select("security").eq("company_id", account.company.id).maybeSingle()
+      .then(({ data, error }) => setLockAll(error ? null : !!(data && data.security && data.security.require_lock)));
     supabase.from("profiles").select("id, full_name, role").eq("company_id", account.company.id).eq("role", "crew").order("full_name")
       .then(({ data }) => { setCrew(data || []); if (data && data[0]) setPick(data[0].id); });
   }, [allowed, account]);
@@ -28,7 +31,11 @@ export default function CrewSettings({ account }) {
 
   async function save() {
     setBusy(true); setMsg("");
-    const err = await saveCrewPerms(account, p);
+    let err = await saveCrewPerms(account, p);
+    if (!err && lockAll !== null) {
+      const r = await supabase.from("company_settings").upsert({ company_id: account.company.id, security: { require_lock: lockAll } }, { onConflict: "company_id" });
+      if (r.error) err = r.error.message;
+    }
     setBusy(false);
     setMsg(err || "Saved.");
   }
@@ -49,6 +56,12 @@ export default function CrewSettings({ account }) {
             <span><b>{s.label}</b><small className="muted"> {s.hint}</small></span>
           </label>
         ))}
+        {lockAll !== null && (
+          <label className="toggle-row">
+            <input type="checkbox" checked={lockAll} onChange={(e) => setLockAll(e.target.checked)} />
+            <span><b>Require the app lock for everyone</b><small className="muted"> Everyone on the team (crew and reps too) unlocks with Face ID or their password when they open the app. They can&rsquo;t turn it off.</small></span>
+          </label>
+        )}
         {msg && <p className={`auth-msg${msg === "Saved." ? " ok" : ""}`}>{msg}</p>}
         <div className="row-actions"><button className="primary-sm" onClick={save} disabled={busy}>{busy ? <Loader2 size={15} className="spin" /> : <Check size={15} />} Save</button></div>
       </section>

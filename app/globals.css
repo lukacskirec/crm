@@ -2706,3 +2706,33 @@ html.qb-previewing .qb-preview-wrap { background: #0b1220; }
 .crew-preview-bar span { flex: 1; min-width: 0; }
 .crew-preview-bar button { flex: none; min-height: 34px; padding: 0 14px; border-radius: 999px; font-weight: 800; color: #fff; background: #1c1917; border: 0; }
 .ct-time { width: 72px; font-size: 14.5px; white-space: nowrap; }
+
+/* ---------- App lock (components/LockScreen.jsx) ---------- */
+.lock-screen { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: calc(var(--top, 0px) + 20px) 20px calc(var(--bottom, 0px) + 20px);
+  background: radial-gradient(120% 80% at 50% 0%, rgba(59,130,246,.25), transparent 60%), var(--bg, #0b1220); overflow-y: auto; }
+.lock-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
+.lock-logo { filter: drop-shadow(0 10px 24px rgba(0,0,0,.4)); }
+.lock-co { margin: 4px 0 0; font-size: 14px; font-weight: 700; color: var(--muted); }
+.lock-card h1 { margin: 0; font-size: 28px; letter-spacing: -.02em; }
+.lock-sub { display: inline-flex; align-items: center; gap: 5px; margin: 0 0 12px; font-size: 13.5px; color: var(--muted); }
+.lock-face { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 56px; border-radius: 18px; border: 0; font-size: 17px; font-weight: 800; color: #fff;
+  background: var(--blue, #3b82f6); box-shadow: 0 12px 28px rgba(59,130,246,.35); }
+.lock-pw { width: 100%; display: flex; flex-direction: column; gap: 8px; text-align: left; }
+.lock-pw input { font-size: 16px; }
+.lock-link { display: inline-flex; align-items: center; gap: 5px; min-height: 40px; background: none; border: 0; color: var(--accent-2, #93c5fd); font-weight: 600; font-size: 14.5px; }
+.lock-ask { text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.lock-ask-ico { width: 68px; height: 68px; border-radius: 20px; display: grid; place-items: center; color: #fff; background: var(--blue, #3b82f6); margin-top: 6px; }
+.lock-ask h2 { margin: 4px 0 0; }
+.lock-ask .abtn { width: 100%; }
+.remember-row { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; font-size: 14px; color: var(--muted); }
+.remember-row input { width: 18px; height: 18px; accent-color: var(--blue); }
+/* hide what's on screen in the phone's app switcher */
+html.app-hidden .shell { filter: blur(18px); }
+.sec-title { display: flex; align-items: center; gap: 6px; }
+.sec-row { display: flex; align-items: center; gap: 12px; margin: 14px 0 4px; }
+.sec-row .grow { display: flex; flex-direction: column; min-width: 0; }
+.sec-devs { list-style: none; margin: 6px 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.sec-devs li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.sec-devs .grow { display: flex; flex-direction: column; min-width: 0; }
+.sec-out { margin-top: 12px; }
+.lock-pw .primary { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; }

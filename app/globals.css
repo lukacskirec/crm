@@ -2863,3 +2863,17 @@ html.app-hidden .shell { filter: blur(18px); }
   .members li > .grow { flex: 1 1 calc(100% - 60px); min-width: 0; }
   .members li > .member-actions { width: 100%; justify-content: flex-end; }
 }
+/* who's working (owners/managers) */
+.ww.compact { margin-top: 0; padding: 14px; }
+.ww-head { display: flex; align-items: center; gap: 8px; }
+.ww-head .grow { font-size: 17px; }
+.ww-head a.muted { text-decoration: none; }
+.ww-count { font-size: 12px; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: rgba(34,197,94,.18); color: #86efac; white-space: nowrap; }
+.ww-none { margin: 8px 0 0; }
+.ww-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.ww-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.ww-main { display: flex; flex-direction: column; min-width: 0; }
+.ww-main .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ww-row.st-out { opacity: .7; }
+.ww-time { flex: none; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ww-main { align-items: flex-start; text-align: left; } .ww-head .grow { min-width: 0; }

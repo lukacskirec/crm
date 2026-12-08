@@ -12,6 +12,7 @@ import { announcePunch, hasSeenConsent, markConsentSeen, askPermission, clearMyL
 import { useAccount, isManager, useShell } from "@/components/AppShell";
 import CrewToday from "@/components/CrewToday";
 import TimeClock from "@/components/TimeClock";
+import WhosWorking from "@/components/WhosWorking";
 import { setupMsg } from "@/lib/dbUpdates";
 
 const STATUS = {
@@ -192,6 +193,7 @@ export default function TodayPage() {
       })()}
 
       {cloud && manager && (
+        <WhosWorking account={account} fallback={(
         <section className="panel">
           <div className="clock-head"><h2>Your team</h2><a className="ghost-sm" href="/team/timesheets">Timesheets</a></div>
           {team.length === 0 ? (
@@ -218,6 +220,7 @@ export default function TodayPage() {
             </ul>
           )}
         </section>
+        )} />
       )}
       {consent && (
         <div className="dash-overlay" onClick={() => setConsent(false)}>

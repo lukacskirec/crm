@@ -12,6 +12,7 @@ import { useShell } from "@/components/AppShell";
 import { formatJobTime } from "@/components/SchedulePage";
 import LiveMap from "@/components/LiveMap";
 import TimeClock from "@/components/TimeClock";
+import WhosWorking from "@/components/WhosWorking";
 import { weatherForCity, weatherForCoords, describe as describeWeather } from "@/lib/weather";
 import { supabase, getAccount } from "@/lib/supabase";
 import { quoteForDate } from "@/lib/quotes";
@@ -382,6 +383,7 @@ export default function Dashboard() {
       </header>
 
       {!editing && account.mode === "cloud" && <div className="dash-clock"><TimeClock account={account} compact /></div>}
+      {!editing && account.mode === "cloud" && (role === "owner" || role === "manager") && <div className="dash-clock"><WhosWorking account={account} compact /></div>}
 
       {editing && <p className="dash-hint">Drag widgets to move them. Tap <Minus size={13} /> to remove, <Maximize2 size={13} /> to resize.</p>}
 

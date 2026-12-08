@@ -6,6 +6,10 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Loader2, Plus, Trash2, Send, User, Phone, MapPin, Mail, Wallet, X, Check, Hammer, CalendarDays, FileText, UserPlus, Pencil } from "lucide-react";
 import ClientSearch from "@/components/ClientSearch";
 import AddressInput from "@/components/AddressInput";
+import SuggestText from "@/components/SuggestText";
+import { invoiceNote, itemDetail, paymentNote } from "@/lib/suggestions";
+import { emailStatus, sendEmail } from "@/lib/email";
+import { mailHref } from "@/lib/sales";
 import { supabase } from "@/lib/supabase";
 import { useAccount } from "@/components/AppShell";
 import { StatusPill } from "@/components/ListTools";
@@ -40,6 +44,7 @@ export default function InvoiceEditor({ id }) {
   const [editDetails, setEditDetails] = useState(false);
   const [billFor, setBillFor] = useState(null); // un-invoiced jobs and approved quotes for the picked client
   const [added, setAdded] = useState([]);
+  const [sending, setSending] = useState(false); // the Send sheet
   const cloud = account && account.mode === "cloud";
   const allowed = canManageMoney(account);
 
@@ -154,12 +159,12 @@ export default function InvoiceEditor({ id }) {
     let lines;
     if (src.kind === "job") {
       lines = Array.isArray(src.items) && src.items.length
-        ? src.items.filter((it) => !it.optional).map((it) => ({ id: uid(), description: it.description || "", qty: it.qty ?? 1, price: it.price ?? "", service: it.service || "" }))
+        ? src.items.filter((it) => !it.optional).map((it) => ({ id: uid(), description: it.description || "", details: it.details || "", qty: it.qty ?? 1, price: it.price ?? "", service: it.service || "" }))
         : [{ id: uid(), description: src.service || src.notes || "Job", qty: 1, price: src.price != null ? Number(src.price) : "" }];
     } else {
       const chosen = src.chosen_optional || [];
       lines = (src.items || []).filter((it) => !it.optional || chosen.includes(it.id))
-        .map((it) => ({ id: uid(), description: it.description || "", qty: it.qty ?? 1, price: it.price ?? "", service: it.service || "" }));
+        .map((it) => ({ id: uid(), description: it.description || "", details: it.details || "", qty: it.qty ?? 1, price: it.price ?? "", service: it.service || "" }));
     }
     const keep = inv.items.filter((it) => String(it.description || "").trim() || Number(it.price) > 0); // drop the empty starter line
     set({ items: [...keep, ...lines], ...(src.kind === "job" && !inv.job_id ? { job_id: src.id } : {}) });
@@ -167,7 +172,7 @@ export default function InvoiceEditor({ id }) {
   }
   const showSearch = canEdit && (changing || (!inv.customer_id && !inv.client_name));
 
-  async function save(status) {
+  async function save(status, opts = {}) {
     if (!inv.client_name.trim()) return setMsg("Add the client's name first.");
     if (status === "sent" && !inv.items.some((it) => lineTotal(it) > 0)) return setMsg("Add at least one line with a price.");
     setBusy(true);
@@ -187,7 +192,7 @@ export default function InvoiceEditor({ id }) {
     const row = {
       customer_id: customerId, job_id: inv.job_id || null, property_id: inv.property_id || null,
       client_name: inv.client_name.trim(), phone: inv.phone || "", email: inv.email || "", address: inv.address || "",
-      items: inv.items.map(({ id: itemId, description, qty, price, service }) => ({ id: itemId, description, qty, price, service: service || "" })),
+      items: inv.items.map(({ id: itemId, description, details, qty, price, service }) => ({ id: itemId, description, details: details || "", qty, price, service: service || "" })),
       subtotal: totals.subtotal, tax_rate: inv.tax_rate, tax: totals.tax, total: totals.total,
       notes: inv.notes || "", due_date: inv.due_date || null,
       status: status || inv.status,
@@ -202,8 +207,10 @@ export default function InvoiceEditor({ id }) {
       return setMsg(/column|items|customer_id|number/.test(res.error.message) ? setupMsg("011") : res.error.message);
     }
     setInv({ ...inv, ...res.data, items: res.data.items || [] });
-    setMsg(status === "sent" ? "Marked as sent." : "Saved.");
-    if (isNew) router.replace(`/invoices/${res.data.id}`);
+    if (opts.stay) return res.data;
+    // saved: back to the invoice list
+    router.push(`/invoices?saved=${status === "sent" ? "sent" : "1"}`);
+    return res.data;
   }
 
   async function addPayment(p) {
@@ -334,15 +341,21 @@ export default function InvoiceEditor({ id }) {
       <section className="panel">
         <h2>Items</h2>
         <ul className="qitems">
-          {inv.items.map((it) => (
-            <li key={it.id} className="inv-item">
-              <input className="qdesc" value={it.description} onChange={(e) => setItem(it.id, { description: e.target.value })} disabled={!canEdit} placeholder="Description" />
-              <label className="qnum"><span>Qty</span>
-                <input type="number" inputMode="decimal" min="0" value={it.qty} onChange={(e) => setItem(it.id, { qty: e.target.value })} disabled={!canEdit} /></label>
-              <label className="qnum"><span>Price</span>
-                <input type="number" inputMode="decimal" min="0" value={it.price} onChange={(e) => setItem(it.id, { price: e.target.value })} disabled={!canEdit} placeholder="0" /></label>
-              <b className="qline">{money(lineTotal(it))}</b>
-              {canEdit && <button className="icon-plain qdel" onClick={() => set({ items: inv.items.filter((x) => x.id !== it.id) })} aria-label="Remove line"><Trash2 size={17} /></button>}
+          {inv.items.map((it, n) => (
+            <li key={it.id} className="inv-item inv-line">
+              <label className="inv-l-item"><span>Item {inv.items.length > 1 ? n + 1 : ""}</span>
+                <input value={it.description} onChange={(e) => setItem(it.id, { description: e.target.value })} disabled={!canEdit} placeholder="e.g. Sprinkler start-up" /></label>
+              <label className="inv-l-desc"><span>Description <em className="opt">optional</em></span>
+                <SuggestText multiline autoGrow rows={1} chip="focus" value={it.details || ""} onChange={(e) => setItem(it.id, { details: e.target.value })}
+                  disabled={!canEdit} suggestion={canEdit ? itemDetail(it.description) : ""} /></label>
+              <div className="inv-l-nums">
+                <label className="qnum"><span>Qty</span>
+                  <input type="number" inputMode="decimal" min="0" value={it.qty} onChange={(e) => setItem(it.id, { qty: e.target.value })} disabled={!canEdit} /></label>
+                <label className="qnum"><span>Price</span>
+                  <input type="number" inputMode="decimal" min="0" value={it.price} onChange={(e) => setItem(it.id, { price: e.target.value })} disabled={!canEdit} placeholder="0.00" /></label>
+                <span className="qnum inv-l-total"><span>Total</span><b>{money(lineTotal(it))}</b></span>
+                {canEdit && <button className="icon-plain qdel" onClick={() => set({ items: inv.items.filter((x) => x.id !== it.id) })} aria-label="Remove line"><Trash2 size={17} /></button>}
+              </div>
             </li>
           ))}
         </ul>
@@ -374,7 +387,7 @@ export default function InvoiceEditor({ id }) {
           </div>
         )}
         <label className="field"><span>Note to the client <em className="opt">optional</em></span>
-          <textarea rows={3} value={inv.notes || ""} onChange={(e) => set({ notes: e.target.value })} disabled={!canEdit} placeholder="e.g. Thanks for your business! E-transfer to …" /></label>
+          <SuggestText multiline rows={3} value={inv.notes || ""} onChange={(e) => set({ notes: e.target.value })} disabled={!canEdit} suggestion={invoiceNote(account, inv.due_date)} /></label>
       </section>
 
       {hasPayments && (
@@ -411,9 +424,9 @@ export default function InvoiceEditor({ id }) {
 
       <div className="qbar">
         {canEdit && <button className="ghost" onClick={() => save()} disabled={busy}>Save</button>}
-        {inv.status === "draft" && (
-          <button className="abtn" onClick={() => save("sent")} disabled={busy}>
-            {busy ? <Loader2 size={20} className="spin" /> : <><Send size={18} /> Mark as sent</>}
+        {inv.status !== "void" && (inv.status === "draft" || balance > 0) && (
+          <button className={inv.status === "draft" ? "abtn" : "ghost"} onClick={() => { setMsg(""); setSending(true); }} disabled={busy}>
+            {busy ? <Loader2 size={20} className="spin" /> : <><Send size={18} /> {inv.status === "draft" ? "Send" : "Send again"}</>}
           </button>
         )}
         {inv.status !== "draft" && balance > 0 && inv.id && (
@@ -421,12 +434,14 @@ export default function InvoiceEditor({ id }) {
         )}
       </div>
 
-      {paying && <PaymentSheet balance={balance} onClose={() => setPaying(false)} onSave={addPayment} />}
+      {sending && <SendSheet account={account} inv={inv} totals={totals} onClose={() => setSending(false)} save={save}
+        onDone={() => { setSending(false); router.push("/invoices?saved=sent"); }} />}
+      {paying && <PaymentSheet balance={balance} first={!hasPayments} onClose={() => setPaying(false)} onSave={addPayment} />}
     </div>
   );
 }
 
-function PaymentSheet({ balance, onClose, onSave }) {
+function PaymentSheet({ balance, first, onClose, onSave }) {
   const [amount, setAmount] = useState(String(round2(balance)));
   const [paidOn, setPaidOn] = useState(todayISO());
   const [method, setMethod] = useState("etransfer");
@@ -469,10 +484,87 @@ function PaymentSheet({ balance, onClose, onSave }) {
           </div>
         </div>
         <label className="field"><span>Date paid</span><input type="date" value={paidOn} max={todayISO()} onChange={(e) => setPaidOn(e.target.value)} required /></label>
-        <label className="field"><span>Note (optional)</span><input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Cheque #1043" /></label>
+        <label className="field"><span>Description <em className="opt">optional</em></span>
+          <SuggestText value={note} onChange={(e) => setNote(e.target.value)} suggestion={paymentNote(method, first)} maxLength={140} /></label>
         {err && <p className="auth-msg">{err}</p>}
         <button className="primary" disabled={busy}>{busy ? <Loader2 size={20} className="spin" /> : "Save payment"}</button>
       </form>
+    </div>
+  );
+}
+
+// Send the invoice: email it from the app (or the Mail app / a text when email isn't connected), then mark it sent.
+function SendSheet({ account, inv, totals, onClose, save, onDone }) {
+  const [to, setTo] = useState(inv.email || "");
+  const [mail, setMail] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  useEffect(() => { emailStatus(account).then(setMail); }, [account]);
+  const company = (account.company && account.company.name) || "us";
+  const first = String(inv.client_name || "").trim().split(" ")[0] || "there";
+  const validTo = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim());
+  const due = inv.due_date ? new Date(`${inv.due_date}T12:00:00`).toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric" }) : "";
+
+  function compose(row) {
+    const items = (row.items || inv.items).filter((it) => String(it.description || "").trim() || lineTotal(it) > 0);
+    const lines = items.map((it) => {
+      const q = Number(it.qty) || 0;
+      return `• ${it.description || "Item"}${q !== 1 ? ` × ${q}` : ""}: ${money(lineTotal(it))}${it.details ? `\n   ${it.details}` : ""}`;
+    });
+    const paid = Number(row.amount_paid || inv.amount_paid) || 0;
+    return [
+      `Hi ${first},`, "",
+      `Here's your invoice ${invoiceNumber(row)} from ${company}.`, "",
+      ...lines, "",
+      `Subtotal: ${money(totals.subtotal)}`,
+      ...(totals.tax > 0 ? [`HST: ${money(totals.tax)}`] : []),
+      `Total: ${money(totals.total)}`,
+      ...(paid > 0 ? [`Paid so far: ${money(paid)}`, `Balance owing: ${money(round2(totals.total - paid))}`] : []),
+      ...(due ? [`Due: ${due}`] : []),
+      ...(inv.notes ? ["", inv.notes] : []),
+      "", "Thank you!", company,
+    ].join("\n");
+  }
+
+  async function go(how) {
+    setErr("");
+    if (how === "email" && !validTo) { setErr("Add the client's email address."); return; }
+    setBusy(true);
+    const row = await save("sent", { stay: true }); // saves the latest changes and gives the invoice its number
+    if (!row) { setBusy(false); setErr("Couldn't save the invoice. Close this and check the message on the page."); return; }
+    const subject = `Invoice ${invoiceNumber(row)} from ${company}${due ? ` – due ${due}` : ""}`;
+    const text = compose(row);
+    if (how === "email") {
+      const r = await sendEmail({ to: to.trim(), subject, text });
+      setBusy(false);
+      if (r.error) { setErr(r.error); return; }
+      onDone();
+    } else if (how === "mailapp") {
+      setBusy(false);
+      window.location.href = mailHref(to.trim(), subject, text);
+      setTimeout(onDone, 600);
+    } else { setBusy(false); onDone(); }
+  }
+
+  const connected = mail && mail.ok;
+  return (
+    <div className="dash-overlay" onClick={onClose}>
+      <div className="dash-sheet glass inv-send" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Send invoice">
+        <div className="grab" />
+        <button className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
+        <h2>Send invoice</h2>
+        <p className="muted small">{inv.client_name} · {money(totals.total)}{due ? ` · due ${due}` : ""}</p>
+        <label className="field"><span><Mail size={14} /> Email to</span>
+          <input type="email" inputMode="email" autoComplete="email" value={to} onChange={(e) => setTo(e.target.value)} placeholder="client@example.com" /></label>
+        {err && <p className="auth-msg">{err}</p>}
+        <div className="inv-send-btns">
+          {connected
+            ? <button className="abtn" disabled={busy || !validTo} onClick={() => go("email")}>{busy ? <Loader2 size={18} className="spin" /> : <Send size={18} />} Send invoice</button>
+            : <button className="abtn" disabled={busy || !validTo || mail === null} onClick={() => go("mailapp")}>{busy ? <Loader2 size={18} className="spin" /> : <Mail size={18} />} Open in Mail and send</button>}
+          <button className="link-btn inv-send-skip" disabled={busy} onClick={() => go("mark")}>Mark as sent without emailing</button>
+        </div>
+        <p className="muted small">{connected ? "The invoice, line by line with totals and the due date, is emailed straight from the app and marked Sent." : "Email isn't connected yet, so your Mail app opens with the invoice filled in. Connect email in Settings → Setup to send straight from the app."}</p>
+      </div>
     </div>
   );
 }

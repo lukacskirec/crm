@@ -38,6 +38,8 @@ import { money } from "@/lib/quoteMath";
 import { uploadPropertyPhoto, removePropertyPhoto, photoUrls } from "@/lib/photos";
 import { formatJobDay } from "@/components/SchedulePage";
 import { setupMsg } from "@/lib/dbUpdates";
+import SuggestText from "@/components/SuggestText";
+import { ACCESS_NOTES } from "@/lib/suggestions";
 
 export default function ClientPage({ id }) {
   const account = useAccount();
@@ -91,7 +93,7 @@ export default function ClientPage({ id }) {
     ]);
     const invIds = (inv.data || []).map((x) => x.id);
     const pay = invIds.length && canManageMoney(account)
-      ? await supabase.from("payments").select("id, invoice_id, amount, paid_on, created_at").in("invoice_id", invIds)
+      ? await supabase.from("payments").select("id, invoice_id, amount, paid_on, method, note, created_at").in("invoice_id", invIds)
       : { data: [] };
     setPayments(pay.data || []);
     const ur = await supabase.from("messages").select("id", { count: "exact", head: true }).eq("customer_id", id).eq("direction", "in").is("read_at", null);
@@ -532,7 +534,7 @@ function PropertyForm({ account, customerId, initial, urls, onClose, onSaved }) 
           <label className="field"><span>Lot size</span><input value={f.lot_size} onChange={set("lot_size")} placeholder="e.g. 50 x 120 ft" /></label>
           <label className="field"><span>Lawn / turf (sq ft)</span><input inputMode="numeric" value={f.lawn_sqft} onChange={set("lawn_sqft")} /></label>
         </div>
-        <label className="field"><span>Access notes</span><textarea rows={2} value={f.access_notes} onChange={set("access_notes")} placeholder="Gate code, where to park, side door…" /></label>
+        <label className="field"><span>Access notes</span><SuggestText multiline rows={2} value={f.access_notes} onChange={set("access_notes")} suggestion={ACCESS_NOTES} /></label>
         <label className="field"><span>Pets on site</span><input value={f.pets} onChange={set("pets")} placeholder="e.g. Friendly dog in the backyard" /></label>
         <label className="toggle-row"><input type="checkbox" checked={!!f.has_irrigation} onChange={set("has_irrigation")} /> Has an irrigation system</label>
         {f.has_irrigation && (

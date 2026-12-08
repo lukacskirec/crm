@@ -15,6 +15,8 @@ import {
 } from "@/lib/store";
 import { supabase, getAccount } from "@/lib/supabase";
 import { syncPin } from "@/lib/booking";
+import SuggestText from "@/components/SuggestText";
+import { PIN_NOTES } from "@/lib/suggestions";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 // Satellite photos come from Esri (free). With an ArcGIS key set, it uses the
@@ -943,7 +945,7 @@ export default function DoorMap() {
 
                 <label className="field">
                   <span>Notes</span>
-                  <textarea rows={3} value={selected.notes || ""} onChange={(e) => updatePin(selected.id, { notes: e.target.value })} placeholder="Window count, gutters, dog in yard…" />
+                  <SuggestText multiline rows={3} value={selected.notes || ""} onChange={(e) => updatePin(selected.id, { notes: e.target.value })} suggestion={PIN_NOTES} />
                 </label>
 
                 <h3>Visit history</h3>

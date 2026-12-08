@@ -6,6 +6,8 @@ import { addService } from "@/lib/quoteBuilder";
 import StepHead from "@/components/quote/StepHead";
 import PaymentSchedule from "@/components/quote/PaymentSchedule";
 import SearchSelect from "@/components/quote/SearchSelect";
+import SuggestText from "@/components/SuggestText";
+import { QUOTE_DESCRIPTION, QUOTE_NOTES } from "@/lib/suggestions";
 
 // Title, service type, salesperson, valid until, currency, project description, notes.
 export default function QuoteDetails({ q, set, canEdit, account, services, setServices, salespeople, setSalespeople, memory, TextTools, totals, savedSchedules, onSaveSchedule }) {
@@ -102,8 +104,8 @@ export default function QuoteDetails({ q, set, canEdit, account, services, setSe
             <button type="button" className="qb-mini" onClick={() => set({ description: lastDesc })}><History size={13} /> Use last for this service</button>
           )}
         </span>
-        <textarea rows={4} value={q.description || ""} onChange={(e) => set({ description: e.target.value })} disabled={!canEdit} spellCheck
-          placeholder="Describe the scope of work the customer will see." />
+        <SuggestText multiline rows={4} value={q.description || ""} onChange={(e) => set({ description: e.target.value })} disabled={!canEdit} spellCheck
+          suggestion={QUOTE_DESCRIPTION} />
         {canEdit && <Tools value={q.description || ""} onChange={(v) => set({ description: v })} />}
       </div>
 
@@ -111,8 +113,8 @@ export default function QuoteDetails({ q, set, canEdit, account, services, setSe
 
       <div className="field">
         <span>Customer notes <em className="opt">shown to the client</em></span>
-        <textarea rows={3} value={q.notes || ""} onChange={(e) => set({ notes: e.target.value })} disabled={!canEdit} spellCheck
-          placeholder="Anything else the customer should know." />
+        <SuggestText multiline rows={3} value={q.notes || ""} onChange={(e) => set({ notes: e.target.value })} disabled={!canEdit} spellCheck
+          suggestion={QUOTE_NOTES} />
         {canEdit && <Tools value={q.notes || ""} onChange={(v) => set({ notes: v })} />}
       </div>
     </section>

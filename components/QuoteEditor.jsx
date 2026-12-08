@@ -313,6 +313,12 @@ export default function QuoteEditor({ id }) {
     return saved;
   }
 
+  // the Save buttons: save, then back to the quote list
+  async function saveAndLeave() {
+    const saved = await save();
+    if (saved) router.push("/quotes?saved=1");
+  }
+
   async function saveScheduleFor(service, rows) {
     const schedules = { ...(settings.schedules || {}), [service]: cleanSchedule(rows).map(({ id, ...r }) => r) };
     const er = await saveQuoteSettings(account, { schedules });
@@ -452,7 +458,7 @@ export default function QuoteEditor({ id }) {
           <span className="muted small">{isNew ? "New quote" : <span className="qpill" style={{ "--h": st.hue }}>{st.label}</span>}</span>
         </div>
         {canWriteWork(account) && cloud && !locked && (
-          <button className="primary-sm qb-top-save" onClick={() => save()} disabled={busy}>{busy ? <Loader2 size={16} className="spin" /> : <Save size={16} />} Save Quote</button>
+          <button className="primary-sm qb-top-save" onClick={saveAndLeave} disabled={busy}>{busy ? <Loader2 size={16} className="spin" /> : <Save size={16} />} Save Quote</button>
         )}
       </header>
 
@@ -586,7 +592,7 @@ export default function QuoteEditor({ id }) {
       </section>
 
       <ClientView q={q} set={set} canEdit={canEdit && cloud} account={account} services={services} settings={settings} totals={totals}
-        onSave={save} busy={busy} review={review} setReview={setReview} TextTools={TextTools}
+        onSave={save} onSaveLeave={saveAndLeave} busy={busy} review={review} setReview={setReview} TextTools={TextTools}
         onSaveTemplate={canWriteWork(account) && cloud && (q.items || []).length ? () => setTplName(q.title || "") : null} />
 
       {tplName !== null && (
@@ -607,7 +613,7 @@ export default function QuoteEditor({ id }) {
       {canWriteWork(account) && cloud && (
         <div className="qbar">
           {!locked && (
-            <button className="ghost" onClick={() => save()} disabled={busy}>Save</button>
+            <button className="ghost" onClick={saveAndLeave} disabled={busy}>Save</button>
           )}
           {q.status === "draft" && (
             <button className="abtn" onClick={() => setReview(true)} disabled={busy}>

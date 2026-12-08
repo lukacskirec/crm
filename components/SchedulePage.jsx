@@ -10,6 +10,8 @@ import { useAccount, canWriteWork } from "@/components/AppShell";
 
 import { JOB_STATUSES } from "@/lib/clients";
 import { setupMsg } from "@/lib/dbUpdates";
+import SuggestText from "@/components/SuggestText";
+import { JOB_NOTES } from "@/lib/suggestions";
 
 // Same statuses as the Jobs page ("done" shows as Completed), plus Cancelled.
 export const JOB_STATUS = [...JOB_STATUSES.map(({ key, label }) => ({ key, label })), { key: "cancelled", label: "Cancelled" }];
@@ -283,7 +285,7 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
             {JOB_STATUS.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
         </label>
-        <label className="field"><span>Notes</span><textarea rows={3} value={f.notes} onChange={set("notes")} /></label>
+        <label className="field"><span>Notes</span><SuggestText multiline rows={3} value={f.notes} onChange={set("notes")} suggestion={JOB_NOTES} /></label>
         {err && <p className="auth-msg">{err}</p>}
         <button className="primary" disabled={busy || !f.customer_name.trim() || (!allowUnscheduled && !f.scheduled_on)}>
           {busy ? <Loader2 size={20} className="spin" /> : "Save job"}

@@ -4,7 +4,7 @@ import HubTabs from "@/components/HubTabs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Plus, MapPin, Users, CalendarClock, Receipt, Check, Clock, RotateCcw, Phone, TrendingUp } from "lucide-react";
+import { Loader2, Plus, MapPin, Users, CalendarClock, Receipt, Check, Clock, RotateCcw, Phone, TrendingUp, MoreHorizontal, X, ExternalLink, ListChecks, User } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
@@ -14,6 +14,14 @@ import { JOB_STATUSES, JOB_STATUS_BY_KEY, ACTIVE_JOB, matches, canSeePrices, can
 import { rebookList } from "@/lib/timeline";
 import { money } from "@/lib/quoteMath";
 import { setupMsg } from "@/lib/dbUpdates";
+
+// "Today" · "Tomorrow" · "Tue, Apr 6" — short enough for a phone card line
+function shortDay(iso) {
+  const f = formatJobDay(iso);
+  if (/^(Today|Tomorrow) · /.test(f)) return f.split(" · ")[0];
+  const [y, m, d] = String(iso).split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+}
 
 const FILTERS = [...JOB_STATUSES.map(({ key, label }) => ({ key, label })), { key: "rebook", label: "Rebook" }];
 
@@ -40,6 +48,8 @@ export default function JobsPage() {
   const [term, setTerm] = useState("");
   const [adding, setAdding] = useState(null); // null | initial values
   const [rescheduling, setRescheduling] = useState(null);
+  const [menu, setMenu] = useState(null); // phone: the ⋯ actions sheet — { job } or { rebook }
+  const [statusOpen, setStatusOpen] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [msg, setMsg] = useState("");
   const handledUrl = useRef(null); // act on ?new / ?open only once per address
@@ -188,6 +198,15 @@ export default function JobsPage() {
                 const doneAt = new Date(r.job.completed_at || r.job.updated_at || r.job.created_at);
                 return (
                   <li key={r.customer_id} className="job">
+                    <div className="jm" role="link" tabIndex={0} onClick={() => c && router.push(`/customers/${c.id}`)}>
+                      <div className="jm-1"><b className="jm-name">{c ? c.name : r.job.customer_name || "Client"}</b><span className="qpill" style={{ "--h": "38" }}>{r.months} mo ago</span></div>
+                      <div className="jm-2">
+                        <span className="jm-when">{r.job.service || "Last job"} · done {doneAt.toLocaleDateString(undefined, { month: "short", year: "numeric" })}</span>
+                        {canWrite && <button type="button" className="jm-more" onClick={(e) => { e.stopPropagation(); setMenu({ rebook: r, client: c }); }} aria-label="Actions"><MoreHorizontal size={20} /></button>}
+                      </div>
+                      {(c ? c.address || r.job.address : r.job.address) && (() => { const a = c ? c.address || r.job.address : r.job.address; return <a className="jm-3" href={`https://maps.google.com/?q=${encodeURIComponent(a)}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><MapPin size={12} /> <span>{a}</span></a>; })()}
+                      {prices && r.job.price != null && <div className="jm-4"><span className="job-price">{money(r.job.price)}</span></div>}
+                    </div>
                     <div className="grow">
                       {c ? <Link href={`/customers/${c.id}`} className="job-client">{c.name}</Link> : <b>{r.job.customer_name || "Client"}</b>}
                       <span className="muted small">{r.job.service || "Last job"} · done {doneAt.toLocaleDateString(undefined, { month: "short", year: "numeric" })} ({r.months} months ago)</span>
@@ -223,6 +242,21 @@ export default function JobsPage() {
               const c = byCustomer[j.customer_id];
               return (
                 <li key={j.id} id={`job-${j.id}`} className={`job st-${j.status} ${openId === j.id ? "focus" : ""}`}>
+                  {/* phone: compact 3-line card (CSS shows this under 700px and the row below on wider screens) */}
+                  <div className="jm" role="link" tabIndex={0} onClick={() => router.push(`/jobs/${j.id}`)} onKeyDown={(e) => { if (e.key === "Enter") router.push(`/jobs/${j.id}`); }}>
+                    <div className="jm-1"><b className="jm-name">{j.customer_name || (c && c.name) || "Job"}</b><StatusPill label={st.label} hue={st.hue} /></div>
+                    <div className="jm-2">
+                      <span className="jm-when">{[j.scheduled_on ? `${shortDay(j.scheduled_on)}${j.start_time ? ` · ${formatJobTime(j.start_time)}` : ""}` : "No date", j.service].filter(Boolean).join(" · ")}</span>
+                      <button type="button" className="jm-more" onClick={(e) => { e.stopPropagation(); setStatusOpen(false); setMenu({ job: j }); }} aria-label={`Actions for ${j.customer_name || "job"}`}><MoreHorizontal size={20} /></button>
+                    </div>
+                    {j.address && <a className="jm-3" href={`https://maps.google.com/?q=${encodeURIComponent(j.address)}`} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}><MapPin size={12} /> <span>{j.address}</span></a>}
+                    {((j.crew_ids || []).length > 0 || (prices && j.price != null)) && (
+                      <div className="jm-4">
+                        {(j.crew_ids || []).length > 0 && <span className="jm-crew"><Users size={12} /> {j.crew_ids.map(nameOf).join(", ")}</span>}
+                        {prices && j.price != null && <span className="job-price">{(j.crew_ids || []).length > 0 ? "· " : ""}{money(j.price)}</span>}
+                      </div>
+                    )}
+                  </div>
                   <div className="job-time">
                     {j.scheduled_on ? <><Clock size={14} /> {formatJobDay(j.scheduled_on).replace(/^(Today|Tomorrow) · .*/, "$1")}</> : <span className="muted">No date</span>}
                     {j.scheduled_on && <small>{formatJobTime(j.start_time)}</small>}
@@ -274,6 +308,52 @@ export default function JobsPage() {
           onClose={() => { setAdding(null); router.replace("/jobs"); }}
           onSave={add}
         />
+      )}
+      {menu && (
+        <div className="dash-overlay" onClick={() => setMenu(null)}>
+          <div className="dash-sheet glass jm-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Job actions">
+            <div className="grab" />
+            <button className="icon-plain sheet-x" onClick={() => setMenu(null)} aria-label="Close"><X size={22} /></button>
+            {menu.job ? (() => {
+              const j = menu.job;
+              const st = JOB_STATUS_BY_KEY[j.status] || JOB_STATUS_BY_KEY.scheduled;
+              const mine = me && (j.crew_ids || []).includes(me);
+              return (
+                <>
+                  <h2 className="jm-sheet-t">{j.customer_name || "Job"}</h2>
+                  <p className="muted small">{[j.scheduled_on ? `${shortDay(j.scheduled_on)}${j.start_time ? ` · ${formatJobTime(j.start_time)}` : ""}` : "No date", j.service].filter(Boolean).join(" · ")}</p>
+                  <div className="jm-acts">
+                    {canWrite && <button onClick={() => { setMenu(null); setRescheduling(j); }}><CalendarClock size={19} /> {j.scheduled_on ? "Reschedule" : "Schedule"}</button>}
+                    {canWrite && <button onClick={() => setStatusOpen(!statusOpen)} aria-expanded={statusOpen}><ListChecks size={19} /> <span className="grow">Change status</span><StatusPill label={st.label} hue={st.hue} /></button>}
+                    {canWrite && statusOpen && (
+                      <div className="jm-statuses">
+                        {[...JOB_STATUSES, JOB_STATUS_BY_KEY.cancelled].map((x) => (
+                          <button key={x.key} className={x.key === j.status ? "on" : ""} onClick={() => { update(j, { status: x.key }); setMenu(null); }}>
+                            {x.key === j.status && <Check size={15} />} {x.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {canManageMoney(account) && cloud && <Link href={`/jobs/${j.id}#profit`} onClick={() => setMenu(null)}><TrendingUp size={19} /> Profit</Link>}
+                    {j.status === "done" && canManageMoney(account) && cloud && <Link href={`/invoices/new?job=${j.id}`} onClick={() => setMenu(null)}><Receipt size={19} /> Create invoice</Link>}
+                    {!canWrite && mine && j.status !== "done" && <button onClick={() => { update(j, { status: "done" }); setMenu(null); }}><Check size={19} /> Mark completed</button>}
+                    <Link href={`/jobs/${j.id}`} onClick={() => setMenu(null)}><ExternalLink size={19} /> Open job</Link>
+                  </div>
+                </>
+              );
+            })() : (
+              <>
+                <h2 className="jm-sheet-t">{menu.client ? menu.client.name : menu.rebook.job.customer_name || "Client"}</h2>
+                <p className="muted small">{menu.rebook.job.service || "Last job"} · {menu.rebook.months} months ago</p>
+                <div className="jm-acts">
+                  <button onClick={() => { setMenu(null); setAdding(copyJob(menu.rebook.job)); }}><RotateCcw size={19} /> Book again</button>
+                  {menu.client && menu.client.phone && <a href={`tel:${menu.client.phone.replace(/[^\d+]/g, "")}`}><Phone size={19} /> Call {menu.client.phone}</a>}
+                  {menu.client && <Link href={`/customers/${menu.client.id}`} onClick={() => setMenu(null)}><User size={19} /> Open client</Link>}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
       )}
       {rescheduling && (
         <RescheduleSheet job={rescheduling} onClose={() => setRescheduling(null)} onSave={reschedule} onDelete={removeJob} />

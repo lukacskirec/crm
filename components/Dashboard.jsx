@@ -6,7 +6,7 @@ import {
   Pencil, Plus, Minus, Map as MapIcon, Quote as QuoteIcon, TrendingUp, CalendarRange,
   Wallet, FileText, DoorOpen, Users, LogOut, Loader2, X, ChevronRight, Maximize2,
   ChevronDown, PiggyBank, Coins, CalendarDays, CloudSun, Sun, Moon, Cloud, CloudFog, CloudDrizzle,
-  CloudRain, CloudSnow, CloudLightning, Droplets, LocateFixed, Navigation,
+  CloudRain, CloudSnow, CloudLightning, Droplets, LocateFixed, Navigation, PanelRight, PanelLeft, Trash2, Minimize2,
 } from "lucide-react";
 import { useShell } from "@/components/AppShell";
 import { formatJobTime } from "@/components/SchedulePage";
@@ -18,7 +18,7 @@ import { supabase, getAccount } from "@/lib/supabase";
 import { quoteForDate } from "@/lib/quotes";
 import { fireConfetti } from "@/lib/confetti";
 import {
-  WIDGETS, SIZES, EXPENSE_CATEGORIES, canSee, loadLayout, saveLayout, loadStats, addExpense, checkWins,
+  WIDGETS, SIZES, EXPENSE_CATEGORIES, canSee, loadLayout, saveLayout, loadStats, addExpense, checkWins, sizesFor, splitMeta, withMeta,
   yearTotals, profitYears, formatMoney, greetingFor, greetingEmoji, partOfDay, firstName, todayISO,
 } from "@/lib/dashboard";
 import { setupMsg } from "@/lib/dbUpdates";
@@ -87,10 +87,15 @@ export default function Dashboard() {
   const [wins, setWins] = useState({});
   const [profitYear, setProfitYear] = useState(() => new Date().getFullYear());
   const [expenseOpen, setExpenseOpen] = useState(false);
+  const [menu, setMenu] = useState(null);   // widget id whose edit menu is open
+  const [bump, setBump] = useState(null);   // widget that just changed size (little pop)
+  const [wideScreen, setWideScreen] = useState(false);
   const reduce = useReducedMotion();
   const { settings } = useShell();
 
   const gridRef = useRef(null);
+  const sideRef = useRef(null);
+  const tapRef = useRef(null);
   const itemEls = useRef(new Map());
   const prevPos = useRef(new Map());
   const layoutRef = useRef(null);
@@ -101,6 +106,8 @@ export default function Dashboard() {
 
   layoutRef.current = layout;
   editingRef.current = editing;
+  const wideScreenRef = useRef(false);
+  wideScreenRef.current = wideScreen;
 
   const role = account && account.profile ? account.profile.role : null;
   const userId = account && account.user ? account.user.id : null;
@@ -130,6 +137,15 @@ export default function Dashboard() {
     })();
   }, [router]);
 
+  // iPad / computer: room for the right-side column
+  useEffect(() => {
+    const m = window.matchMedia("(min-width: 900px)");
+    const update = () => setWideScreen(m.matches);
+    update();
+    if (m.addEventListener) m.addEventListener("change", update); else m.addListener(update);
+    return () => { if (m.removeEventListener) m.removeEventListener("change", update); else m.removeListener(update); };
+  }, []);
+
   // Keep the greeting, date and daily quote current if the app stays open.
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30000);
@@ -148,8 +164,7 @@ export default function Dashboard() {
     for (const item of layout) {
       const el = itemEls.current.get(item.id);
       if (!el) continue;
-      const x = el.offsetLeft;
-      const y = el.offsetTop;
+      const { left: x, top: y } = natural(el);
       const prev = prevPos.current.get(item.id);
       if (prev && item.id !== draggingId && (prev.x !== x || prev.y !== y)) {
         el.style.transition = "none";
@@ -161,67 +176,83 @@ export default function Dashboard() {
       prevPos.current.set(item.id, { x, y });
     }
     if (draggingId) positionDrag();
-  }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [layout, wideScreen]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onResize = () => {
-      for (const [id, el] of itemEls.current) prevPos.current.set(id, { x: el.offsetLeft, y: el.offsetTop });
+      for (const [id, el] of itemEls.current) { const n = natural(el); prevPos.current.set(id, { x: n.left, y: n.top }); }
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
   // ---------- press, long-press and drag ----------
+  // where a widget sits without any animation transform (works in the main grid and the side column)
+  function natural(el) {
+    const c = el.parentElement ? el.parentElement.getBoundingClientRect() : { left: 0, top: 0 };
+    return { left: c.left + el.offsetLeft, top: c.top + el.offsetTop, w: el.offsetWidth, h: el.offsetHeight };
+  }
+
   function positionDrag() {
     const p = press.current;
-    const grid = gridRef.current;
     const el = p && itemEls.current.get(p.id);
-    if (!p || !grid || !el) return;
-    const g = grid.getBoundingClientRect();
-    const tx = p.lastX - g.left - p.offX - el.offsetLeft;
-    const ty = p.lastY - g.top - p.offY - el.offsetTop;
+    if (!p || !el) return;
+    const n = natural(el);
     el.style.transition = "none";
-    el.style.transform = `translate(${tx}px, ${ty}px) scale(1.04)`;
+    el.style.transform = `translate(${p.lastX - p.offX - n.left}px, ${p.lastY - p.offY - n.top}px) scale(1.04)`;
   }
 
   function beginDrag() {
     const p = press.current;
-    const grid = gridRef.current;
     const el = itemEls.current.get(p.id);
-    if (!grid || !el) return;
-    const g = grid.getBoundingClientRect();
+    if (!el) return;
+    const n = natural(el);
     p.dragging = true;
-    p.offX = p.lastX - g.left - el.offsetLeft;
-    p.offY = p.lastY - g.top - el.offsetTop;
+    p.offX = p.lastX - n.left;
+    p.offY = p.lastY - n.top;
     p.lastSwap = 0;
     setDragId(p.id);
     positionDrag();
   }
 
+  // Move the picked-up widget to where the finger is: onto another widget (takes its spot, and its
+  // column), or into an empty part of the side column / main grid.
   function swapIfOver() {
     const p = press.current;
-    const grid = gridRef.current;
-    const list = layoutRef.current;
-    if (!p || !grid || !list) return;
+    const full = layoutRef.current;
+    if (!p || !full) return;
     if (Date.now() - p.lastSwap < 160) return;
-    const g = grid.getBoundingClientRect();
-    const px = p.lastX - g.left;
-    const py = p.lastY - g.top;
-    for (const item of list) {
+    const { items, meta } = splitMeta(full);
+    const sideActive = wideScreenRef.current && meta.sideOn;
+    const px = p.lastX, py = p.lastY;
+    const from = items.findIndex((i) => i.id === p.id);
+    if (from < 0) return;
+    const me = items[from];
+    const inside = (r) => px >= r.left && px <= r.left + r.w && py >= r.top && py <= r.top + r.h;
+    for (const item of items) {
       if (item.id === p.id) continue;
       const el = itemEls.current.get(item.id);
-      if (!el) continue;
-      if (px >= el.offsetLeft && px <= el.offsetLeft + el.offsetWidth && py >= el.offsetTop && py <= el.offsetTop + el.offsetHeight) {
-        const from = list.findIndex((i) => i.id === p.id);
-        const to = list.findIndex((i) => i.id === item.id);
-        const next = list.slice();
-        const [moved] = next.splice(from, 1);
-        next.splice(to, 0, moved);
-        p.lastSwap = Date.now();
-        setLayout(next);
-        return;
-      }
+      if (!el || !inside(natural(el))) continue;
+      const to = items.findIndex((i) => i.id === item.id);
+      const next = items.slice();
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, sideActive ? { ...moved, side: !!item.side || undefined } : moved);
+      p.lastSwap = Date.now();
+      setLayout(withMeta(next.map(tidy), meta));
+      return;
     }
+    if (!sideActive) return;
+    const box = (ref) => { const r = ref.current && ref.current.getBoundingClientRect(); return r ? { left: r.left, top: r.top, w: r.width, h: r.height } : null; };
+    const sideBox = box(sideRef), mainBox = box(gridRef);
+    // the empty space under the shorter column counts as that column
+    if (sideBox && mainBox) { const bottom = Math.max(sideBox.top + sideBox.h, mainBox.top + mainBox.h) + 200; sideBox.h = bottom - sideBox.top; mainBox.h = bottom - mainBox.top; }
+    const toSide = sideBox && inside(sideBox) && !me.side;
+    const toMain = mainBox && inside(mainBox) && me.side;
+    if (!toSide && !toMain) return;
+    const next = items.filter((i) => i.id !== p.id);
+    next.push({ ...me, side: toSide || undefined });
+    p.lastSwap = Date.now();
+    setLayout(withMeta(next.map(tidy), meta));
   }
 
   function onMove(e) {
@@ -254,6 +285,7 @@ export default function Dashboard() {
     window.removeEventListener("pointerup", h.up);
     window.removeEventListener("pointercancel", h.up);
     window.removeEventListener("touchmove", h.touch);
+    tapRef.current = !p.dragging && p.tapEdit && p.mode === "edit" && p.up ? p.id : null; // a tap in edit mode opens the menu (on click)
     if (p.dragging) {
       const el = itemEls.current.get(p.id);
       if (el) {
@@ -271,10 +303,10 @@ export default function Dashboard() {
     suppressClick.current = false;
     const p = {
       id, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, lastX: e.clientX, lastY: e.clientY,
-      mode: editingRef.current ? "edit" : "press", dragging: false, timer: null,
+      mode: editingRef.current ? "edit" : "press", dragging: false, timer: null, tapEdit: editingRef.current,
     };
     // Keep the exact listener functions so they can be removed after re-renders.
-    p.handlers = { move: (ev) => onMove(ev), up: () => finishPress(), touch: (ev) => onTouchMove(ev) };
+    p.handlers = { move: (ev) => onMove(ev), up: (ev) => { if (ev && ev.type === "pointerup") p.up = true; finishPress(); }, touch: (ev) => onTouchMove(ev) };
     press.current = p;
     window.addEventListener("pointermove", p.handlers.move);
     window.addEventListener("pointerup", p.handlers.up);
@@ -303,30 +335,61 @@ export default function Dashboard() {
     if (!res.ok) flash("Saved on this device. Run the dashboard SQL in Supabase to sync it.");
   }
 
-  function remove(id) {
-    setLayout((cur) => cur.filter((i) => i.id !== id));
+  const tidy = (i) => { const o = { ...i }; if (!o.side) delete o.side; if (!o.min) delete o.min; return o; };
+  const itemsOf = () => splitMeta(layoutRef.current || []);
+  function patchItems(fn, save = false) {
+    const { items, meta } = itemsOf();
+    const next = withMeta(fn(items).map(tidy), meta);
+    setLayout(next);
+    if (save) saveLayout(userId, next);
+    return next;
   }
 
+  function remove(id) {
+    patchItems((items) => items.filter((i) => i.id !== id));
+    setMenu(null);
+    flash(`${WIDGETS[id].title} removed. Add it back with +.`);
+  }
+
+  function setSize(id, size) {
+    patchItems((items) => items.map((i) => (i.id === id ? { ...i, size, min: false } : i)));
+    setBump(id);
+    setTimeout(() => setBump(null), 450);
+  }
   function resize(id) {
-    setLayout((cur) =>
-      cur.map((i) => {
-        if (i.id !== id) return i;
-        const sizes = WIDGETS[i.id].sizes;
-        return { ...i, size: sizes[(sizes.indexOf(i.size) + 1) % sizes.length] };
-      })
-    );
+    const it = itemsOf().items.find((i) => i.id === id);
+    if (!it) return;
+    const sizes = sizesFor(id);
+    setSize(id, sizes[(sizes.indexOf(it.size) + 1) % sizes.length]);
+  }
+
+  // minimize to a one-line bar (saved straight away outside edit mode)
+  function setMin(id, min) {
+    patchItems((items) => items.map((i) => (i.id === id ? { ...i, min } : i)), !editingRef.current);
+  }
+  function setAllMin(min) {
+    patchItems((items) => items.map((i) => ({ ...i, min })));
+  }
+  function setSide(id, side) {
+    const { items, meta } = itemsOf();
+    const me = items.find((i) => i.id === id);
+    const next = items.filter((i) => i.id !== id).concat({ ...me, side });
+    setLayout(withMeta(next.map(tidy), side ? { ...meta, sideOn: true } : meta));
+    setMenu(null);
+  }
+  function setSideOn(on) {
+    const { items, meta } = itemsOf();
+    setLayout(withMeta(items, { ...meta, sideOn: on }));
   }
 
   function add(id) {
-    const size = pickSize[id] || WIDGETS[id].sizes[0];
-    setLayout((cur) => [...cur, { id, size }]);
+    const size = pickSize[id] || WIDGETS[id].def || WIDGETS[id].sizes[0];
+    patchItems((items) => [...items, { id, size }]);
     flash(`${WIDGETS[id].title} added`);
   }
 
   function toggleCollapse(id) {
-    const next = layout.map((i) => (i.id === id ? { ...i, collapsed: !i.collapsed } : i));
-    setLayout(next);
-    if (!editing) saveLayout(userId, next); // remember it straight away
+    patchItems((items) => items.map((i) => (i.id === id ? { ...i, collapsed: !i.collapsed } : i)), !editing); // remember it straight away
   }
 
   async function reloadStats() {
@@ -342,11 +405,13 @@ export default function Dashboard() {
     return null;
   }
 
-  function openWidget(id) {
+  function openWidget(id, item) {
+    if (editing && tapRef.current === id) { tapRef.current = null; setMenu(id); return; }
     if (editing || suppressClick.current) {
       suppressClick.current = false;
       return;
     }
+    if (item && item.min) { setMin(id, false); return; } // tap a minimized bar to open it again
     if (id === "map") router.push("/doors");
     if (id === "jobs") router.push("/schedule");
   }
@@ -356,8 +421,81 @@ export default function Dashboard() {
 
   const name = firstName(account);
   const dateStr = now.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" });
-  const available = Object.keys(WIDGETS).filter((id) => canSee(id, role) && !layout.some((i) => i.id === id));
+  const { items, meta } = splitMeta(layout);
+  const available = Object.keys(WIDGETS).filter((id) => canSee(id, role) && !items.some((i) => i.id === id));
+  const sideActive = wideScreen && meta.sideOn;
+  const mainItems = sideActive ? items.filter((i) => !i.side) : items;
+  const sideItems = sideActive ? items.filter((i) => i.side) : [];
+  const allMin = items.length > 0 && items.every((i) => i.min);
   const canSeeMoney = canSee("revenue_month", role) || canSee("quotes_pending", role);
+
+  const cell = (item, idx) => {
+    const W = WIDGETS[item.id];
+    const Icon = ICONS[item.id];
+    return (
+      <div
+        key={item.id}
+        ref={(el) => (el ? itemEls.current.set(item.id, el) : itemEls.current.delete(item.id))}
+        className={`dash-cell size-${item.size} ${item.collapsed ? "collapsed" : ""} ${item.min ? "mini" : ""} ${bump === item.id ? "resized" : ""} ${dragId === item.id ? "dragging" : ""}`}
+        onPointerDown={(e) => onPointerDown(e, item.id)}
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <div className="dash-pop" style={{ "--i": Math.min(idx, 9) }}>
+          <div
+            className={`dash-card w-${item.id} ${editing ? "wiggle" : ""} ${(TAPPABLE.includes(item.id) || item.min) && !editing ? "tappable" : ""}`}
+            data-size={item.size}
+            style={{ animationDelay: `${(idx % 3) * -0.09}s` }}
+            onClick={() => openWidget(item.id, item)}
+            role={(TAPPABLE.includes(item.id) || item.min) && !editing ? "button" : undefined}
+            aria-label={item.min && !editing ? `${W.title}: open` : undefined}
+          >
+            {item.min ? (
+              <div className="mini-bar">
+                <Icon size={18} className="mini-icon" />
+                <b className="mini-title">{W.title}</b>
+                <span className="mini-value">{miniValue(item.id, stats, now)}</span>
+                <ChevronDown size={18} className="mini-open" />
+              </div>
+            ) : (
+              <Widget
+                id={item.id}
+                size={item.size}
+                collapsed={!!item.collapsed}
+                stats={stats}
+                now={now}
+                reduce={reduce}
+                win={wins[item.id]}
+                profitYear={profitYear}
+                onProfitYear={setProfitYear}
+                onToggle={() => toggleCollapse(item.id)}
+                onAddExpense={() => setExpenseOpen(true)}
+                weatherCity={settings.weatherCity}
+                account={account}
+                editing={editing}
+              />
+            )}
+          </div>
+        </div>
+        {!editing && !item.min && (
+          <button className="dash-min" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); setMin(item.id, true); }} aria-label={`Minimize ${W.title}`} title="Minimize">
+            <Minus size={14} />
+          </button>
+        )}
+        {editing && (
+          <>
+            <button className="dash-badge dash-remove" onPointerDown={(e) => e.stopPropagation()} onClick={() => remove(item.id)} aria-label={`Remove ${W.title}`} title="Remove">
+              <X size={15} />
+            </button>
+            {sizesFor(item.id).length > 1 && !item.min && (
+              <button className="dash-badge dash-resize" onPointerDown={(e) => e.stopPropagation()} onClick={() => resize(item.id)} aria-label={`Change size of ${W.title}`} title="Change size">
+                <Maximize2 size={14} />
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className={`dash t-${partOfDay(now)}`}>
@@ -385,73 +523,38 @@ export default function Dashboard() {
       {!editing && account.mode === "cloud" && <div className="dash-clock"><TimeClock account={account} compact /></div>}
       {!editing && account.mode === "cloud" && (role === "owner" || role === "manager") && <div className="dash-clock"><WhosWorking account={account} compact /></div>}
 
-      {editing && <p className="dash-hint">Drag widgets to move them. Tap <Minus size={13} /> to remove, <Maximize2 size={13} /> to resize.</p>}
+      {editing && <p className="dash-hint">Drag to move. Tap a widget for its size, minimize and more. <X size={13} /> removes, <Maximize2 size={13} /> changes size.</p>}
 
-      {layout.length === 0 ? (
+      {editing && (
+        <div className="dash-tools">
+          <button className="ghost-sm" onClick={() => setAllMin(!allMin)}>{allMin ? <><Maximize2 size={14} /> Expand all</> : <><Minimize2 size={14} /> Minimize all</>}</button>
+          {wideScreen && (
+            <button className={`ghost-sm${meta.sideOn ? " on" : ""}`} onClick={() => setSideOn(!meta.sideOn)} aria-pressed={meta.sideOn}>
+              {meta.sideOn ? <PanelLeft size={14} /> : <PanelRight size={14} />} {meta.sideOn ? "Hide side column" : "Show side column"}
+            </button>
+          )}
+        </div>
+      )}
+
+      {items.length === 0 ? (
         <div className="panel dash-empty">
           <h2>Your dashboard is empty</h2>
           <p className="muted">Add widgets to see your numbers at a glance.</p>
           <button className="primary" onClick={() => { setEditing(true); setGallery(true); }}>Add widgets</button>
         </div>
       ) : (
-        <div ref={gridRef} className={`dash-grid ${editing ? "editing" : ""}`}>
-          {layout.map((item, idx) => (
-            <div
-              key={item.id}
-              ref={(el) => (el ? itemEls.current.set(item.id, el) : itemEls.current.delete(item.id))}
-              className={`dash-cell size-${item.size} ${item.collapsed ? "collapsed" : ""} ${dragId === item.id ? "dragging" : ""}`}
-              onPointerDown={(e) => onPointerDown(e, item.id)}
-              onContextMenu={(e) => e.preventDefault()}
-            >
-              <div className="dash-pop" style={{ "--i": Math.min(idx, 9) }}>
-                <div
-                  className={`dash-card w-${item.id} ${editing ? "wiggle" : ""} ${TAPPABLE.includes(item.id) && !editing ? "tappable" : ""}`}
-                  style={{ animationDelay: `${(idx % 3) * -0.09}s` }}
-                  onClick={() => openWidget(item.id)}
-                  role={TAPPABLE.includes(item.id) && !editing ? "button" : undefined}
-                >
-                  <Widget
-                    id={item.id}
-                    size={item.size}
-                    collapsed={!!item.collapsed}
-                    stats={stats}
-                    now={now}
-                    reduce={reduce}
-                    win={wins[item.id]}
-                    profitYear={profitYear}
-                    onProfitYear={setProfitYear}
-                    onToggle={() => toggleCollapse(item.id)}
-                    onAddExpense={() => setExpenseOpen(true)}
-                    weatherCity={settings.weatherCity}
-                    account={account}
-                    editing={editing}
-                  />
-                </div>
-              </div>
-              {editing && (
-                <>
-                  <button
-                    className="dash-badge dash-remove"
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={() => remove(item.id)}
-                    aria-label={`Remove ${WIDGETS[item.id].title}`}
-                  >
-                    <Minus size={16} />
-                  </button>
-                  {WIDGETS[item.id].sizes.length > 1 && (
-                    <button
-                      className="dash-badge dash-resize"
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onClick={() => resize(item.id)}
-                      aria-label={`Change size of ${WIDGETS[item.id].title}`}
-                    >
-                      <Maximize2 size={14} />
-                    </button>
-                  )}
-                </>
-              )}
+        <div className={`dash-body${sideActive ? " with-side" : ""}`}>
+          <div className="dash-main">
+            <div ref={gridRef} className={`dash-grid ${editing ? "editing" : ""}`}>
+              {mainItems.map((item, idx) => cell(item, idx))}
             </div>
-          ))}
+          </div>
+          {sideActive && (
+            <div ref={sideRef} className={`dash-grid dash-side ${editing ? "editing" : ""}${sideItems.length ? "" : " empty"}`} aria-label="Side column">
+              {sideItems.map((item, idx) => cell(item, mainItems.length + idx))}
+              {!sideItems.length && <p className="dash-side-hint muted small">{editing ? "Drag widgets here, or tap a widget and pick “Move to side column”." : "Side column is empty. Tap the pencil to add widgets here."}</p>}
+            </div>
+          )}
         </div>
       )}
 
@@ -486,7 +589,7 @@ export default function Dashboard() {
               <ul className="gallery">
                 {available.map((id) => {
                   const w = WIDGETS[id];
-                  const chosen = pickSize[id] || w.sizes[0];
+                  const chosen = pickSize[id] || w.def || w.sizes[0];
                   const Icon = ICONS[id];
                   return (
                     <li key={id}>
@@ -503,7 +606,7 @@ export default function Dashboard() {
                               className={chosen === s.key ? "on" : ""}
                               onClick={() => setPickSize((cur) => ({ ...cur, [id]: s.key }))}
                             >
-                              {s.label}
+                              <SizePreview size={s.key} /> {s.label}
                             </button>
                           ))}
                         </div>
@@ -516,6 +619,39 @@ export default function Dashboard() {
           </div>
         </div>
       )}
+
+      {menu && items.some((i) => i.id === menu) && (() => {
+        const it = items.find((i) => i.id === menu);
+        const W = WIDGETS[menu];
+        return (
+          <div className="dash-overlay" onClick={() => setMenu(null)}>
+            <div className="dash-sheet glass wmenu" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`${W.title} options`}>
+              <div className="grab" />
+              <button className="icon-plain sheet-x" onClick={() => setMenu(null)} aria-label="Close"><X size={22} /></button>
+              <h2>{W.title}</h2>
+              {sizesFor(menu).length > 1 && (
+                <>
+                  <h3 className="wmenu-h">Size</h3>
+                  <div className="wmenu-sizes">
+                    {SIZES.filter((z) => W.sizes.includes(z.key)).map((z) => (
+                      <button key={z.key} className={it.size === z.key && !it.min ? "on" : ""} onClick={() => setSize(menu, z.key)} aria-pressed={it.size === z.key}>
+                        <SizePreview size={z.key} big /> <span>{z.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              <div className="wmenu-acts">
+                <button className="ghost" onClick={() => { setMin(menu, !it.min); setMenu(null); }}>{it.min ? <><ChevronDown size={16} /> Expand</> : <><Minimize2 size={16} /> Minimize</>}</button>
+                {wideScreen && (it.side && meta.sideOn
+                  ? <button className="ghost" onClick={() => setSide(menu, false)}><PanelLeft size={16} /> Move to main area</button>
+                  : <button className="ghost" onClick={() => setSide(menu, true)}><PanelRight size={16} /> Move to side column</button>)}
+                <button className="ghost danger-ghost" onClick={() => remove(menu)}><Trash2 size={16} /> Remove</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {expenseOpen && <ExpenseSheet onClose={() => setExpenseOpen(false)} onSave={saveExpense} />}
 
@@ -541,10 +677,40 @@ const ICONS = {
   map: MapIcon,
 };
 
+// The key number on a minimized widget's bar.
+function miniValue(id, s, now) {
+  if (!s) return "";
+  switch (id) {
+    case "revenue_month": return formatMoney(s.revenueMonth);
+    case "revenue_year": return formatMoney(s.revenueYear);
+    case "owed": return formatMoney(s.owed);
+    case "quotes_pending": return `${s.quotesPending} · ${formatMoney(s.quotesPendingTotal)}`;
+    case "doors_sold": return `${s.soldThisWeek} sold`;
+    case "profit": { const y = s.profit && s.profit.years && s.profit.years[now.getFullYear()]; return y ? formatMoney(yearTotals(s.profit, now.getFullYear()).profit) : ""; }
+    case "finance": return `Paid ${formatMoney(s.revenueYear)}`;
+    case "jobs": { const j = s.jobs && s.jobs[0]; return j ? `${shortDay(j.scheduled_on)} · ${j.customer_name || "Job"}` : "None booked"; }
+    case "quote": return quoteForDate(now).author || "";
+    default: return "";
+  }
+}
+
+// tiny picture of a widget size: small ▪, medium ▬, large ■, tall ▮, wide ━
+function SizePreview({ size, big }) {
+  const d = { small: [1, 1], medium: [2, 1], large: [2, 2], tall: [1, 2], wide: [3, 1] }[size] || [1, 1];
+  return (
+    <span className={`szp${big ? " big" : ""}`} aria-hidden>
+      <i style={{ gridColumn: `span ${d[0]}`, gridRow: `span ${d[1]}` }} />
+    </span>
+  );
+}
+
+// which existing layout a widget uses at the newer sizes
+const lookOf = (id, size) => (size === "tall" ? (id === "map" ? "large" : "small") : size === "wide" ? "medium" : size);
+
 function Stat({ id, label, value, format, sub, size, reduce, win }) {
   const Icon = ICONS[id];
   return (
-    <div className={`stat stat-${size}`}>
+    <div className={`stat stat-${lookOf(id, size)} stat-${size}`}>
       <div className="stat-label"><Icon size={16} /> <span>{label}</span></div>
       {win && <span className="win-tag">{win}</span>}
       <div className="stat-value">
@@ -563,7 +729,7 @@ function Widget({ id, size, collapsed, stats, now, reduce, win, profitYear, onPr
     case "quote": {
       const q = quoteForDate(now);
       return (
-        <div className={`qw qw-${size}`}>
+        <div className={`qw qw-${lookOf(id, size)} qw-${size}`}>
           <QuoteIcon size={22} className="qw-mark" />
           <p className="qw-text">{q.text}</p>
           <p className="qw-author">— {q.author}</p>
@@ -573,7 +739,7 @@ function Widget({ id, size, collapsed, stats, now, reduce, win, profitYear, onPr
     case "profit":
       return (
         <ProfitWidget
-          size={size}
+          size={lookOf(id, size)}
           collapsed={collapsed}
           profit={s ? s.profit : null}
           year={profitYear}
@@ -584,7 +750,7 @@ function Widget({ id, size, collapsed, stats, now, reduce, win, profitYear, onPr
         />
       );
     case "finance":
-      return <FinanceWidget size={size} collapsed={collapsed} stats={s} onToggle={onToggle} reduce={reduce} />;
+      return <FinanceWidget size={lookOf(id, size)} wide={size === "wide"} collapsed={collapsed} stats={s} onToggle={onToggle} reduce={reduce} />;
     case "weather":
       return <WeatherWidget size={size} city={weatherCity} />;
     case "jobs":
@@ -627,7 +793,7 @@ function Widget({ id, size, collapsed, stats, now, reduce, win, profitYear, onPr
       );
     case "map":
       return (
-        <div className={`mw mw-${size}`}>
+        <div className={`mw mw-${lookOf(id, size)} mw-${size}`}>
           <MapIcon size={size === "small" ? 26 : 32} />
           <div>
             <b>Door-to-door map</b>
@@ -824,7 +990,7 @@ function ExpenseSheet({ onClose, onSave }) {
 }
 
 // ---------------- Financial summary: Paid, Outstanding, Labour, Materials ----------------
-function FinanceWidget({ size, collapsed, stats, onToggle, reduce }) {
+function FinanceWidget({ size, wide, collapsed, stats, onToggle, reduce }) {
   const year = new Date().getFullYear();
   const y = stats && stats.profit.years[year];
   const cat = (k) => (y && y.byCat[k]) || 0;
@@ -837,7 +1003,7 @@ function FinanceWidget({ size, collapsed, stats, onToggle, reduce }) {
       ]
     : [];
   return (
-    <div className={`fw fw-${size} ${collapsed ? "fw-collapsed" : ""}`}>
+    <div className={`fw fw-${size} ${wide ? "fw-wide" : ""} ${collapsed ? "fw-collapsed" : ""}`}>
       <div className="pw-head">
         <Coins size={16} />
         <span className="pw-title">Financial summary</span>
@@ -976,7 +1142,7 @@ function shortDay(iso) {
   return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 }
 function JobsWidget({ size, stats }) {
-  const list = stats ? stats.jobs.slice(0, size === "large" ? 5 : 2) : [];
+  const list = stats ? stats.jobs.slice(0, { large: 5, tall: 4, wide: 4 }[size] || 2) : [];
   return (
     <div className={`jw jw-${size}`}>
       <div className="stat-label"><CalendarDays size={16} /> <span>Upcoming jobs</span></div>

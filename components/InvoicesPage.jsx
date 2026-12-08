@@ -3,7 +3,7 @@
 import HubTabs from "@/components/HubTabs";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, Plus, Receipt, AlertTriangle, Wallet } from "lucide-react";
+import { Loader2, Plus, Receipt, AlertTriangle, Wallet, CheckCircle2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAccount } from "@/components/AppShell";
 import { SearchBar, FilterChips, StatusPill } from "@/components/ListTools";
@@ -22,6 +22,16 @@ function dueText(inv) {
 }
 
 export default function InvoicesPage() {
+  // "Saved" / "Sent" after coming back from an invoice (?saved=1 | ?saved=sent)
+  const [flash, setFlash] = useState("");
+  useEffect(() => {
+    const v = new URLSearchParams(window.location.search).get("saved");
+    if (!v) return;
+    setFlash(v === "sent" ? "Invoice sent." : "Invoice saved.");
+    window.history.replaceState(null, "", "/invoices");
+    const t = setTimeout(() => setFlash(""), 5000);
+    return () => clearTimeout(t);
+  }, []);
   const account = useAccount();
   const [list, setList] = useState(null);
   const [clients, setClients] = useState({});
@@ -61,6 +71,7 @@ export default function InvoicesPage() {
         <Link href="/invoices/new" className="dash-add"><Plus size={16} /> New invoice</Link>
       </header>
       <HubTabs />
+      {flash && <p className="auth-msg ok flash-ok" role="status"><CheckCircle2 size={16} /> {flash}<button className="icon-plain" onClick={() => setFlash("")} aria-label="Dismiss"><X size={15} /></button></p>}
       {msg && <p className="auth-msg">{msg}</p>}
 
       <div className="qstats">

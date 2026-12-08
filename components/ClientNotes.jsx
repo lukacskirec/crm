@@ -5,6 +5,8 @@ import { Loader2, Plus, Pin, PinOff, Trash2, StickyNote, X } from "lucide-react"
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
 import { isManager } from "@/components/AppShell";
+import SuggestText from "@/components/SuggestText";
+import { JOB_NOTES } from "@/lib/suggestions";
 
 const when = (iso) => {
   const d = new Date(iso);
@@ -90,8 +92,8 @@ export default function ClientNotes({ account, customerId, profileNote, canWrite
       )}
       {adding && (
         <form className="panel note-new" onSubmit={add}>
-          <textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} autoFocus
-            placeholder="Gate code, dog in the yard, prefers texts, call before arriving…" />
+          <SuggestText multiline rows={4} value={text} onChange={(e) => setText(e.target.value)} autoFocus
+            suggestion={JOB_NOTES} />
           <div className="row-actions">
             <button type="button" className="ghost" onClick={() => { setAdding(false); setText(""); }}><X size={16} /> Cancel</button>
             <button className="primary-sm" disabled={busy || !text.trim()}>{busy ? <Loader2 size={16} className="spin" /> : "Save note"}</button>

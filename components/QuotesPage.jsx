@@ -5,7 +5,7 @@ import SalesNudges from "@/components/SalesNudges";
 import HubTabs from "@/components/HubTabs";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, Plus, FileText, Send, CheckCircle2 } from "lucide-react";
+import { Loader2, Plus, FileText, Send, CheckCircle2, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 import { money } from "@/lib/quoteMath";
@@ -22,6 +22,15 @@ function ago(ts) {
 }
 
 export default function QuotesPage() {
+  // "Quote saved." after coming back from a quote (?saved=1)
+  const [flash, setFlash] = useState("");
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).get("saved")) return;
+    setFlash("Quote saved.");
+    window.history.replaceState(null, "", "/quotes");
+    const t = setTimeout(() => setFlash(""), 5000);
+    return () => clearTimeout(t);
+  }, []);
   const account = useAccount();
   const [list, setList] = useState(null);
   const [filter, setFilter] = useState("all");
@@ -65,6 +74,7 @@ export default function QuotesPage() {
       </header>
       <SalesNudges only="quotes" />
       <HubTabs />
+      {flash && <p className="auth-msg ok flash-ok" role="status"><CheckCircle2 size={16} /> {flash}<button className="icon-plain" onClick={() => setFlash("")} aria-label="Dismiss"><X size={15} /></button></p>}
       {msg && <p className="auth-msg">{msg}</p>}
 
       <div className="qstats">

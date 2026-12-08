@@ -13,9 +13,11 @@ import { moneyIn } from "@/lib/quoteMath";
 import { isManager } from "@/components/AppShell";
 import { loadContractTemplates, loadOwnerSignature, hasTemplateFor } from "@/lib/contracts";
 import ContractWizard from "@/components/ContractWizard";
+import SuggestText from "@/components/SuggestText";
+import { QUOTE_TERMS } from "@/lib/suggestions";
 
 // "What the client sees": show/hide, past-projects gallery, terms, template, preview, PDF, test send, review & send.
-export default function ClientView({ q, set, canEdit, account, services, settings, totals, onSave, busy, TextTools, review, setReview, onSaveTemplate }) {
+export default function ClientView({ q, set, canEdit, account, services, settings, totals, onSave, onSaveLeave, busy, TextTools, review, setReview, onSaveTemplate }) {
   const [cvOpen, setCvOpen] = useState(false); // "What the customer sees" starts folded
   const show = { ...DEFAULT_SHOW, ...(q.show || {}) };
   const [gallery, setGallery] = useState([]);
@@ -156,7 +158,7 @@ export default function ClientView({ q, set, canEdit, account, services, setting
           <span className="qb-label-row"><span><ScrollText size={14} /> Terms and conditions</span>
             {canEdit && defaultTerms && defaultTerms !== q.terms && <button type="button" className="qb-mini" onClick={() => set({ terms: defaultTerms })}>Use default terms</button>}
           </span>
-          <textarea rows={4} value={q.terms || ""} onChange={(e) => set({ terms: e.target.value })} disabled={!canEdit} spellCheck placeholder="Payment terms, warranty, what's not included…" />
+          <SuggestText multiline rows={4} value={q.terms || ""} onChange={(e) => set({ terms: e.target.value })} disabled={!canEdit} spellCheck suggestion={defaultTerms || QUOTE_TERMS} />
           {canEdit && <Tools value={q.terms || ""} onChange={(v) => set({ terms: v })} />}
         </div>
       )}
@@ -171,7 +173,7 @@ export default function ClientView({ q, set, canEdit, account, services, setting
       )}
 
       {canEdit && (
-        <button type="button" className="abtn qb-save-big" onClick={() => onSave()} disabled={busy}>
+        <button type="button" className="abtn qb-save-big" onClick={() => (onSaveLeave ? onSaveLeave() : onSave())} disabled={busy}>
           {busy ? <Loader2 size={20} className="spin" /> : <><Save size={19} /> Save Quote</>}
         </button>
       )}

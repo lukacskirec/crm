@@ -9,7 +9,8 @@ import AlertsCard from "@/components/AlertsCard";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert } from "@/lib/localdb";
 import { announcePunch, hasSeenConsent, markConsentSeen, askPermission, clearMyLocation } from "@/lib/crewLocation";
-import { useAccount, isManager } from "@/components/AppShell";
+import { useAccount, isManager, useShell } from "@/components/AppShell";
+import CrewToday from "@/components/CrewToday";
 import { setupMsg } from "@/lib/dbUpdates";
 
 const STATUS = {
@@ -74,6 +75,8 @@ export default function TodayPage() {
   const cloud = account && account.mode === "cloud";
   const me = cloud ? account.user.id : "me";
   const manager = isManager(account);
+  const { crewPreview } = useShell();
+  const crew = cloud && account.profile && account.profile.role === "crew";
 
   async function load() {
     const since = startOfToday().toISOString();
@@ -151,11 +154,13 @@ export default function TodayPage() {
         {cloud && <button className="ghost-sm" onClick={() => setReceipt(true)}><Camera size={16} /> Receipt</button>}
       </header>
       {receipt && <AddExpense account={account} onClose={() => setReceipt(false)} onSaved={() => { setReceipt(false); setMsg("Receipt sent. Thanks!"); }} />}
-      <p className="muted">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p>
+      {!crew && <p className="muted">{new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}</p>}
       {msg && <p className="auth-msg">{msg}</p>}
-      {cloud && <AlertsCard />}
+      {crew && <CrewToday account={account} preview={!!crewPreview} who={crewPreview ? crewPreview.id : account.user.id}
+        whoName={crewPreview ? crewPreview.name : (account.profile && account.profile.full_name) || ""} />}
+      {cloud && !crewPreview && <AlertsCard />}
       {cloud && manager && <FinanceReminders />}
-      {cloud && <SalesNudges />}
+      {cloud && !crew && <SalesNudges />}
 
       <section className="panel clock">
         <div className="clock-head">

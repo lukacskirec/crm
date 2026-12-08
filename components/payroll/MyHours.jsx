@@ -47,6 +47,7 @@ export default function MyHours() {
 
   if (!account || !settings || !period) return <div className="auth"><Loader2 className="spin" /></div>;
 
+  const showPay = !!pay && pay.show_pay !== false;
   const byDay = {};
   if (raw) for (const e of raw.entries) { const d = dayIn(e.started_at, raw.tz); if (d >= period.start && d <= period.end) (byDay[d] = byDay[d] || []).push(e); }
   const days = Object.keys(byDay).sort().reverse();
@@ -57,20 +58,29 @@ export default function MyHours() {
         <button className="icon-plain" onClick={() => router.back()} aria-label="Back"><ArrowLeft size={22} /></button>
         <h1 className="grow">My hours</h1>
       </header>
+      {!err && (
+        <section className="mh-ratecard">
+          <span className="mh-ratelabel">Your rate</span>
+          {pay ? (
+            <>
+              <b className="mh-ratevalue">{pay.pay_type === "salary" ? "Salary" : `${$(pay.hourly_wage)}`}{pay.pay_type !== "salary" && <small>/hour</small>}</b>
+              {pay.pay_type !== "salary" && Object.entries(pay.job_rates || {}).length > 0 && (
+                <ul className="mh-jobrates">{Object.entries(pay.job_rates).map(([k, v]) => <li key={k}>{k} <b>{$(v)}/h</b></li>)}</ul>
+              )}
+            </>
+          ) : <span className="mh-ratenone">Not set yet. Ask your manager to add your pay rate.</span>}
+        </section>
+      )}
       <PeriodNav period={period} settings={settings} onChange={(p) => { setRaw(null); setPeriod(p); }} />
       {err ? <p className="auth-msg">{err}</p> : !raw ? <div className="center-pad"><Loader2 className="spin" /></div> : (
         <>
-          {pay && (
-            <p className="mh-rate">Your rate: <b>{pay.pay_type === "salary" ? "Salary" : `${$(pay.hourly_wage)}/h`}</b>
-              {pay.pay_type !== "salary" && Object.entries(pay.job_rates || {}).map(([k, v]) => <span key={k} className="muted small"> · {k} {$(v)}/h</span>)}</p>
-          )}
           <section className="panel mh-sum">
             <div><b>{hhmm(sum.hours)}</b><span className="muted small">hours</span></div>
             <div><b>{hhmm(sum.overtime_hours)}</b><span className="muted small">overtime</span></div>
             <div><b>{hhmm(sum.break_hours)}</b><span className="muted small">breaks</span></div>
-            {pay && pay.pay_type !== "salary" && <div><b>{$(sum.wages + sum.overtime + sum.vacation)}</b><span className="muted small">est. gross</span></div>}
+            {showPay && pay.pay_type !== "salary" && <div><b>{$(sum.wages + sum.overtime + sum.vacation)}</b><span className="muted small">est. gross</span></div>}
           </section>
-          {pay && pay.pay_type !== "salary" && <p className="muted small">Estimated before deductions, including {settings.vacation_pct}% vacation pay. Your pay stub has the real numbers.</p>}
+          {showPay && pay.pay_type !== "salary" && <p className="muted small">Estimated before deductions, including {settings.vacation_pct}% vacation pay. Your pay stub has the real numbers.</p>}
           {days.length === 0 && <div className="panel"><p className="muted">No time in this pay period yet.</p></div>}
           {days.map((d) => {
             const work = byDay[d].filter((e) => e.kind === "work").reduce((s, e) => s + hoursOf(e), 0);

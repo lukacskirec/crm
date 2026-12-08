@@ -32,7 +32,7 @@ import { setupMsg } from "@/lib/dbUpdates";
 // (/settings?s=<key>) with a "‹ Settings" back button. Old /settings#… links open the matching page.
 const SECTIONS = [
   { key: "account", group: "You", label: "Account", icon: UserRound, color: "#64748b", words: "name email phone mobile password sign out log out profile security face id lock passkey touch id fingerprint devices" },
-  { key: "themes", group: "You", label: "Themes", icon: Palette, color: "#a855f7", words: "theme colour color background picture scene dark accent look wallpaper" },
+  { key: "themes", group: "You", label: "Themes", icon: Palette, color: "#a855f7", words: "theme colour color background picture scene dark accent look wallpaper appearance pull down who's working whos working" },
   { key: "bottombar", group: "You", label: "Bottom bar", icon: PanelBottom, color: "#0ea5e9", words: "pin tabs menu bottom navigation favourite pages" },
   { key: "celebrations", group: "You", label: "Sounds & celebrations", icon: PartyPopper, color: "#f43f5e", words: "confetti party horn sound approve celebrate" },
   { key: "weather", group: "You", label: "Weather", icon: CloudSun, color: "#38bdf8", words: "weather city location forecast" },
@@ -96,6 +96,7 @@ export default function SettingsPage() {
     const body = {
       account: <><AccountSettings account={account} /><SecuritySettings account={account} /></>,
       themes: (
+        <>
         <section className="panel">
           <p className="muted small">The scene behind the whole app, and the accent colour for buttons.</p>
           <div className="theme-cards">
@@ -108,6 +109,17 @@ export default function SettingsPage() {
             ))}
           </div>
         </section>
+        {manager && account.mode === "cloud" && (
+          <section className="panel">
+            <label className="toggle-row big">
+              <input type="checkbox" checked={settings.pullWho !== false}
+                onChange={(e) => save({ pullWho: e.target.checked }, e.target.checked ? "Pull down for Who's working is on" : "Pull down for Who's working is off")} />
+              Pull down for Who&rsquo;s working
+            </label>
+            <p className="muted small">Drag down from the little bar at the top of any page to see who&rsquo;s on the clock. On a computer it&rsquo;s a button at the top. This phone or computer only.</p>
+          </section>
+        )}
+        </>
       ),
       bottombar: <BottomBarSettings tabs={settings.bottomTabs} onSave={(bottomTabs) => save({ bottomTabs }, "Bottom bar saved")} />,
       celebrations: (

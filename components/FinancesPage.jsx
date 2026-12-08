@@ -105,7 +105,7 @@ export default function FinancesPage() {
           <div className="fin-tiles">
             <div><span>Revenue</span><b>{money(s.revenue)}</b></div>
             <div><span>Expenses</span><b>{money(s.expenses)}</b></div>
-            <div><span>Labour</span><b>{money(s.labour)}</b></div>
+            <div><span>Labour{s.payroll > 0 ? <small className="muted"> (incl. {money(s.payroll)} paid payroll)</small> : null}</span><b>{money(s.labour)}</b></div>
             <div><span>Overhead</span><b>{s.scoped ? "—" : money(s.overhead)}</b></div>
             <div className="wide"><span>Net profit{s.commissions ? ` (after ${money(s.commissions)} commission)` : ""}</span><b className={s.net >= 0 ? "good" : "warn"}>{money(s.net)} <small>{pct(s.margin)}</small></b></div>
             <div><span>Avg job margin</span><b>{pct(s.avgMargin)}</b><small className="muted">{s.finalizedCount} finalized</small></div>

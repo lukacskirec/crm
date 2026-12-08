@@ -11,6 +11,7 @@ import { loadCrewPerms } from "@/lib/crew";
 import { JOB_STATUS_BY_KEY } from "@/lib/clients";
 import JobChecklist from "@/components/jobs/JobChecklist";
 import JobPhotos from "@/components/jobs/JobPhotos";
+import { useClock } from "@/components/TimeClock";
 
 const clock = (t) => { if (!t) return ""; const [h, m] = String(t).split(":").map(Number); return `${h % 12 || 12}:${String(m || 0).padStart(2, "0")} ${h >= 12 ? "PM" : "AM"}`; };
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"; };
@@ -33,6 +34,8 @@ export default function CrewToday({ account, who, whoName, preview }) {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [nextUp, setNextUp] = useState(null);
+  const [askClock, setAskClock] = useState(null); // job to start once they answer "Clock in now?"
+  const clk = useClock(preview ? null : account);
 
   async function load() {
     const [{ data, error }, p, r] = await Promise.all([
@@ -75,9 +78,15 @@ export default function CrewToday({ account, who, whoName, preview }) {
     if (what === "onway") {
       const r = await onTheWay(j.id);
       if (r && r.error) error = r.error; else setMsg(`On my way sent for ${j.customer_name || "the client"}${r && r.queued === 0 ? " (texting isn't connected yet, so nothing went out)" : ""}.`);
-    } else if (what === "start") {
+    } else if (what === "start" || what === "start_clock" || what === "start_only") {
+      if (what === "start" && clk.ready && clk.status.state !== "in") { setBusy(""); setAskClock(j); return; }
+      setAskClock(null);
       ({ error } = await supabase.rpc("start_job", { p_job: j.id }));
       if (!error) setJobs((l) => l.map((x) => (x.id === j.id ? { ...x, status: "in_progress" } : x)));
+      if (!error && clk.ready && what !== "start_only") {
+        const r = await clk.act(clk.status.state === "in" ? "job" : clk.status.state === "break" ? "resume" : "in", { job: j.id });
+        if (!r.ok) error = r.error; else setMsg(r.queued ? "Job started. Your time is saved on this phone and sends when there's signal." : `Job started. Your time is now on ${j.customer_name || "this job"}.`);
+      }
     } else if (what === "done") {
       const items = checklistFor(j, rules);
       const left = items.filter((i) => !(j.checklist_done || {})[i]);
@@ -86,6 +95,7 @@ export default function CrewToday({ account, who, whoName, preview }) {
       if (warn && !window.confirm(`${warn[0].toUpperCase()}${warn.slice(1)}. Mark the job done anyway?`)) { setBusy(""); setOpen(j.id); return; }
       ({ error } = await supabase.rpc("mark_job_done", { p_job: j.id }));
       if (!error) { setJobs((l) => l.map((x) => (x.id === j.id ? { ...x, status: "done" } : x))); setMsg("Nice work! Job marked done."); }
+      if (!error && clk.ready && clk.status.state === "in" && clk.status.open && clk.status.open.job_id === j.id) await clk.act("job", { job: null });
     }
     setBusy("");
     if (error) setMsg(typeof error === "string" ? error : error.message);
@@ -113,6 +123,7 @@ export default function CrewToday({ account, who, whoName, preview }) {
             <b>{j.customer_name || c.name || "Job"}</b>
             <span>{j.service || "Job"}{items.length ? ` · ✓ ${ticked}/${items.length}` : ""}</span>
           </span>
+          {clk.ready && clk.status.state === "in" && clk.status.open && clk.status.open.job_id === j.id && <span className="ct-ontime">⏱ On the clock</span>}
           <span className="qpill" style={{ "--h": st.hue }}>{st.label}</span>
           <ChevronDown size={18} className={`ct-chev${isOpen ? " up" : ""}`} />
         </button>
@@ -130,7 +141,7 @@ export default function CrewToday({ account, who, whoName, preview }) {
           <div className="ct-acts">
             {addr && <a className="ct-btn" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}`} target="_blank" rel="noreferrer"><Navigation size={17} /> Navigate</a>}
             <button className="ct-btn" disabled={!!busy} onClick={() => act(j, "onway")}>{busy === j.id + "onway" ? <Loader2 size={17} className="spin" /> : <Truck size={17} />} On my way</button>
-            {j.status !== "in_progress" && <button className="ct-btn go" disabled={!!busy} onClick={() => act(j, "start")}>{busy === j.id + "start" ? <Loader2 size={17} className="spin" /> : <Play size={17} />} Start job</button>}
+            {(j.status !== "in_progress" || (clk.ready && !(clk.status.state === "in" && clk.status.open && clk.status.open.job_id === j.id))) && <button className="ct-btn go" disabled={!!busy} onClick={() => act(j, "start")}>{busy === j.id + "start" ? <Loader2 size={17} className="spin" /> : <Play size={17} />} {j.status === "in_progress" ? "Work on this" : "Start job"}</button>}
             <button className="ct-btn done" disabled={!!busy} onClick={() => act(j, "done")}>{busy === j.id + "done" ? <Loader2 size={17} className="spin" /> : <Check size={17} />} Done</button>
             {perms.contact && c.phone && <a className="ct-btn" href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}><Phone size={17} /> {perms.phone ? c.phone : "Call client"}</a>}
           </div>
@@ -174,6 +185,17 @@ export default function CrewToday({ account, who, whoName, preview }) {
           <ul className="ct-list">{list.timed.map((j) => <Card key={j.id} j={j} />)}</ul>
           {list.anytime.length > 0 && (<><h3 className="ct-sub">Anytime {isTomorrow ? "tomorrow" : "today"}</h3><ul className="ct-list">{list.anytime.map((j) => <Card key={j.id} j={j} />)}</ul></>)}
         </>
+      )}
+      {askClock && (
+        <div className="dash-overlay" onClick={() => setAskClock(null)}>
+          <div className="dash-sheet glass ct-ask" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Clock in now?">
+            <div className="grab" />
+            <h2>{clk.status.state === "break" ? "End your break?" : "Clock in now?"}</h2>
+            <p className="muted">{clk.status.state === "break" ? "You're on a break." : "You're not on the clock yet."} Starting {askClock.customer_name || "this job"} can {clk.status.state === "break" ? "end your break and " : "clock you in and "}put your time on it.</p>
+            <button className="primary" disabled={!!busy} onClick={() => act(askClock, "start_clock")}>{busy ? <Loader2 size={18} className="spin" /> : null} {clk.status.state === "break" ? "End break and start the job" : "Clock in and start the job"}</button>
+            <button className="ghost" disabled={!!busy} onClick={() => act(askClock, "start_only")}>Just start the job</button>
+          </div>
+        </div>
       )}
     </section>
   );

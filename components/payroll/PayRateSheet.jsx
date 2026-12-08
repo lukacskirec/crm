@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Loader2, Plus, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { savePayRate, saveCostRate } from "@/lib/payroll";
@@ -45,8 +46,9 @@ export default function PayRateSheet({ account, person, onClose, onSaved }) {
     if (e) setErr(e); else onSaved(alsoCost ? `Pay saved for ${person.full_name || "them"}, and their true cost set to $${suggested.toFixed(2)}/h.` : `Pay saved for ${person.full_name || "them"}.`);
   }
 
-  return (
-    <div className="dash-overlay" onClick={onClose}>
+  if (typeof document === "undefined") return null;
+  return createPortal(
+    <div className="dash-overlay pr-rate-overlay" onClick={onClose}>
       <div className="dash-sheet glass pr-rate" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Pay rate">
         <div className="grab" />
         <h2>Pay for {person.full_name || "this person"}</h2>
@@ -89,6 +91,7 @@ export default function PayRateSheet({ account, person, onClose, onSaved }) {
         <button className="primary" disabled={busy} onClick={() => save(false)}>{busy ? <Loader2 size={18} className="spin" /> : null} Save pay</button>
         {r.pay_type === "hourly" && wage > 0 && <button className="ghost" disabled={busy} onClick={() => save(true)}>Save pay and set true cost to ${suggested.toFixed(2)}/h</button>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

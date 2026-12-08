@@ -60,6 +60,10 @@ export default function MyHours() {
       <PeriodNav period={period} settings={settings} onChange={(p) => { setRaw(null); setPeriod(p); }} />
       {err ? <p className="auth-msg">{err}</p> : !raw ? <div className="center-pad"><Loader2 className="spin" /></div> : (
         <>
+          {pay && (
+            <p className="mh-rate">Your rate: <b>{pay.pay_type === "salary" ? "Salary" : `${$(pay.hourly_wage)}/h`}</b>
+              {pay.pay_type !== "salary" && Object.entries(pay.job_rates || {}).map(([k, v]) => <span key={k} className="muted small"> · {k} {$(v)}/h</span>)}</p>
+          )}
           <section className="panel mh-sum">
             <div><b>{hhmm(sum.hours)}</b><span className="muted small">hours</span></div>
             <div><b>{hhmm(sum.overtime_hours)}</b><span className="muted small">overtime</span></div>

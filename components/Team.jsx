@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Copy, RefreshCw, Loader2, UserMinus, Check, Share2, Clock, Wallet, DollarSign } from "lucide-react";
+import { ArrowLeft, Copy, RefreshCw, Loader2, UserMinus, Check, Share2, Clock, Wallet, DollarSign, ChevronDown } from "lucide-react";
+import RolePicker from "@/components/RolePicker";
 import Link from "next/link";
 import PayRateSheet from "@/components/payroll/PayRateSheet";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
@@ -24,6 +25,7 @@ export default function Team() {
   const [msg, setMsg] = useState("");
   const [confirmId, setConfirmId] = useState(null);
   const [payFor, setPayFor] = useState(null);
+  const [rolePick, setRolePick] = useState(null);
 
   async function load() {
     const a = await getAccount();
@@ -68,8 +70,9 @@ export default function Team() {
 
   async function setRole(id, role) {
     const { error } = await supabase.rpc("set_member_role", { p_user: id, p_role: role });
-    if (error) return setMsg(error.message);
+    if (error) { setMsg(error.message); return error.message; }
     load();
+    return null;
   }
 
   async function remove(id) {
@@ -139,9 +142,9 @@ export default function Team() {
               {canManage && m.id !== me.id ? (
                 <div className="member-actions">
                   <button className="icon-plain" onClick={() => setPayFor(m)} aria-label={`Pay for ${m.full_name || "this person"}`}><DollarSign size={18} /></button>
-                  <select value={m.role} onChange={(e) => setRole(m.id, e.target.value)}>
-                    {ROLES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
-                  </select>
+                  <button className="role-btn" onClick={() => setRolePick(m)} aria-haspopup="dialog" aria-label={`Role for ${m.full_name || "this person"}: ${ROLES.find((r) => r.key === m.role)?.label || m.role}. Change`}>
+                    {ROLES.find((r) => r.key === m.role)?.label || m.role} <ChevronDown size={15} />
+                  </button>
                   <button className={`icon-plain ${confirmId === m.id ? "danger-bg" : ""}`} onClick={() => remove(m.id)} aria-label="Remove">
                     <UserMinus size={18} />
                   </button>
@@ -158,6 +161,8 @@ export default function Team() {
         {confirmId && <p className="muted small">Tap the remove button again to remove them.</p>}
         {canManage && acc.mode === "cloud" && <p className="muted small">Tap $ to set someone&rsquo;s pay for payroll.</p>}
       </section>
+      {rolePick && <RolePicker person={rolePick} roles={ROLES.filter((r) => r.key !== "owner" || me.role === "owner")} onClose={() => setRolePick(null)}
+        onPick={async (key) => { const e = await setRole(rolePick.id, key); setRolePick(null); if (!e) setMsg(`Role changed for ${rolePick.full_name || "them"}.`); }} />}
       {payFor && <PayRateSheet account={acc} person={payFor} onClose={() => setPayFor(null)} onSaved={(m) => { setPayFor(null); setMsg(m); }} />}
     </div>
   );

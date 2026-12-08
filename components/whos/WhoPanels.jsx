@@ -39,7 +39,7 @@ function useDrag(move, end) {
 }
 
 // Bottom sheet (tap the dashboard card). Swipe down on the top part, tap outside, or Close.
-export function WhoSheet({ data, startWith, onClose }) {
+export function WhoSheet({ data, startWith, onClose, account }) {
   const [dy, setDy] = useState(0);
   const [dragging, setDragging] = useState(false);
   const drag = useDrag((d) => { setDragging(true); setDy(Math.max(0, d)); }, (d, v) => { setDragging(false); if (d > 110 || v > 0.6) onClose(); else setDy(0); });
@@ -57,7 +57,7 @@ export function WhoSheet({ data, startWith, onClose }) {
           <div className="grab" />
           <div className="who-title"><h2>Who&rsquo;s working</h2><button className="icon-plain" onClick={onClose} onPointerDown={(e) => e.stopPropagation()} aria-label="Close"><X size={20} /></button></div>
         </div>
-        <WhoList data={data} startWith={startWith} onNavigate={onClose} />
+        <WhoList data={data} startWith={startWith} onNavigate={onClose} account={account} />
       </div>
     </div>,
     document.body,
@@ -65,7 +65,7 @@ export function WhoSheet({ data, startWith, onClose }) {
 }
 
 // Pull-down from the top, like the iPhone's Notification Centre. Mounted once in the app shell.
-export function WhoPulldown({ data }) {
+export function WhoPulldown({ data, account }) {
   const panel = useRef(null);
   const [h, setH] = useState(520);
   const [pos, setPos] = useState(0);        // 0 closed … 1 open
@@ -126,7 +126,7 @@ export function WhoPulldown({ data }) {
       <div ref={panel} className={`who-top glass${pos > 0 ? " shown" : ""}`} style={style} role="dialog" aria-modal={open} aria-hidden={pos === 0} aria-label="Who's working">
         <div className="who-top-body">
           <div className="who-title"><h2>Who&rsquo;s working</h2><button className="icon-plain" onClick={() => snap(0)} aria-label="Close"><X size={20} /></button></div>
-          <WhoList data={data} onNavigate={() => snap(0)} />
+          <WhoList data={data} onNavigate={() => snap(0)} account={account} />
         </div>
         <button className="who-top-grab" aria-label="Close who's working" {...push}><span className="who-pull-bar" /></button>
       </div>
@@ -138,5 +138,5 @@ export function WhoPulldown({ data }) {
 export function WhoPullMount({ account }) {
   const data = useTeamClock(account);
   if (!data.ready) return null;
-  return <WhoPulldown data={data} />;
+  return <WhoPulldown data={data} account={account} />;
 }

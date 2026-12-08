@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { Search, UserPlus, X, Phone, Mail, MapPin, Building2, Home } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Search, UserPlus, Phone, Mail, MapPin, Building2, Home } from "lucide-react";
+import ClientSearch from "@/components/ClientSearch";
 import { supabase } from "@/lib/supabase";
 import AddressInput from "@/components/AddressInput";
 import { DoNotServiceWarning } from "@/components/Tags";
@@ -11,8 +12,6 @@ import StepHead from "@/components/quote/StepHead";
 // "Who is this quote for?": pick an existing client (search as you type) or add a new one.
 export default function ClientPicker({ q, set, customers, canEdit }) {
   const [mode, setMode] = useState(q.customer_id ? "existing" : q._newClient ? "new" : "existing");
-  const [term, setTerm] = useState("");
-  const [open, setOpen] = useState(false);
   const [sites, setSites] = useState([]);
   const client = customers.find((c) => c.id === q.customer_id) || null;
 
@@ -23,20 +22,8 @@ export default function ClientPicker({ q, set, customers, canEdit }) {
       .then(({ data }) => setSites(data || []));
   }, [q.customer_id]);
 
-  const matches = useMemo(() => {
-    const t = term.trim().toLowerCase();
-    if (!t) return customers.slice(0, 6);
-    const digits = t.replace(/\D/g, "");
-    return customers.filter((c) =>
-      [c.name, c.company, c.address, c.email].some((v) => (v || "").toLowerCase().includes(t)) ||
-      (digits.length >= 3 && (c.phone || "").replace(/\D/g, "").includes(digits))
-    ).slice(0, 8);
-  }, [term, customers]);
-
   function pick(c) {
     set({ customer_id: c.id, client_name: c.name || "", phone: c.phone || "", email: c.email || "", address: c.address || "", property_id: null, _newClient: false });
-    setTerm("");
-    setOpen(false);
   }
   // prefill = whatever they'd typed into the search: a phone number, an email, or a name
   function switchMode(m, prefill = "") {
@@ -46,8 +33,6 @@ export default function ClientPicker({ q, set, customers, canEdit }) {
       const isEmail = /@/.test(t);
       const isPhone = !isEmail && t.replace(/\D/g, "").length >= 7 && /^[\d\s()+.-]+$/.test(t);
       set({ customer_id: null, property_id: null, client_name: isEmail || isPhone ? "" : t, phone: isPhone ? t : "", email: isEmail ? t : "", address: "", _newClient: true, _nc: { company: "", lead_source: "" } });
-      setTerm("");
-      setOpen(false);
     } else set({ _newClient: false });
   }
   const nc = q._nc || {};
@@ -80,36 +65,8 @@ export default function ClientPicker({ q, set, customers, canEdit }) {
             {canEdit && <button type="button" className="ghost-sm" onClick={() => set({ customer_id: null, client_name: "", phone: "", email: "", address: "", property_id: null })}>Change</button>}
           </div>
         ) : canEdit ? (
-          <div className="qb-search">
-            <label className="search-box">
-              <Search size={18} />
-              <input value={term} onChange={(e) => { setTerm(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
-                onBlur={() => setTimeout(() => setOpen(false), 150)} placeholder="Start typing a client's name, phone or address" autoComplete="off" />
-              {term && <button type="button" className="icon-plain" onClick={() => setTerm("")} aria-label="Clear"><X size={16} /></button>}
-            </label>
-            {open && (
-              <ul className="csuggest qb-suggest">
-                <li className="qb-suggest-new">
-                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => switchMode("new", term)}>
-                    <span className="avatar sm"><UserPlus size={15} /></span>
-                    <span className="grow"><b>{term.trim() ? <>Add &ldquo;{term.trim()}&rdquo; as a new client</> : "Add a new client"}</b></span>
-                  </button>
-                </li>
-                {matches.length === 0 && term.trim() && <li className="muted small" style={{ padding: 12 }}>No existing client matches.</li>}
-                {matches.map((c) => (
-                  <li key={c.id}>
-                    <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}>
-                      <span className="avatar sm">{(c.name || "?").slice(0, 1).toUpperCase()}</span>
-                      <span className="grow">
-                        <b>{c.name}</b>
-                        <span className="muted small">{[c.company, c.phone, c.address].filter(Boolean).join(" · ") || "No details yet"}</span>
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <ClientSearch customers={customers} onPick={pick} onNew={(t) => switchMode("new", t)} label="Pick from existing clients"
+            placeholder="Start typing a client's name, phone, email or address…" />
         ) : null
       )}
 

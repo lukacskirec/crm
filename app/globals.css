@@ -2433,3 +2433,27 @@ button.cf-tag.stale { cursor: pointer; font-family: inherit; min-height: 34px; }
 .eb-err { display: block; flex-basis: 100%; margin-top: 4px; font-size: 12.5px; color: #fca5a5; }
 .qshare-to { margin: 10px 0 4px; }
 .qshare-to input { width: 100%; font-size: 16px; }
+
+/* Quote preview / PDF: the preview sits directly in <body> (portal), so it always gets the full screen width.
+   Long words wrap instead of pushing the prices off the right edge; prices never wrap or shrink. */
+.pq-desc { min-width: 0; overflow-wrap: anywhere; }
+.pq-items li > b, .pq-totals > div > :last-child, .pq-pay li > b { flex: none; white-space: nowrap; }
+.pq-totals > div > :first-child { min-width: 0; }
+.pq-card { max-width: min(560px, 100%); overflow-wrap: anywhere; }
+.pq-card img { max-width: 100%; }
+.qb-preview-wrap { overflow-x: hidden; }
+@media (max-width: 380px) { .pq-grand b { font-size: 26px; } .qb-preview-wrap .pq { padding-left: 10px; padding-right: 10px; } }
+@media print {
+  /* print only the preview: take the rest of the app out of the page entirely (not just hidden),
+     so phones lay the quote out at the paper's width */
+  body:has(> .qb-preview-wrap) > *:not(.qb-preview-wrap) { display: none !important; }
+  body:has(> .qb-preview-wrap) { overflow: visible !important; height: auto !important; }
+  .qb-preview-wrap { position: static !important; overflow: visible !important; background: #fff !important; }
+  .qb-preview-bar { display: none !important; }
+  .qb-print-area { position: static !important; width: auto !important; min-height: 0 !important; }
+  .qb-print-area .pq-card { max-width: 100% !important; width: 100% !important; margin: 0 !important; padding: 0 !important; border-radius: 0 !important; }
+}
+/* preview open: nothing else on the page, so it can't be stretched wider than the screen */
+html.qb-previewing body > *:not(.qb-preview-wrap) { display: none !important; }
+html.qb-previewing, html.qb-previewing body { overflow-x: hidden; }
+html.qb-previewing .qb-preview-wrap { background: #0b1220; }

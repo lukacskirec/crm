@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Loader2, Plus, Trash2, Send, User, Phone, MapPin, Mail, Wallet, X, Check, Hammer, CalendarDays, FileText, UserPlus, Pencil } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Trash2, Send, User, Phone, MapPin, Mail, Wallet, X, Check, Hammer, CalendarDays, FileText, UserPlus, Pencil, Copy, MessageSquare, Eye, ExternalLink, BellRing } from "lucide-react";
 import ClientSearch from "@/components/ClientSearch";
 import AddressInput from "@/components/AddressInput";
 import SuggestText from "@/components/SuggestText";
 import { invoiceNote, itemDetail, paymentNote } from "@/lib/suggestions";
 import { emailStatus, sendEmail } from "@/lib/email";
-import { mailHref } from "@/lib/sales";
+import { mailHref, smsHref } from "@/lib/sales";
+import { invoiceLink } from "@/lib/invoicePay";
 import { supabase } from "@/lib/supabase";
 import { useAccount } from "@/components/AppShell";
 import { StatusPill } from "@/components/ListTools";
@@ -268,6 +269,23 @@ export default function InvoiceEditor({ id }) {
         </section>
       )}
 
+      {inv.client_paid_at && inv.status !== "paid" && (
+        <section className="panel inv-claim">
+          <BellRing size={18} />
+          <div className="grow">
+            <b>{inv.client_name || "The client"} says they paid by {{ card: "card", etransfer: "e-Transfer", cheque: "cheque", cash: "cash" }[inv.client_paid_method] || "another way"}</b>
+            <span className="muted small">{new Date(inv.client_paid_at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{inv.client_paid_note ? ` · “${inv.client_paid_note}”` : ""}. Check it arrived, then record it.</span>
+          </div>
+          {balance > 0 && <button className="primary-sm" onClick={() => setPaying(true)}><Wallet size={15} /> Record</button>}
+        </section>
+      )}
+      {inv.id && inv.status !== "draft" && (inv.viewed_at || inv.token) && (
+        <p className="muted small inv-link">
+          {inv.viewed_at ? <><Eye size={14} /> Client opened it {new Date(inv.viewed_at).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}. </> : "Not opened yet. "}
+          {inv.token && <a href={invoiceLink(inv.token)} target="_blank" rel="noreferrer">See what they see <ExternalLink size={12} /></a>}
+        </p>
+      )}
+
       {inv.job_id && (
         <p className="muted small inv-link"><Hammer size={14} /> From a job. <Link href={`/jobs?open=${inv.job_id}`}>Open the job</Link></p>
       )}
@@ -499,7 +517,9 @@ function SendSheet({ account, inv, totals, onClose, save, onDone }) {
   const [mail, setMail] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [copied, setCopied] = useState(false);
   useEffect(() => { emailStatus(account).then(setMail); }, [account]);
+  const linkReady = "token" in inv || !inv.id; // after database update 035
   const company = (account.company && account.company.name) || "us";
   const first = String(inv.client_name || "").trim().split(" ")[0] || "there";
   const validTo = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim());
@@ -533,9 +553,10 @@ function SendSheet({ account, inv, totals, onClose, save, onDone }) {
     const row = await save("sent", { stay: true }); // saves the latest changes and gives the invoice its number
     if (!row) { setBusy(false); setErr("Couldn't save the invoice. Close this and check the message on the page."); return; }
     const subject = `Invoice ${invoiceNumber(row)} from ${company}${due ? ` – due ${due}` : ""}`;
-    const text = compose(row);
+    const url = row.token ? invoiceLink(row.token) : "";
+    const text = compose(row) + (url && how !== "email" ? `\n\nView and pay online: ${url}` : "");
     if (how === "email") {
-      const r = await sendEmail({ to: to.trim(), subject, text });
+      const r = await sendEmail({ to: to.trim(), subject, text, button: url ? { label: "View & pay invoice", url } : undefined });
       setBusy(false);
       if (r.error) { setErr(r.error); return; }
       onDone();
@@ -543,6 +564,13 @@ function SendSheet({ account, inv, totals, onClose, save, onDone }) {
       setBusy(false);
       window.location.href = mailHref(to.trim(), subject, text);
       setTimeout(onDone, 600);
+    } else if (how === "text") {
+      setBusy(false);
+      window.location.href = smsHref(inv.phone || "", `Hi ${first}, here's your invoice ${invoiceNumber(row)} from ${company} for ${money(totals.total)}${due ? `, due ${due}` : ""}. View and pay: ${url}`);
+      setTimeout(onDone, 600);
+    } else if (how === "copy") {
+      setBusy(false);
+      try { await navigator.clipboard.writeText(url); setCopied(true); } catch { setErr("Couldn't copy. Open the invoice and copy the link from there."); }
     } else { setBusy(false); onDone(); }
   }
 
@@ -561,9 +589,17 @@ function SendSheet({ account, inv, totals, onClose, save, onDone }) {
           {connected
             ? <button className="abtn" disabled={busy || !validTo} onClick={() => go("email")}>{busy ? <Loader2 size={18} className="spin" /> : <Send size={18} />} Send invoice</button>
             : <button className="abtn" disabled={busy || !validTo || mail === null} onClick={() => go("mailapp")}>{busy ? <Loader2 size={18} className="spin" /> : <Mail size={18} />} Open in Mail and send</button>}
+          {linkReady && (
+            <div className="inv-send-more">
+              {inv.phone && <button className="ghost-sm" disabled={busy} onClick={() => go("text")}><MessageSquare size={15} /> Text it</button>}
+              <button className="ghost-sm" disabled={busy} onClick={() => go("copy")}>{copied ? <><Check size={15} /> Link copied</> : <><Copy size={15} /> Copy link</>}</button>
+            </div>
+          )}
+          {copied && <button className="primary-sm" onClick={onDone}>Done</button>}
           <button className="link-btn inv-send-skip" disabled={busy} onClick={() => go("mark")}>Mark as sent without emailing</button>
         </div>
-        <p className="muted small">{connected ? "The invoice, line by line with totals and the due date, is emailed straight from the app and marked Sent." : "Email isn't connected yet, so your Mail app opens with the invoice filled in. Connect email in Settings → Setup to send straight from the app."}</p>
+        <p className="muted small">{connected ? "They get the invoice by email with a View & pay invoice button. It opens a page with the invoice and How would you like to pay? (card, e-Transfer, cheque, set in Settings → Getting paid)." : "Email isn't connected yet, so your Mail app opens with the invoice and its link filled in. Connect email in Settings → Setup to send straight from the app."}</p>
+        {!linkReady && <p className="muted small">The View &amp; pay link: {setupMsg("035")} Until then the email has the invoice without it.</p>}
       </div>
     </div>
   );

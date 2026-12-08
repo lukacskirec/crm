@@ -9,6 +9,7 @@ import {
   Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat,
 } from "lucide-react";
 import { supabase, getAccount, setCrewPreviewMode } from "@/lib/supabase";
+import { WhoPullMount } from "@/components/whos/WhoPanels";
 import { CREW_PAGES, CREW_TABS, loadCrewPerms, readCrewPreview, writeCrewPreview } from "@/lib/crew";
 import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from "@/lib/settings";
 import { loadCounts } from "@/lib/clients";
@@ -358,6 +359,7 @@ export default function AppShell({ children }) {
         </main>
 
         {askFace && <FacePrompt onDone={() => setAskFace(false)} />}
+        {cloud && !crewView && ["owner", "manager"].includes(realRole) && settings.pullWho !== false && <WhoPullMount account={account} />}
         <nav className="tabbar" aria-label="Pinned pages">
           {(crewView
             ? (() => { const mine = settings.bottomTabs.filter((id) => crewAllowed(id)); return mine.length >= 2 ? mine : CREW_TABS; })()

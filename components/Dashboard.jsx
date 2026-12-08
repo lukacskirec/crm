@@ -6,13 +6,14 @@ import {
   Pencil, Plus, Minus, Map as MapIcon, Quote as QuoteIcon, TrendingUp, CalendarRange,
   Wallet, FileText, DoorOpen, Users, LogOut, Loader2, X, ChevronRight, Maximize2,
   ChevronDown, PiggyBank, Coins, CalendarDays, CloudSun, Sun, Moon, Cloud, CloudFog, CloudDrizzle,
-  CloudRain, CloudSnow, CloudLightning, Droplets, LocateFixed, Navigation, PanelRight, PanelLeft, Trash2, Minimize2,
+  CloudRain, CloudSnow, CloudLightning, Droplets, LocateFixed, Navigation, Target, Trophy, PanelRight, PanelLeft, Trash2, Minimize2,
 } from "lucide-react";
 import { useShell } from "@/components/AppShell";
 import { formatJobTime } from "@/components/SchedulePage";
 import LiveMap from "@/components/LiveMap";
 import TimeClock from "@/components/TimeClock";
 import WhosWorking from "@/components/WhosWorking";
+import GoalsWidget from "@/components/goals/GoalsWidget";
 import { weatherForCity, weatherForCoords, describe as describeWeather } from "@/lib/weather";
 import { supabase, getAccount } from "@/lib/supabase";
 import { quoteForDate } from "@/lib/quotes";
@@ -436,6 +437,8 @@ export default function Dashboard() {
     if (item && item.min) { setMin(id, false); return; } // tap a minimized bar to open it again
     if (id === "map") router.push("/doors");
     if (id === "jobs") router.push("/schedule");
+    if (id === "goals") router.push("/goals");
+    if (id === "team_goals") router.push("/team/goals");
   }
 
   // ---------- render ----------
@@ -682,7 +685,7 @@ export default function Dashboard() {
   );
 }
 
-const TAPPABLE = ["map", "jobs"];
+const TAPPABLE = ["map", "jobs", "goals", "team_goals"];
 
 const ICONS = {
   quote: QuoteIcon,
@@ -697,6 +700,8 @@ const ICONS = {
   quotes_pending: FileText,
   doors_sold: DoorOpen,
   map: MapIcon,
+  goals: Target,
+  team_goals: Trophy,
 };
 
 // The key number on a minimized widget's bar.
@@ -813,6 +818,10 @@ function Widget({ id, size, collapsed, stats, now, reduce, win, profitYear, onPr
           win={win ? `+${plural(win, "door")} since last visit` : ""}
           sub={loading ? "" : s.knockedThisWeek ? `${plural(s.knockedThisWeek, "door")} knocked this week` : "No doors knocked yet"} />
       );
+    case "goals":
+      return <GoalsWidget size={size} account={account} />;
+    case "team_goals":
+      return <GoalsWidget team size={size} account={account} />;
     case "map":
       return (
         <div className={`mw mw-${lookOf(id, size)} mw-${size}`}>

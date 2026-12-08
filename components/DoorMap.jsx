@@ -561,7 +561,7 @@ export default function DoorMap() {
         callbackAt: "",
         createdAt: now,
         updatedAt: now,
-        history: [{ status, at: now }],
+        history: [{ status, at: now, ...(account && account.user ? { by: account.user.id } : {}) }],
       };
       dirtyRef.current.add(pin.id);
       setPins((cur) => [...cur, pin]);
@@ -574,7 +574,7 @@ export default function DoorMap() {
     updatePin(selected.id, {
       status,
       updatedAt: now,
-      history: [...(selected.history || []), { status, at: now }],
+      history: [...(selected.history || []), { status, at: now, ...(account && account.user ? { by: account.user.id } : {}) }],
     });
     flash(`Updated: ${STATUS_BY_KEY[status].label}`);
   }

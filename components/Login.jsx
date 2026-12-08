@@ -74,6 +74,14 @@ export default function Login() {
     setMsg("");
     try {
       if (mode === "signup") {
+        // People sometimes paste the invite code here. Codes are 8 letters/numbers with at least one digit.
+        let pending = "";
+        try { pending = localStorage.getItem("pending_join_code") || ""; } catch {}
+        const squished = name.replace(/\s/g, "").toUpperCase();
+        if ((pending && squished === pending.toUpperCase()) || (/^[0-9A-F]{8}$/.test(squished) && /\d/.test(squished))) {
+          setMsg("That looks like the invite code. Type your own name here (e.g. Derek Smith).");
+          return;
+        }
         const { data, error } = await supabase.auth.signUp({
           email,
           password,
@@ -166,7 +174,7 @@ export default function Login() {
                 <p className="muted">{mode === "signup" ? "Free to start. Set up takes under a minute." : "Good to see you. Let\u2019s get to work."}</p>
                 <form onSubmit={submit}>
                   {mode === "signup" && (
-                    <AuthField icon={User} label="Your name" value={name} onChange={setName} required autoComplete="name" />
+                    <AuthField icon={User} label="Your full name" value={name} onChange={setName} required autoComplete="name" placeholder="e.g. Derek Smith" />
                   )}
                   <AuthField icon={Mail} label="Email" type="email" value={email} onChange={setEmail} required autoComplete="email" />
                   <AuthField

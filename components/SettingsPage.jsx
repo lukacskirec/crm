@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat } from "lucide-react";
+import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat, BookOpen } from "lucide-react";
 import { PLANS, FEATURE_SWITCHES } from "@/lib/plans";
 import { SERVICES } from "@/lib/services";
 import { supabase } from "@/lib/supabase";
@@ -18,6 +18,7 @@ import QuoteLookSettings from "@/components/QuoteLookSettings";
 import GallerySettings from "@/components/GallerySettings";
 import ContractSettings from "@/components/ContractSettings";
 import FinanceSettings from "@/components/FinanceSettings";
+import AccountingSettings from "@/components/AccountingSettings";
 import PaymentSettings from "@/components/PaymentSettings";
 import CrewSettings from "@/components/CrewSettings";
 import SecuritySettings from "@/components/SecuritySettings";
@@ -40,6 +41,7 @@ const SECTIONS = [
   { key: "plan", group: "Business", label: "Plan & services", icon: Sparkles, color: "#6366f1", words: "plan services tools upgrade developer mode features" },
   { key: "crew", group: "Business", label: "Crew permissions", icon: HardHat, color: "#ea580c", words: "crew permissions preview employees workers team today prices hide", manager: true },
   { key: "paid", group: "Business", label: "Getting paid", icon: Wallet, color: "#16a34a", words: "payments pay e-transfer etransfer interac stripe card credit cheque cash invoice autodeposit", manager: true },
+  { key: "accounting", group: "Business", label: "Accounting", icon: BookOpen, color: "#2ca01c", words: "quickbooks quick books accountant bookkeeper xero export taxes hst books sync intuit", manager: true, cloud: true },
   { key: "finances", group: "Business", label: "Finances", icon: PiggyBank, color: "#10b981", words: "overhead commission rates profit labour cost money", manager: true },
   { key: "quotes", group: "Business", label: "Quotes", icon: FileText, color: "#3b82f6", words: "quote terms upsells add-ons pairings service types salespeople", manager: true },
   { key: "quotelook", group: "Business", label: "Quote look", icon: Brush, color: "#8b5cf6", words: "logo brand colour template font header quote design", manager: true },
@@ -53,7 +55,7 @@ const SECTIONS = [
   { key: "setup", group: "Setup", label: "Setup & updates", icon: Wrench, color: "#78716c", words: "setup database updates ai writing email resend anthropic key connect check again" },
 ];
 // old links: /settings#ai → Setup, #getting-paid → Getting paid …
-const HASH_TO = { crew: "crew", ai: "setup", email: "setup", "db-updates": "setup", setup: "setup", plan: "plan", "getting-paid": "paid", finances: "finances", confirmations: "calendar", calendar: "calendar", contracts: "contracts" };
+const HASH_TO = { crew: "crew", ai: "setup", email: "setup", "db-updates": "setup", setup: "setup", plan: "plan", "getting-paid": "paid", finances: "finances", accounting: "accounting", quickbooks: "accounting", confirmations: "calendar", calendar: "calendar", contracts: "contracts" };
 
 export default function SettingsPage() {
   const account = useAccount();
@@ -139,6 +141,7 @@ export default function SettingsPage() {
       paid: <PaymentSettings account={account} />,
       crew: <CrewSettings account={account} />,
       finances: <FinanceSettings account={account} />,
+      accounting: <AccountingSettings account={account} />,
       quotes: <QuoteSettings account={account} />,
       quotelook: <QuoteLookSettings account={account} />,
       gallery: <GallerySettings account={account} />,

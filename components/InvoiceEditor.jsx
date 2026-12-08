@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Loader2, Plus, Trash2, Send, User, Phone, MapPin, Mail, Wallet, X, Check, Hammer, CalendarDays } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Trash2, Send, User, Phone, MapPin, Mail, Wallet, X, Check, Hammer, CalendarDays, FileText, UserPlus, Pencil } from "lucide-react";
+import ClientSearch from "@/components/ClientSearch";
+import AddressInput from "@/components/AddressInput";
 import { supabase } from "@/lib/supabase";
 import { useAccount } from "@/components/AppShell";
 import { StatusPill } from "@/components/ListTools";
@@ -14,6 +16,7 @@ import { fireConfetti } from "@/lib/confetti";
 import { setupMsg } from "@/lib/dbUpdates";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
+const digits = (v) => String(v || "").replace(/\D/g, "");
 const inDays = (n) => todayISO(new Date(Date.now() + n * 86400000));
 const BLANK = {
   client_name: "", phone: "", email: "", address: "", items: [], tax_rate: 0.13, notes: "",
@@ -32,6 +35,11 @@ export default function InvoiceEditor({ id }) {
   const [msg, setMsg] = useState("");
   const [paying, setPaying] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
+  const [changing, setChanging] = useState(false); // picking a different client
+  const [newClient, setNewClient] = useState(null); // quick "New client" form: { name, phone, email, address }
+  const [editDetails, setEditDetails] = useState(false);
+  const [billFor, setBillFor] = useState(null); // un-invoiced jobs and approved quotes for the picked client
+  const [added, setAdded] = useState([]);
   const cloud = account && account.mode === "cloud";
   const allowed = canManageMoney(account);
 
@@ -42,7 +50,7 @@ export default function InvoiceEditor({ id }) {
 
   useEffect(() => {
     if (!account || !cloud || !allowed) return;
-    supabase.from("customers").select("id, name, phone, email, address").order("name").then(({ data }) => setCustomers(data || []));
+    supabase.from("customers").select("id, name, company, phone, email, address").order("name").then(({ data }) => setCustomers(data || []));
     (async () => {
       if (!isNew) {
         const { data, error } = await supabase.from("invoices").select("*").eq("id", id).maybeSingle();
@@ -82,6 +90,28 @@ export default function InvoiceEditor({ id }) {
     })();
   }, [account, cloud, allowed, id, isNew, params]);
 
+  // "Bill for:" this client's jobs that haven't been invoiced and approved quotes not billed yet
+  const pickedId = inv && inv.customer_id;
+  useEffect(() => {
+    if (!cloud || !pickedId || !isNew) { setBillFor(null); return; }
+    let live = true;
+    (async () => {
+      const [jr, qr, ir] = await Promise.all([
+        supabase.from("jobs").select("id, quote_id, service, notes, price, items, status, scheduled_on, completed_at").eq("customer_id", pickedId).neq("status", "cancelled").order("scheduled_on", { ascending: false, nullsFirst: false }).limit(20),
+        supabase.from("quotes").select("id, title, items, chosen_optional, total, approved_at, status").eq("customer_id", pickedId).eq("status", "accepted").order("approved_at", { ascending: false }).limit(10),
+        supabase.from("invoices").select("job_id").eq("customer_id", pickedId).not("job_id", "is", null),
+      ]);
+      if (!live) return;
+      const billed = new Set((ir.data || []).map((x) => x.job_id));
+      const jobs = (jr.data || []).filter((j) => !billed.has(j.id));
+      const billedQuotes = new Set((jr.data || []).filter((j) => billed.has(j.id) && j.quote_id).map((j) => j.quote_id));
+      const shownQuotes = new Set(jobs.map((j) => j.quote_id).filter(Boolean)); // the job already covers its quote
+      const quotes = (qr.data || []).filter((q) => !billedQuotes.has(q.id) && !shownQuotes.has(q.id));
+      setBillFor([...jobs.slice(0, 6).map((j) => ({ kind: "job", ...j })), ...quotes.slice(0, 4).map((q) => ({ kind: "quote", ...q }))]);
+    })();
+    return () => { live = false; };
+  }, [cloud, pickedId, isNew]);
+
   const totals = useMemo(() => (inv ? quoteTotals(inv.items, inv.tax_rate, 0) : null), [inv]);
 
   if (!account) return <div className="auth"><Loader2 className="spin" /></div>;
@@ -96,6 +126,46 @@ export default function InvoiceEditor({ id }) {
   const set = (patch) => setInv((cur) => ({ ...cur, ...patch }));
   const setItem = (itemId, patch) => set({ items: inv.items.map((it) => (it.id === itemId ? { ...it, ...patch } : it)) });
   const balance = invoiceBalance({ total: inv.id ? inv.total : totals.total, amount_paid: inv.amount_paid });
+
+  function pickClient(c) {
+    set({ customer_id: c.id, client_name: c.name || "", phone: c.phone || "", email: c.email || "", address: c.address || "", property_id: null });
+    setChanging(false); setNewClient(null); setAdded([]); setMsg("");
+  }
+  function startNew(text) {
+    const t = String(text || "").trim();
+    const isEmail = /@/.test(t);
+    const isPhone = !isEmail && digits(t).length >= 7 && /^[\d\s()+.-]+$/.test(t);
+    setNewClient({ name: isEmail || isPhone ? "" : t, phone: isPhone ? t : "", email: isEmail ? t : "", address: "" });
+  }
+  async function saveNewClient() {
+    const n = newClient;
+    if (!n.name.trim()) { setMsg("Add the new client's name."); return; }
+    setBusy(true); setMsg("");
+    const { data, error } = await supabase.from("customers")
+      .insert({ company_id: account.company.id, created_by: account.user.id, name: n.name.trim(), phone: n.phone.trim(), email: n.email.trim(), address: n.address.trim() })
+      .select("id, name, company, phone, email, address").single();
+    setBusy(false);
+    if (error) { setMsg(error.message); return; }
+    setCustomers((l) => [...l, data].sort((a, b) => String(a.name).localeCompare(String(b.name))));
+    pickClient(data);
+  }
+  // one tap: copy a job's or approved quote's lines onto this invoice
+  function addFrom(src) {
+    let lines;
+    if (src.kind === "job") {
+      lines = Array.isArray(src.items) && src.items.length
+        ? src.items.filter((it) => !it.optional).map((it) => ({ id: uid(), description: it.description || "", qty: it.qty ?? 1, price: it.price ?? "", service: it.service || "" }))
+        : [{ id: uid(), description: src.service || src.notes || "Job", qty: 1, price: src.price != null ? Number(src.price) : "" }];
+    } else {
+      const chosen = src.chosen_optional || [];
+      lines = (src.items || []).filter((it) => !it.optional || chosen.includes(it.id))
+        .map((it) => ({ id: uid(), description: it.description || "", qty: it.qty ?? 1, price: it.price ?? "", service: it.service || "" }));
+    }
+    const keep = inv.items.filter((it) => String(it.description || "").trim() || Number(it.price) > 0); // drop the empty starter line
+    set({ items: [...keep, ...lines], ...(src.kind === "job" && !inv.job_id ? { job_id: src.id } : {}) });
+    setAdded((a) => [...a, src.id]);
+  }
+  const showSearch = canEdit && (changing || (!inv.customer_id && !inv.client_name));
 
   async function save(status) {
     if (!inv.client_name.trim()) return setMsg("Add the client's name first.");
@@ -195,24 +265,70 @@ export default function InvoiceEditor({ id }) {
         <p className="muted small inv-link"><Hammer size={14} /> From a job. <Link href={`/jobs?open=${inv.job_id}`}>Open the job</Link></p>
       )}
 
-      <section className="panel">
+      <section className="panel inv-client">
         <h2>Client</h2>
-        <div className="field-grid">
-          <label className="field"><span><User size={14} /> Name</span>
-            <input list="inv-clients" value={inv.client_name} disabled={!canEdit} placeholder="Client name"
-              onChange={(e) => {
-                const c = customers.find((x) => x.name === e.target.value);
-                set(c ? { client_name: c.name, customer_id: c.id, phone: c.phone || "", email: c.email || "", address: c.address || "" } : { client_name: e.target.value, customer_id: null });
-              }} />
-            <datalist id="inv-clients">{customers.map((c) => <option key={c.id} value={c.name} />)}</datalist>
-          </label>
-          <label className="field"><span><Phone size={14} /> Phone</span>
-            <input type="tel" value={inv.phone || ""} onChange={(e) => set({ phone: e.target.value })} disabled={!canEdit} /></label>
-        </div>
-        <label className="field"><span><MapPin size={14} /> Address</span>
-          <input value={inv.address || ""} onChange={(e) => set({ address: e.target.value })} disabled={!canEdit} /></label>
-        <label className="field"><span><Mail size={14} /> Email <em className="opt">optional</em></span>
-          <input type="email" value={inv.email || ""} onChange={(e) => set({ email: e.target.value })} disabled={!canEdit} /></label>
+        {newClient ? (
+          <div className="qb-new">
+            <div className="inv-newhead"><UserPlus size={18} /><b className="grow">New client</b>
+              <button type="button" className="ghost-sm" onClick={() => setNewClient(null)}>Cancel</button></div>
+            <label className="field"><span><User size={14} /> Name</span><input value={newClient.name} onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} autoFocus /></label>
+            <div className="form-2 qd-pair">
+              <label className="field"><span><Phone size={14} /> Phone</span><input type="tel" inputMode="tel" value={newClient.phone} onChange={(e) => setNewClient({ ...newClient, phone: e.target.value })} /></label>
+              <label className="field"><span><Mail size={14} /> Email</span><input type="email" inputMode="email" value={newClient.email} onChange={(e) => setNewClient({ ...newClient, email: e.target.value })} /></label>
+            </div>
+            <div className="field"><span><MapPin size={14} /> Address</span><AddressInput value={newClient.address} onChange={(v) => setNewClient({ ...newClient, address: v })} /></div>
+            <button type="button" className="abtn" onClick={saveNewClient} disabled={busy}>{busy ? <Loader2 size={18} className="spin" /> : <Check size={18} />} Save client and use them</button>
+          </div>
+        ) : showSearch ? (
+          <>
+            <ClientSearch customers={customers} onPick={pickClient} onNew={startNew} autoFocus={isNew || changing} />
+            {changing && <button type="button" className="ghost-sm inv-cancel-change" onClick={() => setChanging(false)}>Keep {inv.client_name || "the current client"}</button>}
+          </>
+        ) : (
+          <>
+            <div className="qb-card">
+              <div className="avatar">{(inv.client_name || "?").slice(0, 1).toUpperCase()}</div>
+              <div className="grow">
+                <b>{inv.client_name || "No client yet"}</b>
+                {inv.phone && <span className="muted small"><Phone size={12} /> {inv.phone}</span>}
+                {inv.email && <span className="muted small"><Mail size={12} /> {inv.email}</span>}
+                {inv.address && <span className="muted small"><MapPin size={12} /> {inv.address}</span>}
+              </div>
+              {canEdit && <button type="button" className="ghost-sm" onClick={() => setChanging(true)}>Change</button>}
+            </div>
+            {canEdit && (
+              <button type="button" className="link-btn inv-editdetails" onClick={() => setEditDetails(!editDetails)}><Pencil size={13} /> {editDetails ? "Done editing" : "Edit phone, email or address for this invoice"}</button>
+            )}
+            {canEdit && editDetails && (
+              <div className="inv-details">
+                <label className="field"><span><Phone size={14} /> Phone</span><input type="tel" value={inv.phone || ""} onChange={(e) => set({ phone: e.target.value })} /></label>
+                <label className="field"><span><MapPin size={14} /> Address</span><input value={inv.address || ""} onChange={(e) => set({ address: e.target.value })} /></label>
+                <label className="field"><span><Mail size={14} /> Email <em className="opt">optional</em></span><input type="email" value={inv.email || ""} onChange={(e) => set({ email: e.target.value })} /></label>
+              </div>
+            )}
+            {canEdit && billFor && billFor.filter((b) => b.id !== inv.job_id).length > 0 && (
+              <div className="inv-billfor">
+                <span className="csearch-label">Bill for:</span>
+                <div className="inv-billfor-list">
+                  {billFor.filter((b) => b.id !== inv.job_id).map((b) => {
+                    const done = added.includes(b.id);
+                    const when = b.kind === "job" ? (b.completed_at || b.scheduled_on) : b.approved_at;
+                    return (
+                      <button type="button" key={b.kind + b.id} className={`inv-bf${done ? " on" : ""}`} onClick={() => !done && addFrom(b)} disabled={done}>
+                        {b.kind === "job" ? <Hammer size={16} /> : <FileText size={16} />}
+                        <span className="grow">
+                          <b>{b.kind === "job" ? (b.service || b.notes || "Job") : (b.title || "Approved quote")}</b>
+                          <small className="muted">{b.kind === "job" ? `Job${b.status === "done" ? " · done" : ""}` : "Approved quote"}{when ? ` · ${new Date(String(when).length === 10 ? `${when}T12:00:00` : when).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}` : ""}{b.kind === "quote" && Number(b.total) ? ` · ${money(b.total)}` : ""}</small>
+                        </span>
+                        {done ? <><Check size={16} /> Added</> : <><Plus size={16} /> Add lines</>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </>
+        )}
       </section>
 
       <section className="panel">

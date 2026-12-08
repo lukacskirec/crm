@@ -2472,3 +2472,54 @@ button.cf-tag.stale { cursor: pointer; font-family: inherit; min-height: 34px; }
   .jm-3, .jm-4 { line-height: 1.35; }
 }
 @media (max-width: 699px) { .jm-crew { display: block; flex: 0 1 auto; } .jm-crew svg { vertical-align: -2px; margin-right: 3px; } }
+/* ---------- client search (quotes + invoices): components/ClientSearch.jsx ---------- */
+.csearch { position: relative; scroll-margin-top: calc(var(--top, 0px) + 12px); }
+.csearch-label { display: block; font-size: 13px; font-weight: 700; color: var(--muted); margin: 0 0 6px; }
+.csearch .search-box input { font-size: 16px; } /* 16px stops iPhone zooming in */
+.csearch-list { position: relative; top: auto; margin-top: 6px; max-height: min(50vh, 380px); overflow-y: auto; }
+.csearch-list button { min-height: 48px; }
+.csearch-list button.hi { background: rgba(255,255,255,.09); }
+.csearch-list mark { background: rgba(250,204,21,.32); color: inherit; border-radius: 3px; padding: 0 1px; }
+.csearch-none { padding: 10px 12px 6px; font-size: 14px; color: var(--muted); }
+.csearch-list .csearch-new { border-bottom: 0; border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
+.csearch-addlink { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; min-height: 40px; padding: 0 4px; color: var(--accent-2, #93c5fd); font-weight: 700; font-size: 14px; }
+.inv-client .qb-new { display: flex; flex-direction: column; gap: 4px; }
+.inv-newhead { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.inv-cancel-change { margin-top: 8px; }
+.inv-editdetails { display: inline-flex; align-items: center; gap: 5px; margin: 10px 0 0; min-height: 36px; font-size: 13px; color: var(--accent-2, #93c5fd); font-weight: 600; background: none; border: 0; padding: 0; }
+.inv-details { margin-top: 6px; }
+.inv-billfor { margin-top: 14px; }
+.inv-billfor-list { display: flex; flex-direction: column; gap: 8px; }
+.inv-bf { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 54px; padding: 8px 12px; border-radius: 14px; text-align: left;
+  color: var(--ink); background: rgba(255,255,255,.05); border: 1px solid var(--line); font-size: 13px; font-weight: 700; }
+.inv-bf .grow { display: flex; flex-direction: column; min-width: 0; }
+.inv-bf .grow b { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-bf .grow small { font-weight: 500; }
+.inv-bf > svg:first-child { flex: none; color: var(--accent-2, #93c5fd); }
+.inv-bf.on { border-color: rgba(34,197,94,.45); background: rgba(34,197,94,.12); color: #bbf7d0; }
+.csearch .search-box { margin-top: 0; }
+.csearch-list { left: auto; right: auto; width: 100%; box-sizing: border-box; }
+.csearch-list { min-width: 0; }
+/* Quote preview / PDF: the preview sits directly in <body> (portal), so it always gets the full screen width.
+   Long words wrap instead of pushing the prices off the right edge; prices never wrap or shrink. */
+.pq-desc { min-width: 0; overflow-wrap: anywhere; }
+.pq-items li > b, .pq-totals > div > :last-child, .pq-pay li > b { flex: none; white-space: nowrap; }
+.pq-totals > div > :first-child { min-width: 0; }
+.pq-card { max-width: min(560px, 100%); overflow-wrap: anywhere; }
+.pq-card img { max-width: 100%; }
+.qb-preview-wrap { overflow-x: hidden; }
+@media (max-width: 380px) { .pq-grand b { font-size: 26px; } .qb-preview-wrap .pq { padding-left: 10px; padding-right: 10px; } }
+@media print {
+  /* print only the preview: take the rest of the app out of the page entirely (not just hidden),
+     so phones lay the quote out at the paper's width */
+  body:has(> .qb-preview-wrap) > *:not(.qb-preview-wrap) { display: none !important; }
+  body:has(> .qb-preview-wrap) { overflow: visible !important; height: auto !important; }
+  .qb-preview-wrap { position: static !important; overflow: visible !important; background: #fff !important; }
+  .qb-preview-bar { display: none !important; }
+  .qb-print-area { position: static !important; width: auto !important; min-height: 0 !important; }
+  .qb-print-area .pq-card { max-width: 100% !important; width: 100% !important; margin: 0 !important; padding: 0 !important; border-radius: 0 !important; }
+}
+/* preview open: nothing else on the page, so it can't be stretched wider than the screen */
+html.qb-previewing body > *:not(.qb-preview-wrap) { display: none !important; }
+html.qb-previewing, html.qb-previewing body { overflow-x: hidden; }
+html.qb-previewing .qb-preview-wrap { background: #0b1220; }

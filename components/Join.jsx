@@ -41,7 +41,8 @@ export default function Join() {
   async function join() {
     setBusy(true);
     setMsg("");
-    if (name.trim().replace(/\s/g, "").toUpperCase() === code) { setBusy(false); return setMsg("That's the invite code. Type your name here instead."); }
+    const sq = name.trim().replace(/\s/g, "").toUpperCase();
+    if (sq === code || (/^[0-9A-F]{8}$/.test(sq) && /\d/.test(sq))) { setBusy(false); return setMsg("That's the invite code. Type your name here instead."); }
     const { error } = await supabase.rpc("join_company", { p_code: code, p_full_name: name.trim() });
     setBusy(false);
     if (error) return setMsg(error.message);

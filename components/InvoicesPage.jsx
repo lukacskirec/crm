@@ -9,6 +9,7 @@ import { useAccount } from "@/components/AppShell";
 import { SearchBar, FilterChips, StatusPill } from "@/components/ListTools";
 import { INVOICE_FILTERS, INVOICE_VIEW, invoiceView, invoiceBalance, invoiceNumber, matches, canManageMoney } from "@/lib/clients";
 import { money } from "@/lib/quoteMath";
+import { qbLinks } from "@/lib/accounting";
 
 function dueText(inv) {
   if (!inv.due_date) return "";
@@ -38,6 +39,7 @@ export default function InvoicesPage() {
   const [filter, setFilter] = useState("all");
   const [term, setTerm] = useState("");
   const [msg, setMsg] = useState("");
+  const [inQb, setInQb] = useState(new Set()); // invoices already in QuickBooks
   const cloud = account && account.mode === "cloud";
   const allowed = canManageMoney(account);
 
@@ -51,6 +53,7 @@ export default function InvoicesPage() {
       if (inv.error) setMsg("Invoices aren't set up in the database yet. Run the SQL files in supabase/.");
       setList(inv.data || []);
       setClients(Object.fromEntries((c.data || []).map((x) => [x.id, x])));
+      qbLinks("invoice", (inv.data || []).map((x) => x.id)).then(setInQb);
     });
   }, [account, cloud, allowed]);
 
@@ -117,6 +120,7 @@ export default function InvoicesPage() {
                       <b>{inv.client_name || "No name"}</b>
                       <span className="muted small">
                         {invoiceNumber(inv)}
+                        {inQb.has(inv.id) && <span className="qb-badge" title="In QuickBooks"> QB ✓</span>}
                         {view !== "draft" && view !== "paid" && inv.due_date ? ` · ${dueText(inv)}` : ""}
                         {view === "partially_paid" ? ` · ${money(inv.amount_paid)} paid` : ""}
                       </span>

@@ -3092,6 +3092,36 @@ select option:disabled { color: #94a3b8; }
 .dash-cell.dragging .dash-card { box-shadow: 0 26px 50px rgba(0,0,0,.6); }
 html:has(.dash-cell.dragging) { overscroll-behavior: none; }
 
+/* ---------- accounting (042) ---------- */
+.qb-connect { width: 100%; margin-top: 12px; min-height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center; gap: 8px;
+  font-size: 17px; font-weight: 800; color: #fff; background: #2ca01c; box-shadow: 0 10px 24px -10px rgba(44,160,28,.8); }
+.qb-connect:disabled { opacity: .6; }
+.acc-head { display: flex; align-items: center; gap: 12px; }
+.acc-head .grow { display: flex; flex-direction: column; min-width: 0; }
+.acc-qb { flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: #2ca01c; color: #fff; font-weight: 900; font-size: 15px; letter-spacing: -.02em; }
+.acc-sync { width: auto; height: 40px; margin: 0; padding: 0 14px; display: inline-flex; flex-direction: row; align-items: center; gap: 6px; font-size: 15px; }
+.acc-log { list-style: none; margin: 8px 0; padding: 0; }
+.acc-log li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.acc-log li > svg { flex: none; margin-top: 2px; }
+.acc-log li.ok > svg { color: #4ade80; }
+.acc-log li.error > svg { color: #fbbf24; }
+.acc-log .grow { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.acc-err { color: #fde68a; font-size: 13.5px; }
+.acc-sheet { display: flex; flex-direction: column; max-height: 88dvh; }
+.acc-sheet > * { flex-shrink: 0; }
+.acc-sheet .field small { display: block; margin-top: 4px; font-size: 12px; }
+.acc-match { list-style: none; margin: 10px 0 0; padding: 0; }
+.acc-match li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.acc-match li .grow { display: flex; flex-direction: column; min-width: 0; }
+.acc-match li .grow b, .acc-match li .grow span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-match select { width: 100%; height: 40px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); padding: 0 8px; font-size: 14px; color-scheme: dark; }
+.acc-pack { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.acc-pack .ghost, .acc-pack .primary { width: 100%; margin: 0; height: 50px; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; font-size: 15px; }
+@media (max-width: 420px) { .acc-pack { grid-template-columns: 1fr; } }
+.qb-badge { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #bbf7d0; background: rgba(44,160,28,.35); vertical-align: 1px; }
+.qb-badge.big { font-size: 12px; margin-left: 8px; vertical-align: 4px; }
+.panel h2 svg { vertical-align: -3px; margin-right: 4px; }
+.tc-warn .grow { flex: 1; min-width: 0; }
 /* ---------- goals (041) ---------- */
 .goals-page { max-width: 720px; }
 .goals-earned { display: flex; align-items: center; gap: 14px; margin: 8px 0 4px; padding: 16px 18px; border-radius: 20px;

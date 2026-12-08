@@ -40,12 +40,15 @@ import { formatJobDay } from "@/components/SchedulePage";
 import { setupMsg } from "@/lib/dbUpdates";
 import SuggestText from "@/components/SuggestText";
 import { ACCESS_NOTES } from "@/lib/suggestions";
+import { qbLinks } from "@/lib/accounting";
 
 export default function ClientPage({ id }) {
   const account = useAccount();
   const access = useAccess();
   const router = useRouter();
   const [c, setC] = useState(null);
+  const [inQb, setInQb] = useState(false);
+  useEffect(() => { if (id) qbLinks("customer", [id]).then((l) => setInQb(l.has(id))); }, [id]);
   const [props, setProps] = useState([]);
   const [quotes, setQuotes] = useState([]);
   const [jobs, setJobs] = useState([]);
@@ -175,7 +178,7 @@ export default function ClientPage({ id }) {
       <header className="chead">
         <div className="avatar xl">{(c.name || "?").slice(0, 1).toUpperCase()}</div>
         <div className="grow chead-text">
-          <h1>{c.name}</h1>
+          <h1>{c.name}{inQb && <span className="qb-badge big" title="This client is in QuickBooks">QB ✓</span>}</h1>
           {c.company && c.company !== c.name && <p className="ccompany big"><Building2 size={14} /> {c.company}</p>}
           <div className="chead-tags">
             <StatusPill label={status.label} hue={status.hue} />

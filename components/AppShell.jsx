@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { supabase, getAccount, setCrewPreviewMode } from "@/lib/supabase";
 import { WhoPullMount } from "@/components/whos/WhoPanels";
+import AccountingAuto from "@/components/AccountingAuto";
 import { CREW_PAGES, CREW_TABS, loadCrewPerms, readCrewPreview, writeCrewPreview } from "@/lib/crew";
 import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from "@/lib/settings";
 import { loadCounts } from "@/lib/clients";
@@ -362,6 +363,7 @@ export default function AppShell({ children }) {
 
         {askFace && <FacePrompt onDone={() => setAskFace(false)} />}
         {cloud && !crewView && ["owner", "manager"].includes(realRole) && settings.pullWho !== false && <WhoPullMount account={account} />}
+        {cloud && ["owner", "manager"].includes(realRole) && <AccountingAuto account={account} />}
         <nav className="tabbar" aria-label="Pinned pages">
           {(crewView
             ? (() => {

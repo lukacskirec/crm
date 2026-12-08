@@ -3029,3 +3029,42 @@ html.who-open body { overflow: hidden; }
 .szp i { display: block; border-radius: 2px; background: currentColor; opacity: .9; }
 .szp.big { grid-template-columns: repeat(3, 14px); grid-auto-rows: 14px; gap: 3px; margin: 0; padding: 4px; border-radius: 6px; background: rgba(255,255,255,.07); min-height: 39px; }
 .gal-sizes button { display: inline-flex; align-items: center; }
+
+/* ---------- readable dropdowns everywhere: the open list gets a solid dark background ---------- */
+select { color-scheme: dark; }
+select option, select optgroup { background-color: #111827; color: #f8fafc; }
+select option:checked { background-color: #1d4ed8; color: #fff; }
+select option:disabled { color: #94a3b8; }
+
+/* role picker (Team page) */
+.role-btn { display: inline-flex; align-items: center; gap: 4px; height: 40px; padding: 0 10px 0 12px; border-radius: 10px; font-size: 15px; font-weight: 700;
+  background: rgba(255,255,255,.08); color: var(--ink); border: 1px solid var(--line); white-space: nowrap; }
+.role-overlay { z-index: 60; }
+.role-sheet { background: #0f172a; color: #f8fafc; border: 1px solid rgba(255,255,255,.14); }
+.role-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.role-list button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 14px; border-radius: 14px; text-align: left;
+  background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); color: #f8fafc; }
+.role-list button .grow { display: flex; flex-direction: column; gap: 2px; }
+.role-list button .grow span { font-size: 13.5px; color: #cbd5e1; }
+.role-list button.on { border-color: #3b82f6; background: rgba(59,130,246,.2); }
+.role-list button.on svg { color: #60a5fa; flex: none; }
+.role-hint { color: #cbd5e1; }
+.role-yes { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px; }
+.role-no { width: 100%; margin-top: 10px; justify-content: center; }
+@media (min-width: 900px) {
+  .role-overlay { align-items: center; }
+  .role-sheet { border-radius: 20px; max-width: 440px; }
+  .role-sheet .grab { display: none; }
+}
+.pr-rate-overlay { z-index: 60; }
+
+/* pay in Who's working */
+.who-pay { margin-top: 12px; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+.who-pay-top { display: flex; align-items: center; gap: 10px; }
+.who-pay-top .grow { display: flex; flex-direction: column; min-width: 0; }
+.who-pay-top b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.who-jr { display: block; }
+.who-earned { display: flex; align-items: center; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); color: var(--ink); text-decoration: none; font-size: 14px; }
+.who-earned .grow { font-weight: 700; font-variant-numeric: tabular-nums; }
+.mh-rate { margin: 12px 0 0; font-size: 15px; }
+.ts-entry .ts-what, .mh-day .ts-what { display: inline-flex; flex-direction: row; align-items: center; justify-content: flex-start; flex-wrap: wrap; text-align: left; }

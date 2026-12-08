@@ -1,8 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+import { loadPayrollSettings, loadPeriod } from "@/lib/payroll";
+import { periodFor, personPay, hhmm, periodLabel } from "@/lib/payrollMath";
+import { todayISO } from "@/lib/dashboard";
+import PayRateSheet from "@/components/payroll/PayRateSheet";
 import Link from "next/link";
-import { ArrowLeft, Phone, Briefcase, Navigation, ClipboardList, Coffee, LogIn, LogOut, ChevronRight } from "lucide-react";
+import { ArrowLeft, Phone, Briefcase, Navigation, ClipboardList, Coffee, LogIn, LogOut, ChevronRight, DollarSign, Wallet } from "lucide-react";
 import { hm } from "@/lib/payrollMath";
 
 const time = (ts) => new Date(ts).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -15,11 +20,11 @@ const GROUPS = [
 ];
 
 // The live team list (summary, three groups) and one person's day. Used by the sheet and the pull-down.
-export default function WhoList({ data, startWith = null, onNavigate }) {
+export default function WhoList({ data, startWith = null, onNavigate, account }) {
   const [who, setWho] = useState(startWith);
   const row = who && data.rows.find((x) => x.p.id === who);
 
-  if (row) return <PersonDay row={row} jobs={data.jobs} onBack={() => setWho(null)} onNavigate={onNavigate} />;
+  if (row) return <PersonDay row={row} jobs={data.jobs} onBack={() => setWho(null)} onNavigate={onNavigate} account={account} />;
 
   return (
     <div className="who">
@@ -63,7 +68,7 @@ export default function WhoList({ data, startWith = null, onNavigate }) {
   );
 }
 
-function PersonDay({ row, jobs, onBack, onNavigate }) {
+function PersonDay({ row, jobs, onBack, onNavigate, account }) {
   const { p, st, todays } = row;
   const tel = p.phone ? `tel:${String(p.phone).replace(/[^\d+]/g, "")}` : "";
   const steps = [];
@@ -96,12 +101,59 @@ function PersonDay({ row, jobs, onBack, onNavigate }) {
           {steps.map((s) => { const I = s.icon; return <li key={s.k} className={s.now ? "now" : ""}><I size={15} /> <span>{s.text}</span></li>; })}
         </ol>
       )}
+      {account && ["owner", "manager"].includes(account.profile && account.profile.role) && <PayBox account={account} person={p} onNavigate={go} />}
       <div className="who-acts">
         {tel && <a className="ct-btn" href={tel}><Phone size={17} /> Call</a>}
         {row.job && st.open && <Link className="ct-btn" href={`/jobs/${st.open.job_id}`} onClick={go}><Briefcase size={17} /> Open job</Link>}
         {row.sharing && st.state !== "out" && <Link className="ct-btn" href="/live-map" onClick={go}><Navigation size={17} /> Live map</Link>}
         <Link className="ct-btn" href="/team/timesheets" onClick={go}><ClipboardList size={17} /> Timesheet</Link>
       </div>
+    </div>
+  );
+}
+
+const $ = (n) => `$${(Number(n) || 0).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+// Owners/managers: this person's pay rate (change it here) and what they've earned so far this pay period.
+function PayBox({ account, person, onNavigate }) {
+  const [rate, setRate] = useState(undefined);   // undefined loading, null none
+  const [earned, setEarned] = useState(null);
+  const [edit, setEdit] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  async function load() {
+    const { data, error } = await supabase.from("pay_rates").select("*").eq("user_id", person.id).maybeSingle();
+    const r = error ? null : data || null;
+    setRate(r);
+    const st = await loadPayrollSettings(account);
+    const period = periodFor(todayISO(), st.settings);
+    const raw = await loadPeriod(account, period, st.settings, { userId: person.id });
+    if (!raw.error) setEarned({ period, ...personPay({ entries: raw.entries, rate: r, jobs: raw.jobs, settings: st.settings, period, tz: raw.tz }) });
+  }
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [person.id]);
+
+  if (rate === undefined) return <div className="who-pay muted small">Loading pay…</div>;
+  const jr = rate && rate.job_rates ? Object.entries(rate.job_rates) : [];
+  return (
+    <div className="who-pay">
+      <div className="who-pay-top">
+        <DollarSign size={16} />
+        <span className="grow">
+          {!rate ? <span className="muted">No pay rate yet</span>
+            : rate.pay_type === "salary" ? <b>{$(rate.salary_per_period)} per pay period</b>
+            : <b>{$(rate.hourly_wage)}/h</b>}
+          {rate && rate.pay_type !== "salary" && jr.map(([k, v]) => <span key={k} className="muted small who-jr">{k} {$(v)}/h</span>)}
+        </span>
+        <button className="ghost-sm" onClick={() => setEdit(true)}>{rate ? "Change pay" : "Set pay"}</button>
+      </div>
+      {earned && (
+        <Link className="who-earned" href="/team/payroll" onClick={onNavigate}>
+          <Wallet size={14} /> <span className="grow">{hhmm(earned.hours)} h{rate ? ` · est. ${$(earned.wages + earned.overtime + earned.vacation)} gross` : ""}</span>
+          <span className="muted small">{periodLabel(earned.period)}</span> <ChevronRight size={14} />
+        </Link>
+      )}
+      {msg && <p className="muted small">{msg}</p>}
+      {edit && <PayRateSheet account={account} person={person} onClose={() => setEdit(false)} onSaved={(m) => { setEdit(false); setMsg(m); load(); }} />}
     </div>
   );
 }

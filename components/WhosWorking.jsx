@@ -56,7 +56,7 @@ export default function WhosWorking({ account, compact = false, fallback = null 
           </ul>
         )}
       </section>
-      {sheet && <WhoSheet data={data} startWith={sheet.who} onClose={() => setSheet(null)} />}
+      {sheet && <WhoSheet data={data} startWith={sheet.who} onClose={() => setSheet(null)} account={account} />}
     </>
   );
 }

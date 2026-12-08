@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Copy, RefreshCw, Loader2, UserMinus, Check } from "lucide-react";
+import { ArrowLeft, Copy, RefreshCw, Loader2, UserMinus, Check, Share2 } from "lucide-react";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
 import { accessFor, readPreview } from "@/lib/plans";
+import { copyText, canShare, shareText } from "@/lib/copy";
 
 const ROLES = [
   { key: "owner", label: "Owner", hint: "Everything, including billing" },
@@ -47,12 +48,11 @@ export default function Team() {
   const link = typeof window !== "undefined" ? `${window.location.origin}/join?code=${acc.company.invite_code || ""}` : "";
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(link);
+    if (await copyText(link)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setMsg("Couldn't copy. Press and hold the link to copy it.");
+    } else {
+      setMsg("Couldn't copy here. Use Share instead, or press and hold the link.");
     }
   }
 
@@ -105,6 +105,7 @@ export default function Team() {
             <button className="primary slim" onClick={copy}>
               {copied ? <><Check size={18} /> Copied</> : <><Copy size={18} /> Copy invite link</>}
             </button>
+            {canShare() && <button className="ghost" onClick={() => shareText({ title: `Join ${acc.company.name} on Crewly`, text: `Join ${acc.company.name} on Crewly:`, url: link })}><Share2 size={16} /> Share</button>}
             <button className="ghost" onClick={newCode}><RefreshCw size={16} /> New link</button>
           </div>
           <p className="muted small">Invite code: <b>{acc.company.invite_code}</b></p>

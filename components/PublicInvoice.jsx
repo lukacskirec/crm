@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { lineTotal, moneyIn } from "@/lib/quoteMath";
 import { mediaUrl } from "@/lib/quoteBuilder";
 import { payOptionsOn } from "@/lib/invoicePay";
+import { copyText } from "@/lib/copy";
 
 const ICON = { card: CreditCard, etransfer: Landmark, cheque: FileText, cash: Banknote };
 const FONTS = { modern: "pq-font-modern", classic: "pq-font-classic", rounded: "pq-font-rounded" };
@@ -42,7 +43,7 @@ export default function PublicInvoice({ token }) {
   const claimed = told || inv.client_paid_at;
 
   async function copy(text, what) {
-    try { await navigator.clipboard.writeText(text); setCopied(what); setTimeout(() => setCopied(""), 1800); } catch { /* ignore */ }
+    if (await copyText(text)) { setCopied(what); setTimeout(() => setCopied(""), 1800); }
   }
   async function tellThem() {
     setBusy(true); setErr("");

@@ -6,6 +6,7 @@ import { FileSignature, Copy, Check, ExternalLink, Loader2, MessageSquare, Mail 
 import { isManager } from "@/components/AppShell";
 import { contractsFor, makeContract, contractUrl } from "@/lib/contracts";
 import EmailButton from "@/components/EmailButton";
+import { copyText } from "@/lib/copy";
 
 // On an approved quote: the contract's status, its link to send, or "Make contract" if it wasn't set up in time.
 export default function QuoteContract({ account, quote }) {
@@ -54,7 +55,7 @@ export default function QuoteContract({ account, quote }) {
           <a className="ghost-sm" href={url} target="_blank" rel="noreferrer"><ExternalLink size={14} /> {k.status === "signed" ? "View / PDF" : "Open"}</a>
           {k.status !== "signed" && (
             <>
-              <button className="ghost-sm" onClick={async () => { try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch {} }}>{copied ? <Check size={14} /> : <Copy size={14} />} Copy link</button>
+              <button className="ghost-sm" onClick={async () => { if (await copyText(url)) { setCopied(true); setTimeout(() => setCopied(false), 1500); } }}>{copied ? <Check size={14} /> : <Copy size={14} />} Copy link</button>
               <a className="ghost-sm" href={`sms:${quote.phone || ""}?&body=${encodeURIComponent(text)}`}><MessageSquare size={14} /> Text</a>
               <EmailButton account={account} className="ghost-sm" to={quote.email || ""} subject="Your service agreement to sign"
                 text={`Hi ${first},\n\nHere's your service agreement. Tap the button below to read and sign it.`} button={{ label: "Read and sign", url }} sentLabel="Emailed">

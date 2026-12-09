@@ -7,7 +7,7 @@ import {
   Pencil, Plus, Minus, Map as MapIcon, Quote as QuoteIcon, TrendingUp, CalendarRange,
   Wallet, FileText, DoorOpen, Users, LogOut, Loader2, X, ChevronRight, Maximize2,
   ChevronDown, PiggyBank, Coins, CalendarDays, CloudSun, Sun, Moon, Cloud, CloudFog, CloudDrizzle,
-  CloudRain, CloudSnow, CloudLightning, Droplets, LocateFixed, Navigation, Target, Trophy, MessagesSquare, BellRing, MessageCircle, PanelRight, PanelLeft, Trash2, Minimize2,
+  CloudRain, CloudSnow, CloudLightning, Droplets, LocateFixed, Navigation, Target, Trophy, MessagesSquare, BellRing, MessageCircle, Star, PanelRight, PanelLeft, Trash2, Minimize2,
 } from "lucide-react";
 import { useShell } from "@/components/AppShell";
 import { formatJobTime } from "@/components/SchedulePage";
@@ -17,6 +17,7 @@ import WhosWorking from "@/components/WhosWorking";
 import GoalsWidget from "@/components/goals/GoalsWidget";
 import ChatWidget from "@/components/chat/ChatWidget";
 import FollowupsWidget from "@/components/FollowupsWidget";
+import ReviewsWidget from "@/components/ReviewsWidget";
 import InboxWidget from "@/components/inbox/InboxWidget";
 import { weatherForCity, weatherForCoords, describe as describeWeather } from "@/lib/weather";
 import { supabase, getAccount } from "@/lib/supabase";
@@ -445,6 +446,7 @@ export default function Dashboard() {
     if (id === "team_goals") router.push("/team/goals");
     if (id === "team_chat") router.push("/chat");
     if (id === "followups") router.push("/settings?s=followups");
+    if (id === "reviews") router.push("/settings?s=reviews&tab=feedback");
     if (id === "inbox") router.push("/inbox");
   }
 
@@ -694,7 +696,7 @@ export default function Dashboard() {
   );
 }
 
-const TAPPABLE = ["map", "jobs", "goals", "team_goals", "team_chat", "inbox", "followups"];
+const TAPPABLE = ["map", "jobs", "goals", "team_goals", "team_chat", "inbox", "followups", "reviews"];
 
 const ICONS = {
   quote: QuoteIcon,
@@ -713,6 +715,7 @@ const ICONS = {
   team_goals: Trophy,
   team_chat: MessagesSquare,
   followups: BellRing,
+  reviews: Star,
   inbox: MessageCircle,
 };
 
@@ -838,6 +841,8 @@ function Widget({ id, size, collapsed, stats, now, reduce, win, profitYear, onPr
       return <ChatWidget size={size} account={account} />;
     case "followups":
       return <FollowupsWidget size={size} />;
+    case "reviews":
+      return <ReviewsWidget size={size} />;
     case "inbox":
       return <InboxWidget size={size} account={account} />;
     case "map":

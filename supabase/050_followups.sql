@@ -178,7 +178,8 @@ begin
     -- ===== 1. quotes waiting for an answer =====
     if coalesce((q->>'on')::boolean, false) then
       for r in select qu.* from quotes qu where qu.company_id = co.company_id and qu.status = 'sent' and qu.sent_at is not null
-                 and qu.approved_at is null and qu.declined_at is null and not qu.no_followup and qu.customer_id is not null loop
+                 and qu.approved_at is null and qu.declined_at is null and not qu.no_followup and qu.customer_id is not null
+                 and to_jsonb(qu)->>'import_id' is null loop  -- imported quotes (051) are never nudged
         -- they wrote back since it was sent: a person answers, not a robot
         continue when exists (select 1 from messages m where m.customer_id = r.customer_id and m.direction = 'in' and m.created_at > r.sent_at);
         continue when (select count(*) from followups x where x.kind = 'quote' and x.record_id = r.id and x.step like '%@' || extract(epoch from r.sent_at)::bigint and x.status = 'sent') >= coalesce((q->>'max')::int, 3);
@@ -270,6 +271,7 @@ begin
     if coalesce((ap->>'on')::boolean, true) then
       for r in select j.*, cu.reminder_prefs, cu.no_auto from jobs j join customers cu on cu.id = j.customer_id
                  where j.company_id = co.company_id and j.scheduled_on is not null and j.status not in ('done', 'cancelled')
+                   and to_jsonb(j)->>'import_id' is null  -- imported visits (051) don't get reminders
                    and j.scheduled_on between (now() at time zone 'America/Toronto')::date and (now() at time zone 'America/Toronto')::date + 40 loop
         continue when r.no_auto or coalesce(r.reminder_prefs->>'mode', 'default') = 'none';
         job_key := r.scheduled_on::text || coalesce('T' || to_char(r.start_time, 'HH24MI'), '');

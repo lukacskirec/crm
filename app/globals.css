@@ -3493,3 +3493,31 @@ a.abtn, a.abtn:visited { color: #fff; text-decoration: none; }
 .nb-list em { font-style: normal; font-size: 12.5px; color: var(--muted); }
 .nb-walk { width: 100%; margin-top: 10px; height: 46px; border-radius: 14px; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 800;
   background: linear-gradient(135deg, #3b82f6, #6366f1); box-shadow: 0 8px 20px rgba(99,102,241,.35); }
+
+/* Territories */
+.terr-draw { position: fixed; z-index: 30; left: 50%; top: calc(var(--top) + 74px); transform: translateX(-50%); width: min(560px, calc(100vw - 20px));
+  display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 18px; border: 1px solid rgba(250,204,21,.45); animation: ptipIn .4s both; }
+.terr-draw > svg { color: #facc15; flex: none; }
+.terr-draw span { flex: 1; font-size: 14px; font-weight: 600; }
+.terr-draw .icon-plain:disabled { opacity: .35; }
+.terr-finish { display: inline-flex; align-items: center; gap: 5px; height: 38px; padding: 0 14px; border-radius: 12px; font-weight: 800; background: #facc15; color: #1f1a00; }
+.terr-finish:disabled { opacity: .45; }
+.terr-top { display: flex; align-items: center; justify-content: space-between; }
+.terr-top h2 { margin: 0; }
+.terr-list { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
+.terr-list li { padding: 12px; border-radius: 16px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.08); border-left: 4px solid var(--c); }
+.terr-row { display: flex; align-items: center; gap: 10px; }
+.terr-swatch { flex: none; width: 28px; height: 28px; border-radius: 9px; background: var(--c); box-shadow: 0 0 0 3px rgba(255,255,255,.12); }
+.terr-name { flex: 1; min-width: 0; font-size: 16px; font-weight: 800; background: transparent; border: 0; color: var(--ink); padding: 4px 0; }
+input.terr-name:focus { outline: none; border-bottom: 1px solid var(--c); }
+.terr-stats { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.terr-stats b { color: var(--ink); }
+.terr-edit { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.terr-rep { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 11px; background: rgba(255,255,255,.07); border: 1px solid var(--line); }
+.terr-rep select { background: transparent; color: var(--ink); border: 0; font: inherit; font-size: 14px; font-weight: 700; }
+.terr-rep select option { color: #000; }
+.terr-colors { display: flex; gap: 5px; }
+.terr-colors button { width: 22px; height: 22px; border-radius: 50%; border: 2px solid transparent; }
+.terr-colors button.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,.3); }
+.terr-edit .danger-btn { height: 34px; margin-left: auto; font-size: 13px; padding: 0 10px; }
+.terr-new { width: 100%; display: flex; align-items: center; justify-content: center; gap: 6px; }

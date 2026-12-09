@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { SERVICE_BY_KEY } from "@/lib/services";
 import { priceService, money, serviceLabel, isEstimate, ESTIMATE_PROMPT } from "@/lib/pricing";
 import { celebrate } from "@/lib/celebrate";
+import { loadPrefill } from "@/lib/missedCalls";
 
 // A service's little icon (same drawings as the door-map pins).
 export function ServiceIcon({ k, size = 22 }) {
@@ -116,7 +117,8 @@ const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0
 
 const STEPS = ["Services", "Details", "Day", "You", "Review"];
 
-export default function BookingPage({ slug }) {
+// token: the private code in a link from a missed-call text, so their name, number and service are filled in
+export default function BookingPage({ slug, token }) {
   const [page, setPage] = useState(undefined);
   const [step, setStep] = useState(0);
   const [dir, setDir] = useState(1);
@@ -133,6 +135,15 @@ export default function BookingPage({ slug }) {
     if (!supabase) return setPage(null);
     supabase.rpc("get_booking_page", { p_slug: slug }).then(({ data, error }) => setPage(error ? null : data));
   }, [slug]);
+  useEffect(() => {
+    if (!page || page.closed || !token) return;
+    loadPrefill(slug, token).then((pre) => {
+      if (!pre) return;
+      setMe((m) => ({ ...m, name: m.name || pre.name || "", phone: m.phone || String(pre.phone || "").replace(/^\+1/, "") }));
+      const k = pre.service;
+      if (k && page.services && page.services[k]) setPicks((p) => (Object.keys(p).length ? p : { [k]: { answers: {}, addons: [] } }));
+    });
+  }, [page, token, slug]);
 
   const services = (page && page.services) || {};
   const booking = (page && page.booking) || {};

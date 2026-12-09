@@ -8,7 +8,7 @@ import { useAccount, useShell, isManager } from "@/components/AppShell";
 import { offeredServices } from "@/lib/plans";
 import { SERVICES } from "@/lib/services";
 import {
-  ITEM_TYPES, DEFAULT_BOOKING, starterFor, serviceLabel, priceService, money, slugify, uid, loadPricing, savePricing,
+  ITEM_TYPES, DEFAULT_BOOKING, copyText, starterFor, serviceLabel, priceService, money, slugify, uid, loadPricing, savePricing,
 } from "@/lib/pricing";
 import { ServiceIcon, ServiceQuestions } from "@/components/BookingPage";
 
@@ -159,6 +159,7 @@ export default function PricingPage() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [copied, setCopied] = useState(false);
+  const [showLink, setShowLink] = useState(false);
   const canEdit = isManager(account);
   const currency = "CAD";
 
@@ -210,11 +211,13 @@ export default function PricingPage() {
     refreshAccount && refreshAccount();
   }
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(link);
+    const ok = await copyText(link);
+    if (ok) {
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {}
+      setTimeout(() => setCopied(false), 1800);
+    } else {
+      setShowLink(true); // couldn't reach the clipboard: show the link to copy by hand
+    }
   }
   async function share() {
     if (navigator.share) {
@@ -281,7 +284,13 @@ export default function PricingPage() {
               <button className="ghost slim" onClick={share} disabled={dirty}><Share2 size={16} /> Share</button>
               <a className={`ghost slim ${dirty ? "disabled" : ""}`} href={dirty ? undefined : link} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Open</a>
             </div>
-            {dirty && <p className="muted small">Save first to use the new link.</p>}
+            {dirty && <p className="muted small">Save first to copy or open the new link.</p>}
+            {showLink && (
+              <div className="pr-manual">
+                <p className="muted small">Your phone blocked copying. Press and hold the link to copy it:</p>
+                <input readOnly value={link} onFocus={(e) => e.target.select()} autoFocus />
+              </div>
+            )}
             {data.booking.on && bookable === 0 && <p className="auth-msg">No services are bookable yet. Turn some on in Prices.</p>}
           </section>
 

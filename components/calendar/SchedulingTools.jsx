@@ -1,19 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CloudRain, Route, Loader2, X, ExternalLink, Droplets, CalendarPlus, Check } from "lucide-react";
-import { routeOrder, mapsLink, nextDryDay, wet, SEASONAL, sprinklerClients, createSeasonalJobs } from "@/lib/scheduling";
+import { CloudRain, Route, Loader2, X, ExternalLink, Droplets, CalendarPlus } from "lucide-react";
+import { routeOrder, mapsLink, wet, SEASONAL, sprinklerClients, createSeasonalJobs } from "@/lib/scheduling";
 import { formatJobTime } from "@/components/SchedulePage";
-import { span } from "@/lib/calendarMath";
 
-const nice = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" });
 
-// Day view tools: the day's weather, "rain day" (move everything), and the best driving order.
-export function DayTools({ day, jobs, forecast, manager, addDays, onMoveAll }) {
+// Day view tools: the day's weather, rain delay (opens the Rain delay sheet for this day), and the best driving order.
+export function DayTools({ day, jobs, forecast, manager, onRain }) {
   const [sheet, setSheet] = useState(null);
-  const [to, setTo] = useState("");
   const f = forecast && forecast[day];
-  const movable = jobs.filter((j) => j.scheduled_on === day && span(j).days === 1 && j.status !== "done");
+  const movable = jobs.filter((j) => j.scheduled_on === day && j.status !== "done");
   const route = routeOrder(jobs.filter((j) => j.status !== "done"));
   const link = mapsLink(route.order);
   return (
@@ -22,25 +19,9 @@ export function DayTools({ day, jobs, forecast, manager, addDays, onMoveAll }) {
         <span className={`dt-wx${wet(f) ? " wet" : ""}`}><Droplets size={14} /> {f.rain}% rain{f.mm ? ` · ${f.mm} mm` : ""} · {f.high}°</span>
       )}
       {manager && movable.length > 0 && (
-        <button className={`ghost-sm${f && wet(f) ? " warn" : ""}`} onClick={() => { setTo(nextDryDay(forecast, day, addDays)); setSheet("rain"); }}><CloudRain size={15} /> Rain day</button>
+        <button className={`ghost-sm${f && wet(f) ? " warn" : ""}`} onClick={() => onRain(day)}><CloudRain size={15} /> Rain delay</button>
       )}
       {jobs.length > 1 && <button className="ghost-sm" onClick={() => setSheet("route")}><Route size={15} /> Best route</button>}
-
-      {sheet === "rain" && (
-        <div className="dash-overlay" onClick={() => setSheet(null)}>
-          <div className="dash-sheet glass" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Rain day">
-            <div className="grab" />
-            <button className="icon-plain sheet-x" onClick={() => setSheet(null)} aria-label="Close"><X size={22} /></button>
-            <h2><CloudRain size={18} style={{ verticalAlign: -3, marginRight: 6 }} />Rain day</h2>
-            <p className="muted">Move {movable.length} job{movable.length === 1 ? "" : "s"} from {nice(day)} to:</p>
-            <label className="field"><span>New day</span><input type="date" value={to} min={addDays(day, 1)} onChange={(e) => setTo(e.target.value)} /></label>
-            {forecast && forecast[to] && <p className="muted small">{forecast[to].rain}% chance of rain that day{forecast[to].mm ? ` (${forecast[to].mm} mm)` : ""}.</p>}
-            <ul className="jp-list">{movable.map((j) => <li key={j.id}><span className="grow">{j.customer_name}<small className="muted">{j.start_time ? ` · ${formatJobTime(j.start_time)}` : ""}</small></span></li>)}</ul>
-            <p className="muted small">Multi-day jobs aren&rsquo;t moved; drag those yourself. Clients get a &ldquo;moved&rdquo; message once texting and email are connected.</p>
-            <button className="abtn" disabled={!to || to <= day} onClick={() => { setSheet(null); onMoveAll(movable, to); }}><Check size={18} /> Move to {to ? nice(to) : "…"}</button>
-          </div>
-        </div>
-      )}
 
       {sheet === "route" && (
         <div className="dash-overlay" onClick={() => setSheet(null)}>

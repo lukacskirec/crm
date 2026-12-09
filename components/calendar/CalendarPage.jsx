@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  Loader2, ChevronLeft, ChevronRight, Filter, X, Inbox, Undo2, AlertTriangle, MapPin, Clock, Users, Check, Navigation, ExternalLink, User, Send, CheckCircle2,
+  Loader2, ChevronLeft, ChevronRight, Filter, X, Inbox, Undo2, AlertTriangle, MapPin, Clock, Users, Check, Navigation, ExternalLink, User, Send, CheckCircle2, CloudRain,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAccount, isManager, useShell } from "@/components/AppShell";
@@ -24,6 +24,9 @@ import BulkConfirm from "@/components/calendar/BulkConfirm";
 import { loadConfirmState, sendingReady } from "@/lib/confirmations";
 import { confirmState, canConfirm } from "@/lib/confirmMath";
 import { loadServices } from "@/lib/quoteBuilder";
+import RainDelay from "@/components/calendar/RainDelay";
+import { loadRainLog, undoRainDelay } from "@/lib/rainDelay";
+import { rainTag, shortDay } from "@/lib/rainMath";
 
 const VIEWS = [["month", "Month"], ["week", "Week"], ["day", "Day"], ["list", "List"]];
 const HOURS = Array.from({ length: 15 }, (_, i) => i + 6); // 6 am – 8 pm
@@ -68,6 +71,7 @@ export default function CalendarPage() {
   const [ready, setReady] = useState({ sms: false, email: false });
   const [confirmJob, setConfirmJob] = useState(null);
   const [bulk, setBulk] = useState(null); // snapshot of tomorrow's jobs to confirm
+  const [rain, setRain] = useState(null); // { day } while the rain delay sheet is open
   const role = account && account.profile ? account.profile.role : null;
   const canSend = (j) => confirmOn && canConfirm(role, j, account && account.user && account.user.id, !!(cal.confirm && cal.confirm.crew));
   const officeSender = !role || ["owner", "manager", "rep"].includes(role);
@@ -85,9 +89,9 @@ export default function CalendarPage() {
     const r = await loadRange(range[0], range[1]);
     setMissing(r.missing);
     if (r.error && !r.missing) setMsg(r.error);
-    const c = await loadConfirmState(r.jobs.map((j) => j.id));
+    const [c, logs] = await Promise.all([loadConfirmState(r.jobs.map((j) => j.id)), loadRainLog(r.jobs.map((j) => j.id))]);
     setConfirmOn(c.ready);
-    setJobs(r.jobs.map((j) => ({ ...j, ...(c.byId[j.id] || {}) })));
+    setJobs(r.jobs.map((j) => ({ ...j, ...(c.byId[j.id] || {}), schedule_log: logs[j.id] || [] })));
     if (manager) loadUnscheduled().then(setUnsched);
   }, [range, manager]);
 
@@ -157,23 +161,25 @@ export default function CalendarPage() {
   }
   async function doUndo() {
     if (!undo) return;
+    if (undo.rain) { const b = undo.rain; setUndo(null); const er = await undoRain(b); if (er) setMsg(er); return; }
     const items = undo.batch || [{ job: undo.job, prev: undo.prev }];
     setUndo(null);
     for (const it of items) { const er = await saveJob(it.job.id, it.prev); if (er) { setMsg(er); break; } }
     load();
   }
-  async function moveAll(list, to) {
-    const batch = [];
-    for (const j of list) {
-      const patch = { scheduled_on: to, end_on: null };
-      const er = await saveJob(j.id, patch);
-      if (er) { setMsg(er); break; }
-      batch.push({ job: j, prev: snapshot(j) });
-    }
+  // ---------- rain delay ----------
+  function rainSaved(batch, n) {
     load();
     clearTimeout(undoTimer.current);
-    setUndo({ batch, label: `Moved ${batch.length} job${batch.length === 1 ? "" : "s"} to ${dayName(to, { weekday: "short", month: "short", day: "numeric" })}` });
-    undoTimer.current = setTimeout(() => setUndo(null), 9000);
+    setUndo({ rain: batch, label: `Moved ${n} job${n === 1 ? "" : "s"} for rain. Undo puts them back (texts already sent stay sent).` });
+    undoTimer.current = setTimeout(() => setUndo(null), 10000);
+  }
+  async function undoRain(batch) {
+    const { error } = await undoRainDelay(batch);
+    clearTimeout(undoTimer.current);
+    setUndo(null);
+    load();
+    return error;
   }
 
   // ---------- drag and drop (finger: press and hold; mouse: just drag) ----------
@@ -285,6 +291,7 @@ export default function CalendarPage() {
         <h1 className="grow">Calendar</h1>
         {manager && <SeasonalVisits account={account} memory={memory} onCreated={(n, label) => { setMsg(`Created ${n} ${label.toLowerCase()}${n === 1 ? "" : "s"}. They're in To book.`); setDrawer(true); load(); }} />}
         {manager && <button className={`ghost-sm${drawer ? " on" : ""}`} onClick={() => setDrawer(!drawer)}><Inbox size={15} /> To book{unsched.length ? ` · ${unsched.length}` : ""}</button>}
+        {manager && <button className={`ghost-sm cal-rainbtn${forecast && wet(forecast[today]) ? " warn" : ""}`} onClick={() => setRain({ day: view === "day" ? cursor : today })} aria-label="Rain delay"><CloudRain size={15} /><span className="cal-rainlbl"> Rain delay</span></button>}
         <button className={`ghost-sm${showF || f.crew || f.service || f.status ? " on" : ""}`} onClick={() => setShowF(!showF)} aria-label="Filters"><Filter size={15} /></button>
       </header>
 
@@ -335,7 +342,7 @@ export default function CalendarPage() {
                       {bars.filter((b) => b.lane < 4).map((b) => (
                         <div key={b.job.id} {...barProps(b.job)} data-cont={`${b.contLeft ? "l" : ""}${b.contRight ? "r" : ""}`}
                           style={{ ...barProps(b.job).style, gridColumn: `${b.col + 1} / span ${b.span}`, gridRow: b.lane + 2 }}>
-                          <span className="cal-bar-t">{confirmState(b.job) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{b.job.start_time && !b.contLeft ? `${formatJobTime(b.job.start_time)} ` : ""}{b.job.customer_name || "Job"}</span>
+                          <span className="cal-bar-t">{confirmState(b.job) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{rainTag(b.job, today) && <CloudRain size={11} className="cf-mark rd-mark" aria-label="Rain delay" />}{b.job.start_time && !b.contLeft ? `${formatJobTime(b.job.start_time)} ` : ""}{b.job.customer_name || "Job"}</span>
                           {!b.contRight && <Resize j={b.job} />}
                         </div>
                       ))}
@@ -346,7 +353,7 @@ export default function CalendarPage() {
             )}
 
             {view === "day" && (
-              <DayTools day={cursor} jobs={shown.filter((j) => overlaps(span(j).start, span(j).end, cursor, cursor))} forecast={forecast} manager={manager} addDays={addDays} onMoveAll={moveAll} />
+              <DayTools day={cursor} jobs={shown.filter((j) => overlaps(span(j).start, span(j).end, cursor, cursor))} forecast={forecast} manager={manager} onRain={(d) => setRain({ day: d })} />
             )}
             {(view === "week" || view === "day") && (
               <TimeGrid days={view === "week" ? Array.from({ length: 7 }, (_, i) => addDays(range[0], i)) : [cursor]}
@@ -423,6 +430,8 @@ export default function CalendarPage() {
         onChanged={() => { setEdit(null); load(); }} />}
       {confirmJob && <ConfirmSheet job={confirmJob} account={account} confirm={cal.confirm} serviceLabel={svcLabel(confirmJob.service)} ready={ready}
         onClose={() => setConfirmJob(null)} onSent={(patch) => patchJob(confirmJob.id, patch)} />}
+      {rain && <RainDelay account={account} startDay={rain.day} today={today} forecast={forecast} svcLabel={svcLabel} team={team} cal={cal} ready={ready}
+        onClose={() => setRain(null)} onSaved={rainSaved} onUndo={undoRain} />}
       {bulk && <BulkConfirm day={bulk.day} jobs={bulk.jobs} account={account} confirm={cal.confirm} svcLabel={svcLabel} ready={ready}
         onClose={() => setBulk(null)} onSent={patchJob} />}
     </div>
@@ -446,6 +455,7 @@ function JobRow({ j, d, team, onClick }) {
       <span className="grow">{j.customer_name || "Job"}
         <small className="muted"> · {svcLabel(j.service) || st.label}{j.start_time ? ` · ${formatJobTime(j.start_time)}` : ""}{s.days > 1 ? ` · day ${diffDays(s.start, d) + 1} of ${s.days}` : ""}{(j.crew_ids || []).length ? ` · ${(j.crew_ids || []).map((id) => ((team.find((t) => t.id === id) || {}).full_name || "").split(" ")[0]).filter(Boolean).join(", ")}` : ""}</small>
       </span>
+      {rainTag(j, toISO(new Date())) && <span className="cf-tag rd-tag"><CloudRain size={12} /> Rain delay</span>}
       <ConfirmTag job={j} compact />
       <small className="cal-st" style={{ color: st.hue }}>{st.label}</small>
     </li>
@@ -468,7 +478,7 @@ function TimeGrid({ days, jobs, today, previewDays, preview, barProps, Resize, o
         {days.map((d, i) => <div key={d} data-day={d} className={`cal-tg-allcell${previewDays.has(d) && !(preview && preview.start_time) ? " drop" : ""}`} style={{ gridColumn: i + 2, gridRow: `1 / span ${lanes}` }} />)}
         {bars.map((b) => (
           <div key={b.job.id} {...barProps(b.job)} style={{ ...barProps(b.job).style, gridColumn: `${b.col + 2} / span ${b.span}`, gridRow: b.lane + 1 }}>
-            <span className="cal-bar-t">{confirmState(b.job) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{b.job.customer_name || "Job"}</span>{!b.contRight && <Resize j={b.job} />}
+            <span className="cal-bar-t">{confirmState(b.job) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{rainTag(b.job, today) && <CloudRain size={11} className="cf-mark rd-mark" aria-label="Rain delay" />}{b.job.customer_name || "Job"}</span>{!b.contRight && <Resize j={b.job} />}
           </div>
         ))}
       </div>
@@ -495,7 +505,7 @@ function TimeGrid({ days, jobs, today, previewDays, preview, barProps, Resize, o
               {placed.map(({ j, st, en, c }) => (
                 <div key={j.id} {...barProps(j)} className={`${barProps(j).className} cal-timed`}
                   style={{ ...barProps(j).style, top: Math.max(0, ((st - 360) / 60) * SLOT), height: Math.max(24, ((en - st) / 60) * SLOT - 2), left: `${(c / cols.length) * 100}%`, width: `${100 / cols.length}%` }}>
-                  <span className="cal-bar-t">{confirmState(j) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{formatJobTime(j.start_time)} {j.customer_name || "Job"}</span>
+                  <span className="cal-bar-t">{confirmState(j) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{rainTag(j, today) && <CloudRain size={11} className="cf-mark rd-mark" aria-label="Rain delay" />}{formatJobTime(j.start_time)} {j.customer_name || "Job"}</span>
                   <small>{svcLabel(j.service)}</small>
                   <Resize j={j} />
                 </div>
@@ -537,6 +547,7 @@ function EditSheet({ job, team, manager, account, onClose, onSave, onChanged, ca
           <ConfirmTag job={job} onResend={canSend ? onConfirm : null} />
           {!confirmOn && officeSender && job.scheduled_on && <small className="muted">Send confirmation: {setupMsg("034")}</small>}
         </div>
+        <RainHistory job={job} />
 
         {manager ? (
           <>
@@ -586,5 +597,18 @@ function EditSheet({ job, team, manager, account, onClose, onSave, onChanged, ca
         </div>
       </div>
     </div>
+  );
+}
+
+// "Rain delay: moved from Tue Dec 8" lines on the job popup
+function RainHistory({ job }) {
+  const log = (job.schedule_log || []).filter((e) => e && e.kind === "rain").slice(-3).reverse();
+  if (!log.length) return null;
+  return (
+    <ul className="rd-history">
+      {log.map((e, i) => (
+        <li key={i}><CloudRain size={13} /> Rain delay{e.bumped ? " (bumped)" : ""}: moved from {e.from && e.from.scheduled_on ? shortDay(e.from.scheduled_on) : "?"}{e.to_on ? ` to ${shortDay(e.to_on)}` : " to To book"}<small className="muted"> · {new Date(e.at).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}</small></li>
+      ))}
+    </ul>
   );
 }

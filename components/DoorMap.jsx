@@ -17,6 +17,7 @@ import { supabase, getAccount } from "@/lib/supabase";
 import { syncPin } from "@/lib/booking";
 import SuggestText from "@/components/SuggestText";
 import NeighborMode from "@/components/NeighborMode";
+import DoorQuote from "@/components/DoorQuote";
 import { useTerritories, TerritoryLayer, DrawBar, TerritoryPanel, saveNewTerritory } from "@/components/Territories";
 import { PIN_NOTES } from "@/lib/suggestions";
 
@@ -176,6 +177,7 @@ export default function DoorMap() {
   const [draft, setDraft] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [neighborId, setNeighborId] = useState(null); // "Hit the neighbors" around this pin
+  const [doorQuote, setDoorQuote] = useState(null); // pin being quoted + signed at the door
   const [mapReady, setMapReady] = useState(false);
   const [drawPts, setDrawPts] = useState(null); // territory being drawn: [[lng, lat], ...]
   const drawRef = useRef(false);
@@ -608,7 +610,7 @@ export default function DoorMap() {
       clearDraft();
       setSelectedId(pin.id);
       flash(status === "sold" ? "Sold! Hit the neighbors next" : `Saved: ${STATUS_BY_KEY[status].label}`);
-      return;
+      return pin;
     }
     if (!selected) return;
     updatePin(selected.id, {
@@ -831,6 +833,20 @@ export default function DoorMap() {
         <DrawBar points={drawPts} onUndo={() => setDrawPts((p) => p.slice(0, -1))} onCancel={() => setDrawPts(null)} onFinish={finishDrawing} />
       )}
 
+      {doorQuote && account && (
+        <DoorQuote
+          account={account}
+          pin={pins.find((p) => p.id === doorQuote.id) || doorQuote}
+          onClose={() => setDoorQuote(null)}
+          onSigned={(patch) => {
+            const p = pins.find((x) => x.id === doorQuote.id) || doorQuote;
+            const now = Date.now();
+            updatePin(p.id, { ...patch, updatedAt: now, history: [...(p.history || []), { status: "sold", at: now, ...(account.user ? { by: account.user.id } : {}) }] });
+            flash("Signed! Client and job added");
+          }}
+        />
+      )}
+
       {/* Left controls */}
       <div className="stack-left">
         <button className="fab glass" onClick={() => router.push("/dashboard")} aria-label="Dashboard">
@@ -890,6 +906,16 @@ export default function DoorMap() {
               </p>
             )}
             {draft && <p className="muted">How did this door go?</p>}
+            {account && account.mode === "cloud" && (
+              <button className="dq-open" onClick={() => {
+                const p = draft ? setStatus("come_back") : selected;
+                if (!p) return;
+                setSheet(null);
+                setDoorQuote(p);
+              }}>
+                <FileText size={19} /> <span><b>Quote &amp; sign at the door</b><em>Price it, hand them the phone, they sign</em></span>
+              </button>
+            )}
 
             <div className="status-grid" key={draft ? "draft" : selected ? selected.id : "none"}>
               {STATUSES.map((s, i) => {

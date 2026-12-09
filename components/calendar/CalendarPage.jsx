@@ -612,4 +612,3 @@ function RainHistory({ job }) {
     </ul>
   );
 }
-

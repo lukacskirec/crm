@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Search, SlidersHorizontal, Info, Route, Plus, Sparkles, Layers,
   LocateFixed, X, Trash2, Phone, Clock, MapPin, LogOut, Users, LayoutGrid, Box,
-  Mail, DollarSign, CalendarClock, Wrench, User, Crosshair, CalendarCheck, FileText, Loader2, Check,
+  Mail, DollarSign, CalendarClock, Wrench, User, Crosshair, CalendarCheck, FileText, Loader2, Check, UsersRound,
 } from "lucide-react";
 import { STATUSES, STATUS_BY_KEY, RANGES, inRange, distanceM, timeAgo } from "@/lib/statuses";
 import { SERVICES, SERVICE_BY_KEY, STATUS_PATHS } from "@/lib/services";
@@ -16,6 +16,7 @@ import {
 import { supabase, getAccount } from "@/lib/supabase";
 import { syncPin } from "@/lib/booking";
 import SuggestText from "@/components/SuggestText";
+import NeighborMode from "@/components/NeighborMode";
 import { PIN_NOTES } from "@/lib/suggestions";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
@@ -173,6 +174,7 @@ export default function DoorMap() {
   const [selectedId, setSelectedId] = useState(null);
   const [draft, setDraft] = useState(null);
   const [sheet, setSheet] = useState(null);
+  const [neighborId, setNeighborId] = useState(null); // "Hit the neighbors" around this pin
   const [styleMode, setStyleMode] = useState("satellite");
   const [statusFilter, setStatusFilter] = useState(ALL_STATUS_KEYS);
   const [range, setRange] = useState("all");
@@ -769,6 +771,21 @@ export default function DoorMap() {
         </div>
       )}
 
+      {neighborId && pins.find((p) => p.id === neighborId) && mapRef.current && (() => {
+        const np = pins.find((p) => p.id === neighborId);
+        return (
+          <NeighborMode
+            map={mapRef.current}
+            pin={np}
+            pins={pins}
+            serviceLabel={SERVICE_BY_KEY[np.service] ? SERVICE_BY_KEY[np.service].label : ""}
+            onClose={() => setNeighborId(null)}
+            onOpenPin={openPin}
+            hidden={!!sheet}
+          />
+        );
+      })()}
+
       {/* Left controls */}
       <div className="stack-left">
         <button className="fab glass" onClick={() => router.push("/dashboard")} aria-label="Dashboard">
@@ -930,6 +947,11 @@ export default function DoorMap() {
                         </button>
                       )}
                     </div>
+                    {["sold", "client"].includes(selected.status) && (
+                      <button className="sold-btn nbr" style={{ width: "100%", marginTop: 10 }} onClick={() => { const id = selected.id; closeSheet(); setNeighborId(id); }}>
+                        <UsersRound size={18} /> Hit the neighbors
+                      </button>
+                    )}
                     {selected.quoteId && selected.status !== "sold" && selected.status !== "client" && (
                       <button className="sold-btn quote" style={{ width: "100%", marginTop: 10 }} onClick={() => router.push(`/quotes/${selected.quoteId}`)}>
                         <FileText size={18} /> Open quote to send it

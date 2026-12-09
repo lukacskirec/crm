@@ -16,6 +16,7 @@ import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from 
 import { loadCounts } from "@/lib/clients";
 import { accessFor, readPreview, writePreview, PLAN_BY_KEY, TOOLS } from "@/lib/plans";
 import CrewlyLogo from "@/components/CrewlyLogo";
+import InstallPrompt from "@/components/InstallPrompt";
 import { setViewerRole } from "@/lib/dbUpdates";
 import { LockScreen, FacePrompt } from "@/components/LockScreen";
 import { lockReady, lockRequired, needsLock, markUnlocked, touchActive, forgetIfClosed, faceOnHere, askedAboutFace, passkeysSupported } from "@/lib/applock";
@@ -364,6 +365,8 @@ export default function AppShell({ children }) {
         {askFace && <FacePrompt onDone={() => setAskFace(false)} />}
         {cloud && !crewView && ["owner", "manager"].includes(realRole) && settings.pullWho !== false && <WhoPullMount account={account} />}
         {cloud && ["owner", "manager"].includes(realRole) && <AccountingAuto account={account} />}
+        <InstallPrompt />
+
         <nav className="tabbar" aria-label="Pinned pages">
           {(crewView
             ? (() => {

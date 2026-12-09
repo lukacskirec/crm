@@ -94,9 +94,9 @@ export default function Landing() {
   const heroRef = useRef(null);
   useReveal();
 
-  // Signed in already? Straight to the app.
+  // Signed in already? Straight to the app (add ?preview to look at this page while signed in).
   useEffect(() => {
-    if (!supabase) return;
+    if (!supabase || new URLSearchParams(window.location.search).has("preview")) return;
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) router.replace("/dashboard");
     });

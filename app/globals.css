@@ -4142,3 +4142,65 @@ a.send-btn { display: inline-flex; align-items: center; justify-content: center;
 .hl-pick button b { flex: none; }
 .hl-pick button em { flex: 1; min-width: 0; font-style: normal; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-pick button svg { color: #4ade80; flex: none; }
+
+/* Quote & sign at the door */
+.dq-open { width: 100%; display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; padding: 12px 14px; border-radius: 16px; text-align: left; color: #fff;
+  background: linear-gradient(135deg, #2563eb, #7c3aed); box-shadow: 0 10px 26px rgba(99,102,241,.4); }
+.dq-open span { display: flex; flex-direction: column; }
+.dq-open b { font-size: 16px; }
+.dq-open em { font-style: normal; font-size: 12.5px; opacity: .85; }
+.dq-open:active { transform: scale(.98); }
+.dq { position: fixed; inset: 0; z-index: 80; display: flex; flex-direction: column; background: #0b1220; color: var(--ink); animation: bkFwd .35s both; }
+.dq-top { display: flex; align-items: center; gap: 10px; padding: calc(var(--top) + 10px) 12px 10px; border-bottom: 1px solid var(--line); }
+.dq-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 800; padding: 5px 10px; border-radius: 999px; background: rgba(99,102,241,.2); color: #c7d2fe; }
+.dq-addr { flex: 1; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.dq-body { flex: 1; overflow-y: auto; padding: 16px 14px 24px; max-width: 640px; width: 100%; margin: 0 auto; }
+.dq-body h2 { margin: 4px 0 12px; font-size: 24px; letter-spacing: -.02em; }
+.dq-svcs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.dq-svc { display: inline-flex; align-items: center; gap: 7px; height: 44px; padding: 0 14px; border-radius: 14px; font-weight: 700; background: rgba(255,255,255,.06); border: 1.5px solid rgba(255,255,255,.12); }
+.dq-svc.on { border-color: #60a5fa; background: rgba(59,130,246,.2); }
+.dq-svc svg:last-child { color: #4ade80; }
+.dq-card { padding: 14px; border-radius: 18px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); margin-bottom: 10px; }
+.dq-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 16px; }
+.dq-who { display: grid; gap: 8px; }
+.dq-who input { height: 48px; padding: 0 14px; border-radius: 14px; background: rgba(255,255,255,.06); border: 1px solid var(--line); color: var(--ink); font-size: 16px; }
+.dq-when { display: flex; align-items: center; gap: 10px; }
+.dq-when span { flex: none; font-weight: 700; font-size: 14px; color: var(--muted); }
+.dq-when input { flex: 1; min-width: 0; }
+.dq-bar { display: flex; align-items: center; gap: 10px; padding: 10px 12px calc(var(--bottom) + 10px); border-top: 1px solid var(--line); background: rgba(11,18,32,.96); }
+.dq-bar-total { flex: 1; display: flex; flex-direction: column; padding-left: 4px; }
+.dq-bar-total small { font-size: 12px; color: var(--muted); }
+.dq-bar-total b { font-size: 24px; letter-spacing: -.02em; }
+.dq-next { display: inline-flex; align-items: center; gap: 7px; height: 54px; padding: 0 20px; border-radius: 16px; font-weight: 800; font-size: 16px;
+  background: linear-gradient(135deg, #3b82f6, #8b5cf6); box-shadow: 0 10px 26px rgba(99,102,241,.4); }
+.dq-next.go { background: linear-gradient(135deg, #22c55e, #16a34a); box-shadow: 0 10px 26px rgba(34,197,94,.4); }
+.dq-next:disabled { opacity: .4; box-shadow: none; }
+/* the homeowner's side: light and clear */
+.dq-sign { background: #f8fafc; color: #0f172a; max-width: none; }
+.dq:has(.dq-sign) { background: #f8fafc; }
+.dq:has(.dq-sign) .dq-top { color: #0f172a; border-color: #e2e8f0; }
+.dq:has(.dq-sign) .dq-bar { background: #fff; border-color: #e2e8f0; color: #0f172a; }
+.dq:has(.dq-sign) .dq-bar-total small { color: #64748b; }
+.dq-sign > * { max-width: 600px; margin-left: auto; margin-right: auto; }
+.dq-co { margin: 0; font-weight: 800; color: #6366f1; text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px; }
+.dq-lines { list-style: none; padding: 0; margin: 0 auto; }
+.dq-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid #e2e8f0; font-size: 16px; }
+.dq-tot { margin: 10px auto 12px; }
+.dq-tot div { display: flex; justify-content: space-between; padding: 4px 0; color: #475569; }
+.dq-tot .big { font-size: 22px; color: #0f172a; padding-top: 8px; }
+.dq-date { color: #334155; }
+.dq-name { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.dq-name span { font-size: 13px; font-weight: 700; color: #64748b; }
+.dq-name input { height: 50px; padding: 0 14px; border-radius: 14px; background: #fff; border: 1.5px solid #cbd5e1; color: #0f172a; font-size: 18px; font-weight: 700; }
+.dq-pad { position: relative; height: 190px; margin-top: 12px; border-radius: 18px; background: #fff; border: 2px dashed #a5b4fc; touch-action: none; overflow: hidden; }
+.dq-pad canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+.dq-pad-hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; color: #94a3b8; font-weight: 700; pointer-events: none; }
+.dq-pad-line { position: absolute; left: 20px; right: 20px; bottom: 40px; border-bottom: 1.5px solid #cbd5e1; pointer-events: none; }
+.dq-pad-clear { position: absolute; top: 8px; right: 8px; display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 9px; font-size: 12.5px; font-weight: 700; background: #f1f5f9; color: #334155; }
+.dq-agree { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; font-size: 15px; color: #0f172a; }
+.dq-agree input { flex: none; width: 22px; height: 22px; margin-top: 1px; accent-color: #16a34a; }
+.dq-fine { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 12px; color: #64748b; }
+.dq-fine a { color: #6366f1; }
+.dq-done { text-align: center; padding-top: 40px; }
+.dq-done-btns { display: grid; gap: 10px; max-width: 360px; margin: 20px auto 0; }
+.dq-done-btns > * { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 50px; text-decoration: none; }

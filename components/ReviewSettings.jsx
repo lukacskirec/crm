@@ -135,7 +135,7 @@ function Setup({ account }) {
         <h2>The message</h2>
         <label className="field"><span>Text (or email if they have no mobile)</span><textarea rows={3} value={s.text} onChange={(e) => set({ text: e.target.value })} /></label>
         <p className="ms-bubble">{preview(s.text)}</p>
-        <p className="muted small">{"{first}"} their first name · {"{company}"} your business · {"{service}"} the job · {"{link}"} their review page (added if you leave it out)</p>
+        <p className="muted small">{"{first}"} their first name · {"{company}"} your business · {"{service}"} the job · {"{link}"} their review page (added if you leave it out) · {"{portal}"} their own page</p>
         <label className="toggle-row big"><input type="checkbox" checked={s.remind !== false} onChange={(e) => set({ remind: e.target.checked })} /> One reminder 3 days later if they didn&rsquo;t open it</label>
         {s.remind !== false && <><label className="field"><span>Reminder</span><textarea rows={3} value={s.remind_text} onChange={(e) => set({ remind_text: e.target.value })} /></label><p className="ms-bubble">{preview(s.remind_text)}</p></>}
         <button className="ghost slim" onClick={() => set({ text: REVIEW_DEFAULTS.text, remind_text: REVIEW_DEFAULTS.remind_text })}>Reset wording</button>

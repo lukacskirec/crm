@@ -8,7 +8,7 @@ import { useAccount, useShell, isManager } from "@/components/AppShell";
 import { offeredServices } from "@/lib/plans";
 import { SERVICES } from "@/lib/services";
 import {
-  ITEM_TYPES, DEFAULT_BOOKING, copyText, starterFor, serviceLabel, priceService, money, slugify, uid, loadPricing, savePricing,
+  ITEM_TYPES, DEFAULT_BOOKING, copyText, isEstimate, ESTIMATE_PROMPT, starterFor, serviceLabel, priceService, money, slugify, uid, loadPricing, savePricing,
 } from "@/lib/pricing";
 import { ServiceIcon, ServiceQuestions } from "@/components/BookingPage";
 
@@ -89,7 +89,7 @@ function ServiceCard({ k, svc, onChange, open, onToggle, disabled, currency }) {
         <span className="pr-svc-icon"><ServiceIcon k={k} /></span>
         <div className="pr-svc-name">
           <b>{label}</b>
-          <em>{(svc.items || []).length} price line{(svc.items || []).length === 1 ? "" : "s"} · {(svc.addons || []).length} add-on{(svc.addons || []).length === 1 ? "" : "s"}{Number(svc.minimum) > 0 ? ` · min ${money(svc.minimum, currency)}` : ""}</em>
+          <em>{isEstimate(svc) ? "Free estimate · clients describe the job and book a visit" : `${(svc.items || []).length} price line${(svc.items || []).length === 1 ? "" : "s"} · ${(svc.addons || []).length} add-on${(svc.addons || []).length === 1 ? "" : "s"}${Number(svc.minimum) > 0 ? ` · min ${money(svc.minimum, currency)}` : ""}`}</em>
         </div>
         <label className="pr-switch" onClick={(e) => e.stopPropagation()} title="Bookable online">
           <input type="checkbox" checked={!!svc.on} disabled={disabled} onChange={(e) => set({ on: e.target.checked })} />
@@ -99,11 +99,24 @@ function ServiceCard({ k, svc, onChange, open, onToggle, disabled, currency }) {
       </div>
       {open && (
         <div className="pr-svc-body">
+          <p className="pr-h">How clients book it</p>
+          <div className="pr-mode">
+            <button className={!isEstimate(svc) ? "on" : ""} disabled={disabled} onClick={() => set({ mode: "instant" })}>
+              <b>Instant price</b><span>They answer questions and see the price</span>
+            </button>
+            <button className={isEstimate(svc) ? "on" : ""} disabled={disabled} onClick={() => set({ mode: "estimate" })}>
+              <b>Free estimate</b><span>They describe the job and book a visit, you price it after</span>
+            </button>
+          </div>
           <div className="pr-grid2">
             <label className="field"><span>Name clients see</span><input value={svc.label || ""} disabled={disabled} onChange={(e) => set({ label: e.target.value })} /></label>
-            <label className="field"><span>Minimum charge</span><Num value={svc.minimum} onChange={(v) => set({ minimum: v })} disabled={disabled} /></label>
+            {!isEstimate(svc) && <label className="field"><span>Minimum charge</span><Num value={svc.minimum} onChange={(v) => set({ minimum: v })} disabled={disabled} /></label>}
           </div>
           <label className="field"><span>Short description</span><input value={svc.description || ""} disabled={disabled} placeholder="What's included" onChange={(e) => set({ description: e.target.value })} /></label>
+          {isEstimate(svc) && (
+            <label className="field"><span>What to ask them</span><input value={svc.estimatePrompt || ""} disabled={disabled} placeholder={ESTIMATE_PROMPT} onChange={(e) => set({ estimatePrompt: e.target.value })} /></label>
+          )}
+          {!isEstimate(svc) && (<>
 
           <p className="pr-h">How it&rsquo;s priced</p>
           {(svc.items || []).map((it) => (
@@ -132,9 +145,10 @@ function ServiceCard({ k, svc, onChange, open, onToggle, disabled, currency }) {
             </div>
           ))}
           {!disabled && <button className="pr-add" onClick={() => set({ addons: [...(svc.addons || []), { id: uid(), label: "", price: "" }] })}><Plus size={14} /> Add-on</button>}
+          </>)}
 
           <div className="pr-preview">
-            <p className="pr-h"><Eye size={15} /> Try it like a client <span className="pr-sample">{money(sample.total, currency)}</span></p>
+            <p className="pr-h"><Eye size={15} /> Try it like a client <span className="pr-sample">{isEstimate(svc) ? "Free estimate" : money(sample.total, currency)}</span></p>
             <ServiceQuestions k={k} svc={svc} pick={preview} onPick={setPreview} currency={currency} />
           </div>
 

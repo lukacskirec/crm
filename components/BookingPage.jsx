@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronLeft, ChevronRight, Minus, Plus, Loader2, CalendarDays, Clock, MapPin, Phone, Mail, User, Sparkles, ShieldCheck } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Minus, Plus, Loader2, CalendarDays, Clock, MapPin, Phone, Mail, User, Sparkles, ShieldCheck, ClipboardList } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { SERVICE_BY_KEY } from "@/lib/services";
-import { priceService, money, serviceLabel } from "@/lib/pricing";
+import { priceService, money, serviceLabel, isEstimate, ESTIMATE_PROMPT } from "@/lib/pricing";
 import { celebrate } from "@/lib/celebrate";
 
 // A service's little icon (same drawings as the door-map pins).
@@ -36,6 +36,18 @@ function Stepper({ value, onChange, max, unit }) {
 
 // The questions for one service, with its price. Also used as the live preview in Pricing settings.
 export function ServiceQuestions({ k, svc, pick, onPick, showPrices = true, currency = "CAD" }) {
+  if (isEstimate(svc)) {
+    return (
+      <div className="bk-q">
+        <div className="bk-est-note"><ClipboardList size={18} /><span><b>Free estimate.</b> We&rsquo;ll come take a look and send you a price. No charge to book.</span></div>
+        <div className="bk-field">
+          <p className="bk-label">{svc.estimatePrompt || ESTIMATE_PROMPT}</p>
+          <textarea className="bk-notes" rows={4} value={pick.details || ""} placeholder="e.g. New garden bed along the front, about 30 ft, plus mulch on the side beds"
+            onChange={(e) => onPick({ ...pick, details: e.target.value })} />
+        </div>
+      </div>
+    );
+  }
   const answers = pick.answers || {};
   const addons = pick.addons || [];
   const { total, minApplied } = priceService(svc, answers, addons);
@@ -128,6 +140,8 @@ export default function BookingPage({ slug }) {
   const showPrices = booking.showPrices !== false;
   const taxRate = page ? Number(page.tax_rate) || 0 : 0;
   const chosen = Object.keys(picks).filter((k) => services[k]);
+  const estimates = chosen.filter((k) => isEstimate(services[k]));
+  const priced = chosen.filter((k) => !isEstimate(services[k]));
   const subtotal = chosen.reduce((s, k) => s + priceService(services[k], picks[k].answers, picks[k].addons).total, 0);
   const tax = Math.round(subtotal * taxRate * 100) / 100;
   const days = useMemo(() => nextDays(booking), [booking]);
@@ -158,7 +172,9 @@ export default function BookingPage({ slug }) {
   }, [slots]);
 
   // A choice question with nothing picked yet blocks "Next" on the details step.
-  const detailsOk = chosen.every((k) => (services[k].items || []).filter((it) => it.type === "choice").every((it) => (picks[k].answers || {})[it.id]));
+  const detailsOk = chosen.every((k) => isEstimate(services[k])
+    ? (picks[k].details || "").trim().length >= 3
+    : (services[k].items || []).filter((it) => it.type === "choice").every((it) => (picks[k].answers || {})[it.id]));
   const canNext = [chosen.length > 0, detailsOk, !!date && (windows.length === 0 || !!win), me.name.trim().length > 1 && me.phone.replace(/\D/g, "").length >= 7 && me.address.trim().length > 4, true][step];
 
   function go(n) {
@@ -181,7 +197,7 @@ export default function BookingPage({ slug }) {
     setErr("");
     const { data, error } = await supabase.rpc("submit_booking_checked", {
       p_slug: slug,
-      p: { ...me, date, window: win, services: chosen.map((k) => ({ key: k, answers: picks[k].answers || {}, addons: picks[k].addons || [] })) },
+      p: { ...me, date, window: win, services: chosen.map((k) => ({ key: k, answers: picks[k].answers || {}, addons: picks[k].addons || [], details: picks[k].details || "" })) },
     });
     setBusy(false);
     if (error) {
@@ -215,9 +231,10 @@ export default function BookingPage({ slug }) {
       <div className="bk bk-center">
         <div className="bk-card bk-done">
           <div className="bk-done-check"><Check size={40} strokeWidth={3} /></div>
-          <h1>You&rsquo;re booked in!</h1>
+          <h1>{Number(done.total) > 0 ? "You\u2019re booked in!" : "Estimate requested!"}</h1>
           <p>{page.company} got your request{d ? <> for <b>{d.toLocaleDateString("en-CA", { weekday: "long", month: "long", day: "numeric" })}</b>{done.window ? `, ${done.window.toLowerCase()}` : ""}</> : ""}. They&rsquo;ll text you to confirm the time.</p>
-          {showPrices && <div className="bk-done-total"><span>Your price</span><b>{money(done.total, currency)}</b><em>incl. tax</em></div>}
+          {showPrices && Number(done.total) > 0 && <div className="bk-done-total"><span>Your price</span><b>{money(done.total, currency)}</b><em>incl. tax</em></div>}
+          {(done.estimates || []).length > 0 && <p className="bk-est-done"><ClipboardList size={16} /> They&rsquo;ll look at your {done.estimates.join(" and ").toLowerCase()} and send you a price.</p>}
           <p className="bk-ref">Booking reference <b>{done.ref}</b></p>
         </div>
       </div>
@@ -257,7 +274,8 @@ export default function BookingPage({ slug }) {
                     <span className="bk-svc-text">
                       <b>{serviceLabel(k, svc)}</b>
                       {svc.description && <em>{svc.description}</em>}
-                      {showPrices && Number(svc.minimum) > 0 && <small>From {money(svc.minimum, currency)}</small>}
+                      {isEstimate(svc) ? <small className="bk-est-tag">Free estimate</small>
+                        : showPrices && Number(svc.minimum) > 0 && <small>From {money(svc.minimum, currency)}</small>}
                     </span>
                     <span className="bk-svc-check">{on && <Check size={16} strokeWidth={3} />}</span>
                   </button>
@@ -337,10 +355,11 @@ export default function BookingPage({ slug }) {
               {chosen.map((k) => {
                 const p = priceService(services[k], picks[k].answers, picks[k].addons);
                 return (
-                  <div key={k} className="bk-row"><span><ServiceIcon k={k} size={16} /> {serviceLabel(k, services[k])}</span>{showPrices && <b>{money(p.total, currency)}</b>}</div>
+                  <div key={k} className="bk-row"><span><ServiceIcon k={k} size={16} /> {serviceLabel(k, services[k])}</span>
+                    {isEstimate(services[k]) ? <em className="bk-est-tag">Free estimate</em> : showPrices && <b>{money(p.total, currency)}</b>}</div>
                 );
               })}
-              {showPrices && (
+              {showPrices && priced.length > 0 && (
                 <>
                   <div className="bk-row muted"><span>Tax</span><span>{money(tax, currency)}</span></div>
                   <div className="bk-row big"><span>Total</span><b>{money(subtotal + tax, currency)}</b></div>
@@ -351,7 +370,7 @@ export default function BookingPage({ slug }) {
               <div className="bk-row"><span><User size={16} /> {me.name}</span><span>{me.phone}</span></div>
               <div className="bk-row"><span><MapPin size={16} /> {me.address}</span></div>
             </section>
-            <p className="bk-safe"><ShieldCheck size={15} /> No payment now. {page.company} will confirm by text.</p>
+            <p className="bk-safe"><ShieldCheck size={15} /> No payment now. {page.company} will confirm by text{estimates.length ? " and price your estimate after the visit" : ""}.</p>
           </>
         )}
         {err && <p className="bk-err">{err}</p>}
@@ -361,10 +380,15 @@ export default function BookingPage({ slug }) {
         <div className="bk-bar-in">
           {step > 0 && <button type="button" className="bk-back" onClick={() => go(step - 1)} aria-label="Back"><ChevronLeft size={22} /></button>}
           <div className="bk-total">
-            {showPrices && chosen.length > 0 ? (
+            {showPrices && priced.length > 0 ? (
               <>
-                <small>{chosen.length} service{chosen.length > 1 ? "s" : ""} · plus tax</small>
+                <small>{priced.length} service{priced.length > 1 ? "s" : ""} · plus tax{estimates.length ? ` · +${estimates.length} free estimate${estimates.length > 1 ? "s" : ""}` : ""}</small>
                 <b key={subtotal} className="bk-tick-num">{money(subtotal, currency)}</b>
+              </>
+            ) : estimates.length > 0 && priced.length === 0 ? (
+              <>
+                <small>No charge to book</small>
+                <b className="bk-tick-num">Free estimate</b>
               </>
             ) : (
               <small>{chosen.length ? `${chosen.length} service${chosen.length > 1 ? "s" : ""} picked` : "Pick a service to start"}</small>

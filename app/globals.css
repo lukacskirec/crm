@@ -3823,3 +3823,13 @@ html.kb-open .chat-bar { bottom: var(--kb, 0px); }
 .bk-days button:disabled:not(.full) { opacity: .6; }
 .bk-windows button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .bk-windows button small { font-size: 11px; color: #fca5a5; font-weight: 800; }
+.pr-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 4px; }
+.pr-mode button { display: flex; flex-direction: column; gap: 3px; padding: 12px; border-radius: 14px; text-align: left; background: rgba(255,255,255,.05); border: 1.5px solid rgba(255,255,255,.1); transition: all .2s; }
+.pr-mode button b { font-size: 15px; }
+.pr-mode button span { font-size: 12.5px; color: var(--muted); line-height: 1.3; }
+.pr-mode button.on { border-color: #60a5fa; background: rgba(59,130,246,.16); }
+.bk-est-tag { color: #fde68a !important; font-style: normal; font-weight: 800; font-size: 13px; }
+.bk-est-note { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 14px; background: rgba(245,158,11,.1); border: 1px solid rgba(245,158,11,.35); color: #fde68a; font-size: 14px; line-height: 1.4; }
+.bk-est-note svg { flex: none; margin-top: 1px; }
+.bk-est-note b { color: #fff; }
+.bk-est-done { display: flex; align-items: center; justify-content: center; gap: 6px; color: #fde68a !important; font-weight: 600; }

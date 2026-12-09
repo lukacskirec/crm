@@ -364,7 +364,7 @@ function SetupCard({ account }) {
                 <span className="ib-hook"><code>{webhookUrl()}</code>
                   <button className="ghost-sm" onClick={async () => { if (await copyText(webhookUrl())) { setCopied(true); setTimeout(() => setCopied(false), 2000); } }}>{copied ? <Check size={14} /> : <Copy size={14} />} {copied ? "Copied" : "Copy"}</button></span>
               </li>
-              <li>Ask Lucas to deploy <code>sms-send</code> and <code>sms-webhook</code> (the webhook with <code>--no-verify-jwt</code>).</li>
+              <li>Ask Lukacs to deploy <code>sms-send</code> and <code>sms-webhook</code> (the webhook with <code>--no-verify-jwt</code>).</li>
               {isOwner && (
                 <li>Tell Crewly which number is yours, so texts from new people land here:
                   <span className="ib-numrow"><input value={num} onChange={(e) => setNum(e.target.value)} inputMode="tel" placeholder="905 555 0100" aria-label="Your Twilio number" />

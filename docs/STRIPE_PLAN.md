@@ -113,4 +113,4 @@ Naming: the app is **Crewly** in code and on screen. If it's being renamed to **
 3. **Name on Stripe and on receipts**: Crewly or Totus?
 4. **Minimum part-payment** (e.g. $1 or $50) and whether clients can choose "Other amount" at all.
 5. Who can **refund**: owner only, or owner + manager?
-6. A Stripe account for the platform: you (or Lucas) create it, turn on **Connect**, and paste the test secret key and two webhook secrets into Supabase (each function's setup screen in the app shows exactly where).
+6. A Stripe account for the platform: you (or Lukacs) create it, turn on **Connect**, and paste the test secret key and two webhook secrets into Supabase (each function's setup screen in the app shows exactly where).

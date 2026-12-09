@@ -2,7 +2,7 @@
 
 Until this is done, the ✨ Rewrite and Fix spelling buttons under text boxes say "AI not set up", and contracts can be written by hand. Nothing else is affected.
 
-Takes about 10 minutes. You need a credit card and Lucas (for the Supabase CLI step).
+Takes about 10 minutes. You need a credit card and Lukacs (for the Supabase CLI step).
 
 ## 1. Get an Anthropic API key
 1. Go to **console.anthropic.com** and sign up (use the business email).

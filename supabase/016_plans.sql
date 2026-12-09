@@ -41,5 +41,5 @@ begin
   return cid;
 end $$;
 
--- Every company that exists today is ours (Lucas & Brock): developer mode on.
+-- Every company that exists today is ours (Lukacs & Brock): developer mode on.
 update public.companies set dev_mode = true;

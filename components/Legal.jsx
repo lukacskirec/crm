@@ -6,7 +6,7 @@ import CrewlyLogo from "@/components/CrewlyLogo";
 // Who runs Crewly and how to reach them. Fill these in before launch.
 export const LEGAL = {
   name: "Crewly",
-  operator: "Lucas and Brock, the founders of Crewly",
+  operator: "Lukacs and Brock, the founders of Crewly",
   email: "", // e.g. support@crewly.app (shown on both pages once set)
   province: "Ontario",
   country: "Canada",

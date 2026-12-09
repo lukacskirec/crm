@@ -2,7 +2,7 @@
 
 Until this is done, the client **Messages** tab says texting isn't set up, and the **Text** button opens your phone's messages app like before. Nothing breaks.
 
-Takes about 20 minutes. You need: the Supabase project, a credit card for Twilio, and a computer with the Supabase CLI (Lucas).
+Takes about 20 minutes. You need: the Supabase project, a credit card for Twilio, and a computer with the Supabase CLI (Lukacs).
 
 ## 1. Run the SQL
 In Supabase → **SQL Editor**, run `supabase/014_texting.sql` (after 010–013). It's safe to run more than once.

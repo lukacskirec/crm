@@ -14,6 +14,7 @@ const TIPS = {
   invoices: "See who's paid and who still owes you. Overdue ones float to the top.",
   team: "Copy your invite link and text it to your crew. They'll join your business.",
   livemap: "See where your crew is right now while they're working.",
+  chat: "One group chat for your whole team. Type @ to mention someone. Press and hold a message for more.",
 };
 
 export default function PageTip({ page }) {

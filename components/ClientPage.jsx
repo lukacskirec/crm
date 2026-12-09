@@ -30,6 +30,8 @@ import { useTags, TagChips, TagPicker, DoNotServiceWarning } from "@/components/
 import { isDoNotService } from "@/lib/tags";
 import { buildTimeline, timelineWhen } from "@/lib/timeline";
 import { loadClientConfirmations } from "@/lib/confirmations";
+import { loadClientFollowups } from "@/lib/followups";
+import ClientAuto from "@/components/ClientAuto";
 import {
   quoteView, QUOTE_VIEW, JOB_STATUS_BY_KEY, invoiceView, INVOICE_VIEW, invoiceBalance, invoiceNumber,
   canSeePrices, canManageMoney, clientStatus,
@@ -62,6 +64,7 @@ export default function ClientPage({ id }) {
   const [payments, setPayments] = useState([]);
   const [noteRows, setNoteRows] = useState([]);
   const [confirms, setConfirms] = useState([]);
+  const [followupHist, setFollowupHist] = useState([]);
   const [tagging, setTagging] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const tagList = useTags(account);
@@ -103,6 +106,7 @@ export default function ClientPage({ id }) {
     setUnread(ur.error ? 0 : ur.count || 0);
     setNoteRows(nt.error ? [] : nt.data || []);
     setConfirms(await loadClientConfirmations(id));
+    if (cloud) loadClientFollowups(id).then(setFollowupHist);
     setProps(p.data || []);
     setQuotes(qu.data || []);
     setJobs(j.data || []);
@@ -155,7 +159,7 @@ export default function ClientPage({ id }) {
   const status = clientStatus({ quotes, jobs, invoices });
   const lastDone = jobs.filter((j) => j.status === "done")
     .sort((a, b) => new Date(b.completed_at || b.updated_at || b.created_at) - new Date(a.completed_at || a.updated_at || a.created_at))[0];
-  const timeline = buildTimeline({ client: c, quotes, jobs, invoices, payments, notes: noteRows, confirmations: confirms, prices, money_: money_ && cloud });
+  const timeline = buildTimeline({ client: c, quotes, jobs, invoices, payments, notes: noteRows, confirmations: confirms, followups: followupHist, prices, money_: money_ && cloud });
 
   async function saveTags(tags) {
     setC((x) => ({ ...x, tags }));
@@ -235,6 +239,8 @@ export default function ClientPage({ id }) {
             {c.lead_source && <InfoRow icon={Tag} k="Source" v={leadLabel(c.lead_source, c.lead_source_detail)} />}
             {!c.phone && !c.email && !c.lead_source && <p className="muted small">Nothing yet. Tap Edit to add a phone, email or where they found you.</p>}
           </section>
+
+          {cloud && <ClientAuto client={c} canWrite={canWrite} onChange={(p) => setC((x) => ({ ...x, ...p }))} />}
 
           <section className="panel">
             <h2 className="card-label">Recent activity</h2>

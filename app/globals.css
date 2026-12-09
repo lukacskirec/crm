@@ -4143,6 +4143,60 @@ a.send-btn { display: inline-flex; align-items: center; justify-content: center;
 .hl-pick button em { flex: 1; min-width: 0; font-style: normal; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-pick button svg { color: #4ade80; flex: none; }
 
+/* ---------- automatic follow-ups ---------- */
+.fu-card { display: flex; flex-direction: column; gap: 8px; }
+.fu-head { display: flex; align-items: center; gap: 10px; color: var(--ink); }
+.fu-head > svg { color: var(--accent-2); flex: none; }
+.fu-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ink); }
+.fu-switch input { width: 20px; height: 20px; accent-color: var(--blue); }
+.fu-body { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+.fu-nums { display: flex; flex-wrap: wrap; gap: 10px; }
+.fu-num { display: flex; flex-direction: column; gap: 4px; flex: 1 1 130px; font-size: 12.5px; color: var(--muted); }
+.fu-num input, .fu-custom input, .fu-adddays input { height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); font: inherit; }
+.fu-chip { display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 6px 0 14px; border-radius: 19px; font-size: 14px; color: #fff; background: rgba(var(--accent-rgb), .25); border: 1px solid var(--blue); }
+.fu-chip button { width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; color: #fff; background: rgba(0,0,0,.25); border: 0; }
+.fu-adddays { display: inline-flex; gap: 4px; align-items: center; }
+.fu-adddays input { width: 80px; }
+.fu-custom { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.fu-custom input { width: 90px; }
+.fu-rules { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.fu-rules li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); color: var(--ink); }
+.fu-rules li > b { flex: 1 1 140px; }
+.fu-months { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; }
+.fu-months button { height: 30px; padding: 0 9px; border-radius: 15px; font-size: 12.5px; font-weight: 700; color: var(--ink); background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+.fu-months button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+.fu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.fu-row { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.03); color: var(--ink); }
+.fu-row-top { display: flex; align-items: center; gap: 8px; }
+.fu-kind { font-style: normal; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; color: #fff; background: #64748b; }
+.fu-kind.quote { background: #2563eb; } .fu-kind.invoice { background: #b45309; } .fu-kind.rebook { background: #059669; } .fu-kind.appt { background: #7c3aed; }
+.fu-body-text { margin: 2px 0 0; padding: 8px 10px; border-radius: 12px; background: rgba(148,163,184,.12); font-size: 14px; line-height: 1.35; white-space: pre-wrap; }
+.fu-row textarea { width: 100%; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.06); color: var(--ink); font: inherit; }
+.fu-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.fu-actions a.primary-sm { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: #fff; }
+.fu-toggle { margin-top: 10px; color: var(--ink); }
+.fw .stat-value small { font-size: 14px; font-weight: 600; }
+.fw-rec { color: #86efac; }
+/* client page */
+.ca { display: flex; flex-direction: column; gap: 6px; }
+.ca-flag { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; color: var(--ink); background: rgba(59,130,246,.15); border: 1px solid rgba(59,130,246,.45); }
+.ca-rem { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ca-by { font-style: normal; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; color: #e9d5ff; background: rgba(168,85,247,.25); }
+.ca-chips { margin-top: 4px; }
+/* the client's reminder page */
+.rp { min-height: 100dvh; display: flex; align-items: flex-start; justify-content: center; padding: calc(var(--top) + 28px) 16px calc(var(--bottom) + 30px); color: var(--ink); }
+.rp-card { width: 100%; max-width: 460px; padding: 22px 18px; border-radius: 22px; border: 1px solid var(--line); background: var(--glass); display: flex; flex-direction: column; gap: 10px; }
+.rp-card h1 { margin: 0; font-size: 24px; line-height: 1.2; }
+.rp-co { margin: 0; font-size: 13px; font-weight: 800; letter-spacing: .03em; text-transform: uppercase; color: var(--accent-2); }
+.rp-opts { display: flex; flex-direction: column; gap: 8px; }
+.rp-opts.off { opacity: .5; }
+.rp-opt { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; border: 1px solid var(--line); color: var(--ink); }
+.rp-opt input { width: 20px; height: 20px; accent-color: var(--blue); }
+.rp-opt b { display: inline-flex; align-items: center; gap: 6px; }
+.rp-times { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rp-times button { min-height: 46px; border-radius: 12px; font-weight: 700; color: var(--ink); background: rgba(255,255,255,.06); border: 1px solid var(--line); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.rp-times button.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+.rp-ok { color: #86efac; font-weight: 700; margin: 0; }
 /* Quote & sign at the door */
 .dq-open { width: 100%; display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; padding: 12px 14px; border-radius: 16px; text-align: left; color: #fff;
   background: linear-gradient(135deg, #2563eb, #7c3aed); box-shadow: 0 10px 26px rgba(99,102,241,.4); }

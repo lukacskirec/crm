@@ -17,6 +17,7 @@ import { STARTER_UPSELLS } from "@/lib/upsells";
 import { COST_TYPES, costSummary, grossProfit, applyMarkup, cloneLines } from "@/lib/quoteCosts";
 import { canSeePrices } from "@/lib/clients";
 import { isManager } from "@/components/AppShell";
+import { setQuoteFollowup } from "@/lib/followups";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
@@ -620,6 +621,10 @@ export default function QuoteEditor({ id }) {
           )}
           {q.status === "sent" && (
             <button className="abtn" onClick={() => setShare(true)}><Send size={18} /> Share link again</button>
+          )}
+          {q.status === "sent" && q.id && q.no_followup !== undefined && (
+            <label className="toggle-row fu-toggle"><input type="checkbox" checked={!q.no_followup}
+              onChange={async (e) => { const off = !e.target.checked; const er = await setQuoteFollowup(q.id, off); if (er) setMsg(er); else setQ((x) => ({ ...x, no_followup: off })); }} /> Automatic follow-ups for this quote</label>
           )}
         </div>
       )}

@@ -4,7 +4,7 @@ import HubTabs from "@/components/HubTabs";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Loader2, Plus, MapPin, Users, CalendarClock, Receipt, Check, Clock, RotateCcw, Phone, TrendingUp, MoreHorizontal, X, ExternalLink, ListChecks, User } from "lucide-react";
+import { Loader2, Plus, MapPin, Users, CalendarClock, Receipt, Check, Clock, RotateCcw, Phone, TrendingUp, MoreHorizontal, X, ExternalLink, ListChecks, User, Send, SkipForward } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
@@ -12,6 +12,7 @@ import { SearchBar, FilterChips, StatusPill } from "@/components/ListTools";
 import { JobForm, RescheduleSheet, formatJobDay, formatJobTime } from "@/components/SchedulePage";
 import { JOB_STATUSES, JOB_STATUS_BY_KEY, ACTIVE_JOB, matches, canSeePrices, canManageMoney } from "@/lib/clients";
 import { rebookList } from "@/lib/timeline";
+import { loadRebookPlans, act as followupAct } from "@/lib/followups";
 import { money } from "@/lib/quoteMath";
 import { setupMsg } from "@/lib/dbUpdates";
 
@@ -49,6 +50,7 @@ export default function JobsPage() {
   const [adding, setAdding] = useState(null); // null | initial values
   const [rescheduling, setRescheduling] = useState(null);
   const [menu, setMenu] = useState(null); // phone: the ⋯ actions sheet — { job } or { rebook }
+  const [rbPlans, setRbPlans] = useState({}); // automatic "time to book again" texts, by job
   const [statusOpen, setStatusOpen] = useState(false);
   const [openId, setOpenId] = useState(null);
   const [msg, setMsg] = useState("");
@@ -115,6 +117,13 @@ export default function JobsPage() {
     [jobs, term, byCustomer]
   );
   const countOf = (k) => (k === "rebook" ? due.length : searched.filter((j) => j.status === k).length);
+  const dueIds = due.map((r) => r.job.id).join(",");
+  useEffect(() => { if (dueIds) loadRebookPlans(dueIds.split(",")).then(setRbPlans); }, [dueIds]);
+  async function rebookAct(plan, a) {
+    const er = await followupAct(plan.id, a);
+    if (!er) setRbPlans(await loadRebookPlans(due.map((r) => r.job.id)));
+  }
+  const planText = (p) => (!p ? "" : p.status === "sent" ? "Reminder sent" : `Reminder ${new Date(p.due_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`);
   // Start on the first tab that has something in it (Scheduled if all empty).
   const active = filter || FILTERS.find((f) => f.key !== "rebook" && countOf(f.key) > 0)?.key || "scheduled";
   const shown = searched.filter((j) => j.status === active);
@@ -199,7 +208,7 @@ export default function JobsPage() {
                 return (
                   <li key={r.customer_id} className="job">
                     <div className="jm" role="link" tabIndex={0} onClick={() => c && router.push(`/customers/${c.id}`)}>
-                      <div className="jm-1"><b className="jm-name">{c ? c.name : r.job.customer_name || "Client"}</b><span className="qpill" style={{ "--h": "38" }}>{r.months} mo ago</span></div>
+                      <div className="jm-1"><b className="jm-name">{c ? c.name : r.job.customer_name || "Client"}</b><span className="qpill" style={{ "--h": "38" }}>{r.months} mo ago</span>{rbPlans[r.job.id] && <span className="qpill" style={{ "--h": "262" }}>{planText(rbPlans[r.job.id])}</span>}</div>
                       <div className="jm-2">
                         <span className="jm-when">{r.job.service || "Last job"} · done {doneAt.toLocaleDateString(undefined, { month: "short", year: "numeric" })}</span>
                         {canWrite && <button type="button" className="jm-more" onClick={(e) => { e.stopPropagation(); setMenu({ rebook: r, client: c }); }} aria-label="Actions"><MoreHorizontal size={20} /></button>}
@@ -347,6 +356,10 @@ export default function JobsPage() {
                 <p className="muted small">{menu.rebook.job.service || "Last job"} · {menu.rebook.months} months ago</p>
                 <div className="jm-acts">
                   <button onClick={() => { setMenu(null); setAdding(copyJob(menu.rebook.job)); }}><RotateCcw size={19} /> Book again</button>
+                  {rbPlans[menu.rebook.job.id] && ["planned", "manual"].includes(rbPlans[menu.rebook.job.id].status) && <>
+                    <button onClick={() => { rebookAct(rbPlans[menu.rebook.job.id], "send_now"); setMenu(null); }}><Send size={19} /> Send the reminder now</button>
+                    <button onClick={() => { rebookAct(rbPlans[menu.rebook.job.id], "skip"); setMenu(null); }}><SkipForward size={19} /> Skip this time</button>
+                  </>}
                   {menu.client && menu.client.phone && <a href={`tel:${menu.client.phone.replace(/[^\d+]/g, "")}`}><Phone size={19} /> Call {menu.client.phone}</a>}
                   {menu.client && <Link href={`/customers/${menu.client.id}`} onClick={() => setMenu(null)}><User size={19} /> Open client</Link>}
                 </div>

@@ -3,7 +3,7 @@
 // Run every few minutes by a Supabase cron job (see docs/CALENDAR_MESSAGES.md). Nothing calls it from the app.
 //   POST with header  x-queue-secret: <QUEUE_SECRET>   -> { sent, failed, skipped, waiting_email }
 // Texts: sent through Twilio once its secrets are set (same ones as sms-send), re-checking CASL consent.
-// Emails: left in the queue until an email service is connected; they are never marked sent.
+// Emails: sent through Resend when RESEND_API_KEY is set (EMAIL_FROM optional); otherwise they wait in the queue.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { toE164, withOptOut, consentAllows } from "../_shared/sms.js";
 
@@ -22,6 +22,27 @@ Deno.serve(async (req) => {
   const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const out = { sent: 0, failed: 0, skipped: 0, waiting_email: 0, texting: !!(SID && TOKEN && (FROM || MSID)) };
 
+  // emails (automatic follow-ups, booking confirmations …) go through Resend once RESEND_API_KEY is set.
+  // Anything older than 3 days is skipped, so turning email on doesn't send a backlog.
+  const RESEND = Deno.env.get("RESEND_API_KEY") || "";
+  if (RESEND) {
+    await admin.from("message_queue").update({ status: "skipped", error: "Too old to send" })
+      .eq("status", "queued").eq("channel", "email").lt("send_after", new Date(Date.now() - 3 * 86400000).toISOString());
+    const { data: mails } = await admin.from("message_queue").select("*, companies(name)")
+      .eq("status", "queued").eq("channel", "email").lte("send_after", new Date().toISOString()).order("send_after").limit(30);
+    for (const m of mails || []) {
+      const { data: claimed } = await admin.from("message_queue").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", m.id).eq("status", "queued").select("id");
+      if (!claimed || !claimed.length) continue;
+      const company = (m.companies && m.companies.name) || "Crewly";
+      const from = Deno.env.get("EMAIL_FROM") || `${company.replace(/[<>"]/g, "")} <onboarding@resend.dev>`;
+      const r = await fetch("https://api.resend.com/emails", {
+        method: "POST", headers: { Authorization: `Bearer ${RESEND}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ from, to: [m.to_addr], subject: m.subject || `A message from ${company}`, text: String(m.body || "").replaceAll("{site}", SITE) }),
+      });
+      if (!r.ok) { const e = await r.json().catch(() => ({})); await admin.from("message_queue").update({ status: "failed", sent_at: null, error: String(e.message || `Email error ${r.status}`) }).eq("id", m.id); out.failed += 1; continue; }
+      out.sent += 1;
+    }
+  }
   const { count } = await admin.from("message_queue").select("id", { count: "exact", head: true })
     .eq("status", "queued").eq("channel", "email").lte("send_after", new Date().toISOString());
   out.waiting_email = count || 0;

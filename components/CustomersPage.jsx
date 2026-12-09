@@ -42,6 +42,8 @@ export default function CustomersPage() {
   const tagList = useTags(account);
   useEffect(() => {
     try { const v = localStorage.getItem("crewly_client_sort"); if (v) setSortState(v); } catch {}
+    // /customers?new=1 (from the getting-started checklist) opens the add form
+    if (new URLSearchParams(window.location.search).get("new")) setAdding(true);
   }, []);
   const setSort = (v) => { setSortState(v); setPage(0); try { localStorage.setItem("crewly_client_sort", v); } catch {} };
 

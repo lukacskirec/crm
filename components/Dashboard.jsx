@@ -1,5 +1,6 @@
 "use client";
 
+import GettingStarted from "@/components/GettingStarted";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -547,6 +548,8 @@ export default function Dashboard() {
 
       {!editing && account.mode === "cloud" && <div className="dash-clock"><TimeClock account={account} compact /></div>}
       {!editing && account.mode === "cloud" && (role === "owner" || role === "manager") && <div className="dash-clock"><WhosWorking account={account} compact /></div>}
+
+      {!editing && account.mode === "cloud" && (role === "owner" || role === "manager") && <GettingStarted account={account} />}
 
       {editing && <p className="dash-hint">Drag to move. Tap a widget for its size, minimize and more. <X size={13} /> removes, <Maximize2 size={13} /> changes size.</p>}
 

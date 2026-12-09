@@ -1,4 +1,4 @@
--- 043: Rain delay. Move a day's jobs (and bump the ones after them), text the clients, undo it all in one tap.
+-- 044: Rain delay. Move a day's jobs (and bump the ones after them), text the clients, undo it all in one tap.
 -- Safe to run more than once.
 
 -- every reschedule worth remembering on the job itself: [{ kind, batch, at, by, from: {...}, to_on, bumped }]

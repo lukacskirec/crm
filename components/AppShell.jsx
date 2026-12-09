@@ -17,6 +17,7 @@ import { loadCounts } from "@/lib/clients";
 import { accessFor, readPreview, writePreview, PLAN_BY_KEY, TOOLS } from "@/lib/plans";
 import CrewlyLogo from "@/components/CrewlyLogo";
 import InstallPrompt from "@/components/InstallPrompt";
+import PageTip from "@/components/PageTip";
 import { setViewerRole } from "@/lib/dbUpdates";
 import { LockScreen, FacePrompt } from "@/components/LockScreen";
 import { lockReady, lockRequired, needsLock, markUnlocked, touchActive, forgetIfClosed, faceOnHere, askedAboutFace, passkeysSupported } from "@/lib/applock";
@@ -366,6 +367,7 @@ export default function AppShell({ children }) {
         {cloud && !crewView && ["owner", "manager"].includes(realRole) && settings.pullWho !== false && <WhoPullMount account={account} />}
         {cloud && ["owner", "manager"].includes(realRole) && <AccountingAuto account={account} />}
         <InstallPrompt />
+        {currentState === "on" && current && <PageTip page={current} />}
 
         <nav className="tabbar" aria-label="Pinned pages">
           {(crewView

@@ -41,7 +41,11 @@ export default function Inbox() {
   const load = useCallback(async () => {
     const r = await loadInbox(qRef.current);
     setErr(r.error || "");
-    setList(r.list);
+    // "Wants to reschedule / rebook" from replies to automatic reminders (database update 050)
+    const ids = r.list.filter((t) => t.customer_id).map((t) => t.customer_id);
+    const { data: fl } = ids.length ? await supabase.from("customers").select("id, followup_flag").in("id", ids.slice(0, 300)).not("followup_flag", "is", null) : { data: [] };
+    const flags = Object.fromEntries((fl || []).map((x) => [x.id, x.followup_flag]));
+    setList(r.list.map((t) => (flags[t.customer_id] ? { ...t, flag: flags[t.customer_id] } : t)));
   }, []);
   useEffect(() => { if (cloud) { load(); textingReady(account).then(setReady); } }, [cloud]); // eslint-disable-line react-hooks/exhaustive-deps
   // search as you type (a little after you stop)
@@ -187,6 +191,7 @@ function Row({ t, on, onOpen, onMenu, onAct }) {
             {t.urgent && <em className="ib-tag stop"><Siren size={11} /> Urgent</em>}
             {!t.urgent && t.needs_call && <em className="ib-tag call"><Phone size={11} /> Needs a call</em>}
             {t.ai_on && <em className="ib-tag ai"><Sparkles size={11} /> AI</em>}
+            {t.flag && <em className="ib-tag call">{t.flag === "reschedule" ? "Wants to reschedule" : "Wants to rebook"}</em>}
             {t.needs_reply && !t.unread && !optedOut && <em className="ib-tag">Needs reply</em>}
             <small className="ib-when">{whenShort(t.last_at)}</small>
           </div>

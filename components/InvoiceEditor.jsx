@@ -11,6 +11,7 @@ import { invoiceNote, itemDetail, paymentNote } from "@/lib/suggestions";
 import { emailStatus, sendEmail } from "@/lib/email";
 import { mailHref, smsHref } from "@/lib/sales";
 import { invoiceLink } from "@/lib/invoicePay";
+import { setInvoicePaused } from "@/lib/followups";
 import { supabase } from "@/lib/supabase";
 import { useAccount } from "@/components/AppShell";
 import { StatusPill } from "@/components/ListTools";
@@ -266,6 +267,10 @@ export default function InvoiceEditor({ id }) {
           <div className="inv-bar"><i style={{ width: `${Math.min(100, (Number(inv.amount_paid) / Math.max(1, Number(inv.total))) * 100)}%` }} /></div>
           {balance > 0 && (
             <button className="abtn" onClick={() => setPaying(true)}><Wallet size={18} /> Record a payment</button>
+          )}
+          {balance > 0 && inv.id && inv.reminders_paused !== undefined && (
+            <label className="toggle-row fu-toggle"><input type="checkbox" checked={!!inv.reminders_paused}
+              onChange={async (e) => { const v = e.target.checked; const er = await setInvoicePaused(inv.id, v); if (er) setMsg(er); else setInv((x) => ({ ...x, reminders_paused: v })); }} /> Pause automatic reminders (payment plan, dispute)</label>
           )}
         </section>
       )}

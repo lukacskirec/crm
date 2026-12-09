@@ -3692,7 +3692,7 @@ html.kb-open .chat-bar { bottom: var(--kb, 0px); }
 .bk-center { display: grid; place-items: center; padding-bottom: 40px; }
 .bk-glow { position: fixed; inset: -20% -20% auto; height: 70vh; z-index: 0; pointer-events: none;
   background: radial-gradient(40% 50% at 25% 30%, rgba(59,130,246,.35), transparent 70%), radial-gradient(40% 50% at 80% 20%, rgba(139,92,246,.3), transparent 70%); filter: blur(10px); animation: lpFloat 16s ease-in-out infinite; }
-.bk > * { position: relative; z-index: 1; }
+.bk > :not(.bk-glow):not(.bk-bar) { position: relative; z-index: 1; }
 .bk-top, .bk-steps, .bk-body { max-width: 620px; margin-left: auto; margin-right: auto; }
 .bk-top { display: flex; align-items: center; gap: 12px; animation: lpRise .7s both; }
 .bk-top h1 { margin: 0; font-size: 22px; letter-spacing: -.02em; }

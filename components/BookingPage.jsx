@@ -44,7 +44,7 @@ export function ServiceQuestions({ k, svc, pick, onPick, showPrices = true, curr
     <div className="bk-q">
       {(svc.items || []).filter((it) => it.type !== "fixed").map((it) => (
         <div key={it.id} className="bk-field">
-          <p className="bk-label">{it.label}{showPrices && it.type === "per" && Number(it.price) > 0 && <em>{money(it.price, currency)} / {it.unit || "each"}</em>}</p>
+          <p className="bk-label">{it.label}{showPrices && it.type === "per" && Number(it.price) > 0 && <em>{money(it.price, currency)} each</em>}</p>
           {it.type === "per" ? (
             <Stepper value={answers[it.id]} onChange={(v) => set(it.id, v)} max={Number(it.max) || 0} unit={it.unit} />
           ) : (

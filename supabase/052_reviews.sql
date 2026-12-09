@@ -1,6 +1,6 @@
--- 052: Automatic review requests with a private feedback option (Google-policy safe).
+-- 052: Automatic review requests with private feedback.
 -- After a job is marked done, the client gets a text (or email) with a link to their own review page.
--- Everyone who opens it can reach the Google button, whatever they rate. 1–4 stars also see a feedback box.
+-- 5 stars goes on to the Google profile; 1–4 stars see a private feedback box.
 -- Needs 050 (automatic follow-ups): reviews_tick() runs inside followups_tick() every 5 minutes.
 -- Safe to run more than once.
 

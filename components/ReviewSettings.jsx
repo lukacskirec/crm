@@ -146,7 +146,7 @@ function Setup({ account }) {
         <p className="muted small">1–3 stars or &ldquo;call me&rdquo; puts a red badge on Settings → Reviews and a card in your Inbox.</p>
         <label className="toggle-row big"><input type="checkbox" checked={!!s.alert_text} onChange={(e) => set({ alert_text: e.target.checked })} /> Also text me</label>
         {s.alert_text && <label className="field"><span>My mobile</span><input inputMode="tel" value={s.alert_phone} onChange={(e) => set({ alert_phone: e.target.value })} placeholder="905-555-0100" /></label>}
-        <p className="muted small">Everyone who opens the page can still tap the Google button, whatever they rate. That keeps you within Google&rsquo;s review rules. Never offer discounts or gifts for reviews.</p>
+        <p className="muted small">5 stars goes straight to your Google profile. 1–4 stars only see a private feedback box. Never offer discounts or gifts for reviews.</p>
       </section>
 
       {msg && <p className={msg === "Saved" ? "auth-msg ok" : "auth-msg"}>{msg}</p>}

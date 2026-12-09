@@ -1,12 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
-import { Sparkles, PhoneMissed, Hand, Play, Siren, Phone, Check, CalendarClock, ChevronRight } from "lucide-react";
-import { loadAiState, loadCalls, setAi, clearFlags, STAGES, loadBookingRequests } from "@/lib/booking";
+import { Sparkles, PhoneMissed, Hand, Play, Siren, Phone, Check } from "lucide-react";
+import { loadAiState, loadCalls, setAi, clearFlags, STAGES } from "@/lib/missedCalls";
 import { whenShort } from "@/lib/inbox";
-import { clock } from "@/lib/bookingMath";
-import { fromISO } from "@/lib/calendarMath";
 
 const p10 = (p) => String(p || "").replace(/\D/g, "").slice(-10);
 
@@ -65,17 +62,3 @@ export function AiBar({ phone, summary, onChanged }) {
   );
 }
 
-// Top of the Inbox: online booking requests waiting for a yes
-export function BookingRequestsCard() {
-  const [list, setList] = useState([]);
-  useEffect(() => { loadBookingRequests().then(setList); }, []);
-  if (!list.length) return null;
-  return (
-    <Link href="/calendar?tobook=1" className="panel aib-req">
-      <CalendarClock size={18} />
-      <span className="grow"><b>{list.length} online booking request{list.length === 1 ? "" : "s"}</b>
-        <small className="muted">{list.slice(0, 2).map((j) => `${j.customer_name} · ${j.booking.requested_on ? fromISO(j.booking.requested_on).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" }) : ""}${j.booking.requested_time ? ` ${clock(j.booking.requested_time)}` : ""}`).join(" · ")}</small></span>
-      <ChevronRight size={18} />
-    </Link>
-  );
-}

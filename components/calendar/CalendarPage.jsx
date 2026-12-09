@@ -26,8 +26,6 @@ import { confirmState, canConfirm } from "@/lib/confirmMath";
 import { loadServices } from "@/lib/quoteBuilder";
 import RainDelay from "@/components/calendar/RainDelay";
 import { loadRainLog, undoRainDelay } from "@/lib/rainDelay";
-import { loadBookingInfo } from "@/lib/booking";
-import { clock as clock12b } from "@/lib/bookingMath";
 import { rainTag, shortDay } from "@/lib/rainMath";
 
 const VIEWS = [["month", "Month"], ["week", "Week"], ["day", "Day"], ["list", "List"]];
@@ -55,7 +53,7 @@ export default function CalendarPage() {
   const [team, setTeam] = useState([]);
   const [f, setF] = useState({ crew: "", service: "", status: "" });
   const [showF, setShowF] = useState(false);
-  const [drawer, setDrawer] = useState(() => typeof window !== "undefined" && /[?&]tobook=1/.test(window.location.search));
+  const [drawer, setDrawer] = useState(false);
   const [edit, setEdit] = useState(null);
   const [msg, setMsg] = useState("");
   const [missing, setMissing] = useState(false);
@@ -94,7 +92,7 @@ export default function CalendarPage() {
     const [c, logs] = await Promise.all([loadConfirmState(r.jobs.map((j) => j.id)), loadRainLog(r.jobs.map((j) => j.id))]);
     setConfirmOn(c.ready);
     setJobs(r.jobs.map((j) => ({ ...j, ...(c.byId[j.id] || {}), schedule_log: logs[j.id] || [] })));
-    if (manager) loadUnscheduled().then(async (u) => { const b = await loadBookingInfo(u.map((j) => j.id)); setUnsched(u.map((j) => (b[j.id] ? { ...j, booking: b[j.id] } : j))); });
+    if (manager) loadUnscheduled().then(setUnsched);
   }, [range, manager]);
 
   useEffect(() => {
@@ -390,7 +388,7 @@ export default function CalendarPage() {
             {unsched.map((j) => (
               <li key={j.id} className={`cal-chip draggable${drag && drag.job.id === j.id ? " lifted" : ""}`} onPointerDown={(e) => startDrag(e, j, "book")} onClick={() => openJob(j)}
                 style={{ "--st": (JOB_STATUS_BY_KEY[j.status] || {}).hue }}>
-                <b>{j.customer_name || "Job"}</b><small>{[svcLabel(j.service), j.address].filter(Boolean).join(" · ")}</small>{j.booking && j.booking.status === "requested" && j.booking.requested_on && <em className="cal-req">Requested {dayName(j.booking.requested_on, { weekday: "short", month: "short", day: "numeric" })}{j.booking.requested_time ? ` ${clock12b(j.booking.requested_time)}` : ""}</em>}
+                <b>{j.customer_name || "Job"}</b><small>{[svcLabel(j.service), j.address].filter(Boolean).join(" · ")}</small>
               </li>
             ))}
           </ul>
@@ -550,14 +548,6 @@ function EditSheet({ job, team, manager, account, onClose, onSave, onChanged, ca
           {!confirmOn && officeSender && job.scheduled_on && <small className="muted">Send confirmation: {setupMsg("034")}</small>}
         </div>
         <RainHistory job={job} />
-        {manager && job.booking && job.booking.status === "requested" && !job.scheduled_on && job.booking.requested_on && (
-          <button className="primary-sm cal-asreq" onClick={() => {
-            const t = job.booking.requested_time || null;
-            const end = t ? fromMins(Math.min(23 * 60 + 59, mins(t) + (job.booking.minutes || 60))) : null;
-            onSave({ scheduled_on: job.booking.requested_on, start_time: t, end_time: end, end_on: null, status: "scheduled", booking: { ...job.booking, status: "booked" } });
-          }}><Check size={15} /> Book {dayName(job.booking.requested_on, { weekday: "short", month: "short", day: "numeric" })}{job.booking.requested_time ? ` at ${clock12b(job.booking.requested_time)}` : ""} as requested</button>
-        )}
-        {job.booking && job.booking.online && <BookingInfo job={job} />}
 
         {manager ? (
           <>
@@ -623,19 +613,3 @@ function RainHistory({ job }) {
   );
 }
 
-// what the client said on the booking page
-function BookingInfo({ job }) {
-  const [urls, setUrls] = useState({});
-  const photos = (job.booking && job.booking.photos) || [];
-  useEffect(() => {
-    if (!photos.length) return;
-    supabase.storage.from("booking-uploads").createSignedUrls(photos, 3600).then(({ data }) => setUrls(Object.fromEntries((data || []).filter((d) => d.signedUrl).map((d) => [d.path, d.signedUrl]))));
-  }, [job.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const timing = { asap: "ASAP", this_week: "This week", few_weeks: "Next few weeks", prices: "Just getting prices" }[job.booking.timing];
-  return (
-    <div className="cal-bookinfo">
-      <small className="muted">Booked online{timing ? ` · How soon: ${timing}` : ""}</small>
-      {photos.length > 0 && <div className="cal-bookphotos">{photos.map((p) => (urls[p] ? <a key={p} href={urls[p]} target="_blank" rel="noreferrer"><img src={urls[p]} alt="Photo from the client" /></a> : <span key={p} className="cal-bookph" />))}</div>}
-    </div>
-  );
-}

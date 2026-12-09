@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Users, X, Copy, Check, Navigation, MessageSquareQuote } from "lucide-react";
 import { distanceM, STATUS_BY_KEY } from "@/lib/statuses";
+import { copyText } from "@/lib/pricing";
 
 // "Hit the neighbors": after a sale, ring the houses around it on the map, list the doors still worth
 // knocking, and give the rep the line ("we're doing your neighbour Tuesday").
@@ -88,11 +89,10 @@ export default function NeighborMode({ map, pin, pins, serviceLabel, onClose, on
   const line = `Hi! We're doing ${serviceLabel ? `${serviceLabel.toLowerCase()} for ` : ""}${who} at ${shortAddress(pin.address)} ${whenText(pin.scheduledAt)}. Since we're already on your street, ${OFFERS.find((o) => o.key === offer).text}.`;
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(line);
+    if (await copyText(line)) {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch {}
+    }
   }
 
   function walk() {

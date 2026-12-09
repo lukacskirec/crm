@@ -1,6 +1,7 @@
 // Missed-call text-back: the parts that touch the database, Twilio and Claude. Used by voice-missed and sms-webhook.
 // Secrets: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (or TWILIO_MESSAGING_SERVICE_SID), ANTHROPIC_API_KEY,
 // optional ANTHROPIC_MODEL, SITE_URL (for the booking link, e.g. https://crm-lb-b1fc.vercel.app).
+// The booking link is the Pricing & booking page (/book/<companies.booking_slug>); ?t= fills in what the caller said.
 // deno-lint-ignore-file no-explicit-any
 import { toE164, isStop, isStart, withOptOut } from "./sms.js";
 import { MISSED_DEFAULTS, phone10, textWindow, fill, systemPrompt, parseAi, decide } from "./missed.js";
@@ -12,14 +13,17 @@ export const aiReady = () => !!env("ANTHROPIC_API_KEY");
 
 export async function loadCompany(admin: Admin, companyId: string) {
   const [{ data: st }, { data: co }] = await Promise.all([
-    admin.from("company_settings").select("booking, missed").eq("company_id", companyId).maybeSingle(),
-    admin.from("companies").select("id, name, services").eq("id", companyId).maybeSingle(),
+    admin.from("company_settings").select("pricing, missed").eq("company_id", companyId).maybeSingle(),
+    admin.from("companies").select("id, name, services, booking_slug").eq("id", companyId).maybeSingle(),
   ]);
-  const booking = (st && st.booking) || {};
+  // the booking link is the Pricing & booking page: /book/<booking_slug>
+  const pricing = (st && st.pricing) || {};
+  const bookingOn = !!(pricing.booking && pricing.booking.on && co && co.booking_slug);
+  const booking = { slug: (co && co.booking_slug) || "" };
   const missed = { ...MISSED_DEFAULTS, ...((st && st.missed) || {}) };
-  let services = (booking.services || []).map((s: any) => ({ key: s.key, label: s.label || s.key, bookable: !!s.on }));
+  let services = Object.entries(pricing.services || {}).map(([key, v]: [string, any]) => ({ key, label: (v && v.label) || key.replace(/_/g, " "), bookable: !!(v && v.on) }));
   if (!services.length) services = ((co && co.services) || []).map((k: string) => ({ key: k, label: k.replace(/_/g, " "), bookable: false }));
-  return { company: co || { name: "us" }, booking, missed, services, bookingOn: !!(booking.on && booking.slug) };
+  return { company: co || { name: "us" }, booking, missed, services, bookingOn };
 }
 
 // send one text and keep it in the Inbox

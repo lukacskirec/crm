@@ -1,4 +1,4 @@
-import BookingPage from "@/components/booking/BookingPage";
+import BookingPage from "@/components/BookingPage";
 
 export const metadata = { title: "Book online", robots: { index: false } };
 

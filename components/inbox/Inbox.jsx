@@ -9,7 +9,7 @@ import {
 import { supabase } from "@/lib/supabase";
 import { useAccount, isManager } from "@/components/AppShell";
 import ClientMessages from "@/components/ClientMessages";
-import { AiBar, BookingRequestsCard } from "@/components/inbox/AiBar";
+import { AiBar } from "@/components/inbox/AiBar";
 import { textingReady } from "@/lib/sms";
 import { ACTIVE_JOB } from "@/lib/clients";
 import { copyText } from "@/lib/copy";
@@ -92,7 +92,6 @@ export default function Inbox() {
         {counts.unread > 0 && <span className="ib-unread-pill">{counts.unread} unread</span>}
       </header>
       {ready === false && <SetupCard account={account} />}
-      <BookingRequestsCard />
       <label className="search-box ib-search">
         <Search size={17} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search names, numbers or messages" inputMode="search" aria-label="Search texts" />

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, Plus, X, Building2, ChevronRight, ChevronLeft, Trash2, Phone, Pencil, MapPin, Check, Tags, ArrowUpDown } from "lucide-react";
+import { Loader2, Plus, X, Building2, ChevronRight, ChevronLeft, Trash2, Phone, Pencil, MapPin, Check, Tags, ArrowUpDown, Upload } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
 import HubTabs from "@/components/HubTabs";
@@ -198,6 +198,7 @@ export default function CustomersPage() {
     <div className="page">
       <header className="page-top">
         <h1 className="grow">Clients</h1>
+        {canWrite && cloud && <Link href="/customers/import" className="imp-link" aria-label="Import clients"><Upload size={17} /> <span>Import</span></Link>}
         {canWrite && <button className="hub-plus" onClick={() => setAdding(true)} aria-label="Add client"><Plus size={22} /></button>}
       </header>
       <HubTabs />
@@ -236,6 +237,7 @@ export default function CustomersPage() {
             <b>No clients yet</b>
             <p className="muted small">Add your first client, or they&rsquo;ll be added automatically when you make a quote.</p>
             {canWrite && <button className="primary" onClick={() => setAdding(true)}>Add client</button>}
+            {canWrite && cloud && <Link href="/customers/import" className="ghost slim" style={{ marginTop: 8, display: "inline-flex", gap: 6, alignItems: "center" }}><Upload size={15} /> Import from Jobber or a spreadsheet</Link>}
           </div>
         </section>
       ) : (

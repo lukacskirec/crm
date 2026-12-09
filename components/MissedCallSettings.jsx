@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, PhoneMissed, Copy, Check, Trash2, Send, AlertCircle, CheckCircle2 } from "lucide-react";
 import { isManager } from "@/components/AppShell";
-import { loadBookingSettings, saveSettingsKey, loadBlocklist, addBlocked, removeBlocked, missedStatus, runMissedTest, voiceUrl } from "@/lib/booking";
+import { loadMissedSettings, saveMissedSettings, loadBlocklist, addBlocked, removeBlocked, missedStatus, runMissedTest, voiceUrl } from "@/lib/missedCalls";
 import { copyText } from "@/lib/copy";
 import { prettyPhone } from "@/lib/inbox";
 
@@ -28,11 +28,11 @@ export default function MissedCallSettings({ account }) {
   const [testMsg, setTestMsg] = useState("");
   useEffect(() => {
     if (!allowed) return;
-    loadBookingSettings(account).then((r) => {
+    loadMissedSettings(account).then((r) => {
       if (r.error) { setMsg(r.error); return; }
       const first = (account.profile && account.profile.full_name ? account.profile.full_name.split(" ")[0] : "");
       setM({ ...DEFAULTS, owner: first, ...(r.missed || {}) });
-      setBookingOn(!!(r.booking.on && r.booking.slug));
+      setBookingOn(r.bookingOn);
     });
     loadBlocklist().then(setBlock);
     missedStatus().then(setStatus);
@@ -43,7 +43,7 @@ export default function MissedCallSettings({ account }) {
   const preview = (t) => t.replace(/\{owner\}/g, m.owner || "the team").replace(/\{company\}/g, account.company.name);
   async function save() {
     setBusy(true);
-    const er = await saveSettingsKey(account, "missed", m);
+    const er = await saveMissedSettings(account, m);
     setBusy(false);
     setMsg(er || "Saved.");
   }
@@ -72,7 +72,7 @@ export default function MissedCallSettings({ account }) {
           <li>{ok(status && status.deployed)} Missed-call function {status && status.deployed ? "deployed" : "not deployed yet"}</li>
           <li>{ok(status && status.twilio)} Texting (Twilio) {status && status.twilio ? "connected" : "not connected"}</li>
           <li>{ok(status && status.ai)} AI texter {status && status.ai ? "connected" : "not connected (without it, only the first text goes out)"}</li>
-          <li>{ok(bookingOn)} Booking page {bookingOn ? "on" : "off (turn it on in Settings → Online booking, or it'll offer a call instead)"}</li>
+          <li>{ok(bookingOn)} Booking page {bookingOn ? "on (Pricing → booking link)" : "off (turn on the booking link in Pricing, or it'll offer a call instead)"}</li>
         </ul>
       </section>
 

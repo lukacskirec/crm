@@ -3620,6 +3620,7 @@ html.kb-open .chat-bar { bottom: var(--kb, 0px); }
 .ib-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .ib-row { position: relative; border-radius: 16px; overflow: hidden; }
 .ib-actions { position: absolute; inset: 0 0 0 auto; width: 216px; display: grid; grid-template-columns: repeat(3, 1fr); }
+.ib-actions:not(.show) { visibility: hidden; }
 .ib-actions > * { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11.5px; font-weight: 700; color: #fff; border: 0; text-decoration: none; }
 .ib-actions > :nth-child(1) { background: #2563eb; }
 .ib-actions > :nth-child(2) { background: #64748b; }

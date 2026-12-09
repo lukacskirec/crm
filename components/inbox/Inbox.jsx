@@ -170,7 +170,7 @@ function Row({ t, on, onOpen, onMenu, onAct }) {
   const name = t.name || (t.customer_id ? "Client" : "Unknown number");
   return (
     <li className={`ib-row${on ? " on" : ""}${t.unread ? " unread" : ""}`}>
-      <div className="ib-actions" aria-hidden={dx === 0}>
+      <div className={`ib-actions${dx ? " show" : ""}`} aria-hidden={dx === 0}>
         <button onClick={() => { setDx(0); onAct(t.unread ? "read" : "unread"); }}>{t.unread ? <MailOpen size={18} /> : <Mail size={18} />}<span>{t.unread ? "Read" : "Unread"}</span></button>
         <button onClick={() => { setDx(0); onAct(t.archived ? "unarchive" : "archive"); }}>{t.archived ? <ArchiveRestore size={18} /> : <Archive size={18} />}<span>{t.archived ? "Restore" : "Archive"}</span></button>
         {t.phone ? <a href={`tel:${String(t.phone).replace(/[^\d+]/g, "")}`} onClick={() => setDx(0)}><Phone size={18} /><span>Call</span></a> : <span />}
@@ -183,7 +183,7 @@ function Row({ t, on, onOpen, onMenu, onAct }) {
           <div className="ib-line1">
             <b className={t.customer_id ? "" : "ib-unknown"}>{name}</b>
             {optedOut && <em className="ib-tag stop"><ShieldOff size={11} /> Opted out</em>}
-            {t.needs_reply && !t.unread && <em className="ib-tag">Needs reply</em>}
+            {t.needs_reply && !t.unread && !optedOut && <em className="ib-tag">Needs reply</em>}
             <small className="ib-when">{whenShort(t.last_at)}</small>
           </div>
           {!t.customer_id && <small className="muted ib-num">{prettyPhone(t.phone)}</small>}

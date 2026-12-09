@@ -7,7 +7,7 @@ import {
   MessagesSquare, MessageCircle,
   LayoutGrid, Clock, Timer, Target, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
   ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt, Lock, Code2, Sparkles,
-  Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat, Tag,
+  Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat, Tag, ShieldCheck,
 } from "lucide-react";
 import { supabase, getAccount, setCrewPreviewMode } from "@/lib/supabase";
 import { WhoPullMount } from "@/components/whos/WhoPanels";
@@ -127,6 +127,7 @@ export default function AppShell({ children }) {
   const [open, setOpen] = useState(false);
   const [groups, setGroups] = useState({});
   const [counts, setCounts] = useState({});
+  const [isAdmin, setIsAdmin] = useState(false); // Crewly founders: show the admin link
   const [crewCalendar, setCrewCalendar] = useState(false); // Settings → Calendar → employees can see it
   const [preview, setPreviewState] = useState("");
   const [crewPreview, setCrewPreviewState] = useState(null); // owners: { id, name } while previewing as crew
@@ -219,6 +220,11 @@ export default function AppShell({ children }) {
     lockReady().then(async (ok) => { if (ok && live && (await passkeysSupported())) setAskFace(true); });
     return () => { live = false; };
   }, [lock, account]);
+
+  useEffect(() => {
+    if (!account || account.mode !== "cloud" || !account.user) return;
+    supabase.rpc("is_platform_admin").then(({ data }) => setIsAdmin(!!data), () => {});
+  }, [account]);
 
   // Little count badges in the sidebar (open quotes, active jobs, unpaid invoices).
   useEffect(() => {
@@ -362,6 +368,9 @@ export default function AppShell({ children }) {
           </nav>
 
           <div className="side-bottom">
+            {isAdmin && (
+              <Link href="/admin" className={`side-link ${pathname.startsWith("/admin") ? "on" : ""}`}><ShieldCheck size={19} /> <span>Crewly admin</span></Link>
+            )}
             <NavLink id="settings" />
             {cloud && (
               <button className="side-link" onClick={signOut}><LogOut size={19} /> <span>Sign out</span></button>

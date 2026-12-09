@@ -4023,3 +4023,49 @@ a.send-btn { display: inline-flex; align-items: center; justify-content: center;
 .lg-sec b { color: #fff; }
 .lg-foot { display: flex; justify-content: space-between; max-width: 760px; margin: 0 auto; padding: 24px clamp(18px, 5vw, 40px) calc(var(--bottom) + 30px); color: rgba(255,255,255,.45); font-size: 14px; border-top: 1px solid rgba(255,255,255,.08); }
 .afine a, .bk-powered a, .lp-foot a { color: inherit; text-decoration: underline; }
+
+/* Crewly admin */
+.adm h1 { display: flex; align-items: center; gap: 8px; }
+.adm-shield { color: #a78bfa; }
+.adm-sub { margin: -4px 0 14px; }
+.adm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.adm-stat { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 16px; border-radius: 20px; overflow: hidden; border: 1px solid rgba(255,255,255,.1); }
+.adm-stat svg { opacity: .8; margin-bottom: 4px; }
+.adm-stat b { font-size: 32px; letter-spacing: -.03em; line-height: 1; }
+.adm-stat span { font-weight: 700; font-size: 13px; color: rgba(255,255,255,.75); }
+.adm-stat em { font-style: normal; font-size: 12px; color: rgba(255,255,255,.55); }
+.adm-stat.a1 { background: linear-gradient(150deg, rgba(59,130,246,.3), rgba(59,130,246,.06)); }
+.adm-stat.a2 { background: linear-gradient(150deg, rgba(34,197,94,.28), rgba(34,197,94,.05)); }
+.adm-stat.a3 { background: linear-gradient(150deg, rgba(245,158,11,.28), rgba(245,158,11,.05)); }
+.adm-stat.a4 { background: linear-gradient(150deg, rgba(168,85,247,.3), rgba(168,85,247,.06)); }
+.adm-plans { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0 14px; }
+.adm-plans span { padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.adm-plans b { color: var(--ink); }
+.adm-search { margin-bottom: 10px; }
+.adm-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.adm-tools .segx { flex: 1; min-width: 0; overflow-x: auto; }
+.adm-tools select { height: 38px; border-radius: 11px; background: rgba(255,255,255,.08); color: var(--ink); border: 1px solid var(--line); font-weight: 700; padding: 0 8px; }
+.adm-tools select option, .adm-ctrl select option { color: #000; }
+.adm-list { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 10px; }
+.adm-co { padding: 14px; border-radius: 20px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); }
+.adm-co-top { display: flex; align-items: center; gap: 12px; }
+.adm-co-name { min-width: 0; display: flex; flex-direction: column; }
+.adm-co-name b { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 16px; }
+.adm-co-name a { color: var(--muted); text-decoration: none; display: inline-flex; align-items: center; gap: 3px; }
+.adm-tag { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800; }
+.adm-tag.founder { background: rgba(250,204,21,.18); color: #fde68a; border: 1px solid rgba(250,204,21,.4); }
+.adm-tag.dev { background: rgba(16,185,129,.16); color: #a7f3d0; border: 1px solid rgba(16,185,129,.35); }
+.adm-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; }
+.adm-dot.hot { background: #22c55e; box-shadow: 0 0 0 4px rgba(34,197,94,.2); animation: armPulse 2s infinite; }
+.adm-dot.warm { background: #f59e0b; }
+.adm-dot.cold { background: rgba(255,255,255,.2); }
+.adm-nums { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 12px 0 8px; }
+@media (max-width: 560px) { .adm-nums { grid-template-columns: repeat(3, 1fr); } }
+.adm-nums span { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border-radius: 12px; background: rgba(0,0,0,.2); font-size: 11.5px; color: var(--muted); }
+.adm-nums b { font-size: 18px; color: var(--ink); }
+.adm-meta { display: flex; gap: 6px 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.adm-ctrl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.adm-ctrl select { height: 36px; border-radius: 10px; background: rgba(255,255,255,.08); color: var(--ink); border: 1px solid var(--line); font-weight: 700; padding: 0 8px; }
+.adm-dev { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; }
+.adm-dev input { width: 17px; height: 17px; accent-color: #10b981; }
+.adm-link { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; color: #93c5fd; text-decoration: none; }

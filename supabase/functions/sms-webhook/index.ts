@@ -4,7 +4,7 @@
 // Every request is checked against Twilio's signature, so nobody else can post fake texts.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { toE164, digitsOnly, isStop, isStart, twilioSignature, safeEqual } from "../_shared/sms.js";
-import { aiReply } from "../_shared/missedRun.ts";
+import { aiReply, sendSms } from "../_shared/missedRun.ts";
 
 // let the reply go to Twilio straight away and keep working in the background
 const later = (p: Promise<unknown>) => { const rt = (globalThis as any).EdgeRuntime; if (rt && rt.waitUntil) rt.waitUntil(p); else p.catch(() => {}); };
@@ -57,6 +57,12 @@ Deno.serve(async (req) => {
     company_id: companyId, customer_id: customerId || null, direction: "in", body,
     to_phone: to, from_phone: from, status: "received", twilio_sid: params.MessageSid || null,
   });
+
+  // automatic follow-ups: C confirms an appointment, R asks to reschedule, YES wants to rebook
+  if (customerId && !isStop(body)) { // (YES is also a START word; it still counts as a yes to rebooking)
+    const { data: reply } = await admin.rpc("followup_reply", { p_company: companyId, p_customer: customerId, p_body: body });
+    if (reply) { later(sendSms(admin, { companyId, customerId, to: from, body: String(reply) }).catch(() => {})); return twiml(); }
+  }
 
   // the missed-call AI texter: STOP turns it off, anything else gets its next reply
   if (isStop(body)) {

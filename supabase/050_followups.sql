@@ -319,7 +319,8 @@ begin
       or (not coalesce((ap->>'on')::boolean, true) and fu.kind = 'appt'));
 
     -- ===== send what's due =====
-    for f in select * from followups x where x.company_id = co.company_id and x.status = 'planned' and x.due_at <= now() order by x.due_at loop
+    for f in select * from followups x where x.company_id = co.company_id and x.status = 'planned' and x.due_at <= now()
+                 and x.kind in ('quote', 'invoice', 'rebook', 'appt') order by x.due_at loop
       select * into c from customers where id = f.customer_id;
       if c.id is null or c.no_auto then update followups set status = 'skipped', reason = 'No automatic messages for this client' where id = f.id; continue; end if;
       first := coalesce(nullif(split_part(trim(coalesce(c.name, '')), ' ', 1), ''), 'there');
@@ -416,6 +417,11 @@ begin
       queued := queued + 1;
     end loop;
   end loop;
+  -- review requests (052) ride on the same 5-minute run, once that update is in
+  if to_regprocedure('public.reviews_tick(uuid)') is not null then
+    execute 'select public.reviews_tick($1)' into n using p_company;
+    queued := queued + coalesce(n, 0);
+  end if;
   return queued;
 end $$;
 revoke execute on function public.followups_tick(uuid) from public, anon, authenticated;

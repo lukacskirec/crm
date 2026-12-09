@@ -3811,3 +3811,8 @@ html.kb-open .chat-bar { bottom: var(--kb, 0px); }
 .bk-ref { font-size: 13px; }
 .bk-ref b { letter-spacing: .1em; color: #fff; }
 .pr-preview .bk-q .bk-choices button, .pr-preview .bk-q .bk-addons button { min-height: 44px; }
+.pr-turn-on { width: 100%; height: 50px; margin: 4px 0 8px; border-radius: 14px; font-weight: 800; font-size: 16px; color: #052e16;
+  background: linear-gradient(135deg, #4ade80, #22c55e); box-shadow: 0 10px 24px rgba(34,197,94,.35); }
+.pr-turn-on:active { transform: scale(.98); }
+.pr-nudge { width: 100%; margin-bottom: 10px; padding: 12px 14px; border-radius: 14px; text-align: left; font-weight: 700; color: #fde68a;
+  background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.4); }

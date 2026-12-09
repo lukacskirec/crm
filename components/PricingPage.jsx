@@ -239,6 +239,9 @@ export default function PricingPage() {
 
       {tab === "prices" && (
         <>
+          {!data.booking.on && bookable > 0 && (
+            <button className="pr-nudge" onClick={() => setTab("booking")}>Your booking link is off. Turn it on →</button>
+          )}
           <p className="muted small pr-intro">Your prices for each service. They give clients an instant price on your booking link. Turn the switch on for the services people can book online.</p>
           {canEdit && keys.some((k) => !data.services[k]) && (
             <button className="pr-setup-all" onClick={setupAll}><Sparkles size={16} /> Fill in starter prices for every service</button>
@@ -269,7 +272,11 @@ export default function PricingPage() {
               <span className="pr-url-pre">{typeof window !== "undefined" ? window.location.host : ""}/book/</span>
               <input value={data.slug} disabled={!canEdit} onChange={(e) => setData({ ...data, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })} />
             </div>
-            <div className="pr-link-btns">
+            {!data.booking.on && canEdit && (
+              <button className="pr-turn-on" onClick={() => setBooking({ on: true })}>Turn on online booking</button>
+            )}
+            {!data.booking.on && <p className="muted small">The link shows &ldquo;booking isn&rsquo;t open&rdquo; until you turn it on and save.</p>}
+            <div className="pr-link-btns" style={data.booking.on ? undefined : { opacity: 0.5 }}>
               <button className="primary slim" onClick={copy} disabled={dirty}>{copied ? <><Check size={16} /> Copied</> : <><Copy size={16} /> Copy link</>}</button>
               <button className="ghost slim" onClick={share} disabled={dirty}><Share2 size={16} /> Share</button>
               <a className={`ghost slim ${dirty ? "disabled" : ""}`} href={dirty ? undefined : link} target="_blank" rel="noreferrer"><ExternalLink size={16} /> Open</a>

@@ -2441,9 +2441,10 @@ button.cf-tag.stale { cursor: pointer; font-family: inherit; min-height: 34px; }
 /* ---------- Jobs list on phones: compact 3-line cards (components/JobsPage.jsx) ---------- */
 .jm { display: none; }
 @media (max-width: 699px) {
-  .job-list li.job { display: block; padding: 0; }
-  .job-list li.job > :not(.jm) { display: none !important; }
-  .job-list li.job.focus { padding: 0; }
+  /* only rows that have the compact card (Jobs page), not Schedule's rows */
+  .job-list li.job:has(> .jm) { display: block; padding: 0; }
+  .job-list li.job:has(> .jm) > :not(.jm) { display: none !important; }
+  .job-list li.job.focus:has(> .jm) { padding: 0; }
   .jm { display: flex; flex-direction: column; gap: 3px; padding: 11px 2px; cursor: pointer; min-width: 0; -webkit-tap-highlight-color: transparent; }
   .jm:active { background: rgba(255,255,255,.04); }
   .jm-1 { display: flex; align-items: center; gap: 8px; min-width: 0; }

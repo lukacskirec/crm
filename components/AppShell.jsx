@@ -7,7 +7,7 @@ import {
   MessagesSquare,
   LayoutGrid, Clock, Timer, Target, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
   ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt, Lock, Code2, Sparkles,
-  Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat,
+  Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat, Tag,
 } from "lucide-react";
 import { supabase, getAccount, setCrewPreviewMode } from "@/lib/supabase";
 import { WhoPullMount } from "@/components/whos/WhoPanels";
@@ -37,6 +37,7 @@ export const PAGE_ICONS = {
   jobs: Hammer,
   invoices: Receipt,
   map: MapPin,
+  pricing: Tag,
   livemap: Navigation,
   team: Users,
   chat: MessagesSquare,
@@ -48,7 +49,7 @@ export const PAGE_ICONS = {
 const GROUPS = [
   { key: "work", label: "Work", icon: Briefcase, items: ["today", "hours", "goals", "calendar", "schedule"] },
   { key: "clients", label: "Clients", icon: Contact, items: ["customers", "quotes", "jobs", "maintenance", "invoices"] },
-  { key: "sales", label: "Sales", icon: TrendingUp, items: ["map"] },
+  { key: "sales", label: "Sales", icon: TrendingUp, items: ["map", "pricing"] },
   { key: "people", label: "Team", icon: Users, items: ["livemap", "team", "chat"] },
   { key: "money", label: "Money", icon: Wallet, items: ["expenses", "finances"] },
 ];

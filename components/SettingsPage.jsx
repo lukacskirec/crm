@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat, BookOpen, PhoneMissed } from "lucide-react";
+import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat, BookOpen, PhoneMissed, Upload } from "lucide-react";
 import { PLANS, FEATURE_SWITCHES } from "@/lib/plans";
 import { SERVICES } from "@/lib/services";
 import { supabase } from "@/lib/supabase";
@@ -20,6 +20,7 @@ import ContractSettings from "@/components/ContractSettings";
 import FinanceSettings from "@/components/FinanceSettings";
 import AccountingSettings from "@/components/AccountingSettings";
 import MissedCallSettings from "@/components/MissedCallSettings";
+import ImportCenter from "@/components/ImportCenter";
 import PaymentSettings from "@/components/PaymentSettings";
 import CrewSettings from "@/components/CrewSettings";
 import SecuritySettings from "@/components/SecuritySettings";
@@ -53,6 +54,7 @@ const SECTIONS = [
   { key: "sales", group: "Business", label: "Sales follow-ups", icon: TrendingUp, color: "#f59e0b", words: "follow up reviews google review sales nudges", manager: true },
   { key: "checklists", group: "Business", label: "Job checklists", icon: ListChecks, color: "#14b8a6", words: "checklist job tasks crew", manager: true },
   { key: "tags", group: "Business", label: "Tags", icon: TagIcon, color: "#f97316", words: "tags labels clients", manager: true },
+  { key: "import", group: "Business", label: "Import", icon: Upload, color: "#0d9488", words: "import jobber housecall quickbooks spreadsheet csv excel move switch bring over invoices quotes jobs payments expenses clients customers", manager: true, cloud: true },
   { key: "templates", group: "Business", label: "Templates", icon: LayoutTemplate, color: "#0284c7", words: "templates starters quote starters", manager: true },
   { key: "setup", group: "Setup", label: "Setup & updates", icon: Wrench, color: "#78716c", words: "setup database updates ai writing email resend anthropic key connect check again" },
 ];
@@ -150,6 +152,7 @@ export default function SettingsPage() {
       contracts: <ContractSettings account={account} />,
       calendar: <CalendarSettings account={account} />,
       missed: <MissedCallSettings account={account} />,
+      import: <ImportCenter account={account} />,
       sales: <SalesSettings account={account} />,
       checklists: <ChecklistSettings account={account} />,
       tags: <TagSettings account={account} />,

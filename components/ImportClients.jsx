@@ -80,11 +80,14 @@ export default function ImportClients() {
     setErr("");
     setProgress(0);
     const ids = [];
-    const base = { company_id: account.company.id, created_by: account.user.id, lead_source: "import" };
+    // remembered as one import (database update 051) so it shows in Settings → Import and can be undone for 7 days
+    const { data: imp } = await supabase.from("imports").insert({ company_id: account.company.id, kind: "clients", source: "spreadsheet", file_name: file ? file.name : "" }).select("id").single();
+    const base = { company_id: account.company.id, created_by: account.user.id, lead_source: "import", ...(imp ? { import_id: imp.id } : {}) };
     const list = toImport.map(({ row, status, why, ...c }) => ({ ...base, ...c }));
     for (let i = 0; i < list.length; i += 200) {
       const chunk = list.slice(i, i + 200);
       let { data, error } = await supabase.from("customers").insert(chunk).select("id");
+      if (error && /import_id/.test(error.message || "")) ({ data, error } = await supabase.from("customers").insert(chunk.map(({ import_id, ...rest }) => rest)).select("id"));
       if (error && /company|extra_phones|tags|lead_source/.test(error.message || "")) {
         // older database without the newer client columns: save the basics
         ({ data, error } = await supabase.from("customers").insert(chunk.map(({ company, extra_phones, tags, lead_source, lead_source_detail, ...rest }) => rest)).select("id"));
@@ -96,6 +99,7 @@ export default function ImportClients() {
       ids.push(...(data || []).map((d) => d.id));
       setProgress(Math.round(((i + chunk.length) / list.length) * 100));
     }
+    if (imp) await supabase.from("imports").update({ counts: { added: ids.length } }).eq("id", imp.id);
     setInserted(ids);
     setBusy("");
     setStep(3);

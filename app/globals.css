@@ -4204,3 +4204,56 @@ a.send-btn { display: inline-flex; align-items: center; justify-content: center;
 .dq-done { text-align: center; padding-top: 40px; }
 .dq-done-btns { display: grid; gap: 10px; max-width: 360px; margin: 20px auto 0; }
 .dq-done-btns > * { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 50px; text-decoration: none; }
+
+/* Settings → Import */
+.ic h2 { margin: 0 0 6px; }
+.ic-grid { display: grid; gap: 8px; margin: 12px 0; }
+@media (min-width: 720px) { .ic-grid { grid-template-columns: 1fr 1fr; } }
+.ic-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--ink); text-align: left; text-decoration: none; }
+.ic-card:active { transform: scale(.99); }
+.ic-card b, .ic-card small { display: block; }
+.ic-card small { font-size: 12.5px; margin-top: 2px; }
+.ic-ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: #fff; flex: none; }
+.ic-hist { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ic-hist li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ic-hist li:last-child { border-bottom: 0; }
+.ic-hist small { display: block; font-size: 12px; margin-top: 2px; }
+.ic-head { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+.ic-head h2 { margin: 0; }
+.ic-drop { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 28px 16px; border: 2px dashed var(--line); border-radius: 16px; color: var(--ink); cursor: pointer; margin-bottom: 10px; text-align: center; }
+.ic-drop.on { border-color: var(--accent, #3b82f6); background: rgba(59,130,246,.08); }
+.ic-how { margin-top: 14px; }
+.ic-how .seg { grid-template-columns: repeat(4, 1fr); }
+.ic-how .seg button { font-size: 12.5px; height: 38px; }
+.ic-how ol { margin: 10px 0 0; padding-left: 20px; color: var(--ink); font-size: 14px; line-height: 1.45; }
+.ic-how li + li { margin-top: 4px; }
+.ic-map { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; margin: 10px 0; -webkit-overflow-scrolling: touch; }
+.ic-col { flex: 0 0 168px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: rgba(255,255,255,.03); }
+.ic-colhead { padding: 8px; background: rgba(255,255,255,.06); display: flex; flex-direction: column; gap: 6px; }
+.ic-colhead b { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.ic-colhead select { width: 100%; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: rgba(0,0,0,.25); color: var(--ink); font-size: 13px; }
+.ic-cell { padding: 6px 8px; font-size: 12.5px; color: var(--ink); border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ic-ask { padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,.05); color: var(--ink); }
+.ic-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; justify-content: center; }
+.ic-ask .ic-btns { justify-content: flex-start; }
+.ic-sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.ic-sum div { padding: 10px; border-radius: 12px; background: rgba(255,255,255,.06); text-align: center; color: var(--ink); }
+.ic-sum b { display: block; font-size: 22px; }
+.ic-sum small { font-size: 12px; opacity: .75; }
+.ic-sum .bad { background: rgba(245,158,11,.16); }
+.ic-probs { list-style: none; margin: 0 0 10px; padding: 0; max-height: 320px; overflow-y: auto; }
+.ic-probs li { border-bottom: 1px solid var(--line); padding: 8px 0; }
+.ic-prob-row { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+.ic-prob-row small { display: block; font-size: 12px; margin-top: 2px; }
+.ic-fix { display: grid; gap: 6px; padding: 8px 0 0 23px; }
+.ic-warn { color: #f59e0b; flex: none; }
+.ic-ok { color: #22c55e; }
+.ic button.link { margin: 0; padding: 0; }
+.ic-sample { margin: 10px 0 12px; display: flex; flex-direction: column; gap: 4px; }
+.ic-srow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.05); color: var(--ink); font-size: 14px; }
+.ic-srow small { display: block; font-size: 12px; margin-top: 2px; }
+.ic-srow em { font-style: normal; font-size: 12px; }
+.ic-run { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 20px 8px; text-align: center; color: var(--ink); }
+.ic-bar { width: 100%; max-width: 320px; height: 8px; border-radius: 4px; background: rgba(255,255,255,.1); overflow: hidden; }
+.ic-bar span { display: block; height: 100%; background: var(--accent, #3b82f6); transition: width .3s; }
+.ic-hist b { display: block; }

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Search, SlidersHorizontal, Info, Route, Plus, Sparkles, Layers,
   LocateFixed, X, Trash2, Phone, Clock, MapPin, LogOut, Users, LayoutGrid, Box,
-  Mail, DollarSign, CalendarClock, Wrench, User, Crosshair, CalendarCheck, FileText, Loader2, Check, UsersRound,
+  Mail, DollarSign, CalendarClock, Wrench, User, Crosshair, CalendarCheck, FileText, Loader2, Check, UsersRound, Hexagon,
 } from "lucide-react";
 import { STATUSES, STATUS_BY_KEY, RANGES, inRange, distanceM, timeAgo } from "@/lib/statuses";
 import { SERVICES, SERVICE_BY_KEY, STATUS_PATHS } from "@/lib/services";
@@ -17,6 +17,7 @@ import { supabase, getAccount } from "@/lib/supabase";
 import { syncPin } from "@/lib/booking";
 import SuggestText from "@/components/SuggestText";
 import NeighborMode from "@/components/NeighborMode";
+import { useTerritories, TerritoryLayer, DrawBar, TerritoryPanel, saveNewTerritory } from "@/components/Territories";
 import { PIN_NOTES } from "@/lib/suggestions";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
@@ -175,6 +176,39 @@ export default function DoorMap() {
   const [draft, setDraft] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [neighborId, setNeighborId] = useState(null); // "Hit the neighbors" around this pin
+  const [mapReady, setMapReady] = useState(false);
+  const [drawPts, setDrawPts] = useState(null); // territory being drawn: [[lng, lat], ...]
+  const drawRef = useRef(false);
+  const [terrVisible, setTerrVisible] = useState(true);
+  const terr = useTerritories(account);
+  useEffect(() => { drawRef.current = drawPts !== null; }, [drawPts]);
+
+  function startDrawing() {
+    setSheet(null);
+    setSelectedId(null);
+    setDrawPts([]);
+    flash("Tap the map to mark the corners of the area");
+  }
+  async function finishDrawing() {
+    const pts = drawPts || [];
+    setDrawPts(null);
+    if (pts.length < 3) return;
+    try {
+      const t = await saveNewTerritory(account, pts, terr.list.length);
+      terr.setList((l) => [...l, t]);
+      setSheet("terr");
+      flash("Territory saved. Name it and pick a rep.");
+    } catch (e) {
+      flash(/territories/.test(e.message || "") ? "Territories aren't switched on yet" : e.message);
+    }
+  }
+  function flyToTerritory(t) {
+    const map = mapRef.current;
+    if (!map || !(t.points || []).length) return;
+    const lngs = t.points.map((p) => p[0]);
+    const lats = t.points.map((p) => p[1]);
+    map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: { top: 80, bottom: 360, left: 40, right: 40 }, duration: 900 });
+  }
   const [styleMode, setStyleMode] = useState("satellite");
   const [statusFilter, setStatusFilter] = useState(ALL_STATUS_KEYS);
   const [range, setRange] = useState("all");
@@ -365,7 +399,7 @@ export default function DoorMap() {
           map.addImage(e.id, makePinImage(status, service), { pixelRatio: 2 });
         } catch {}
       });
-      map.on("load", () => geo.trigger());
+      map.on("load", () => { geo.trigger(); setMapReady(true); });
       map.on("click", (e) => onMapClick(map, e));
       map.on("mouseenter", "pins", () => (map.getCanvas().style.cursor = "pointer"));
       map.on("mouseleave", "pins", () => (map.getCanvas().style.cursor = ""));
@@ -474,6 +508,10 @@ export default function DoorMap() {
   }
 
   function onMapClick(map, e) {
+    if (drawRef.current) {
+      setDrawPts((pts) => [...(pts || []), [e.lngLat.lng, e.lngLat.lat]]);
+      return;
+    }
     const layers = ["clusters", "pins"].filter((l) => map.getLayer(l));
     const feats = map.queryRenderedFeatures(e.point, { layers });
     if (feats.length) {
@@ -786,6 +824,13 @@ export default function DoorMap() {
         );
       })()}
 
+      {mapReady && (
+        <TerritoryLayer map={mapRef.current} territories={terr.list} drawing={drawPts} visible={terrVisible} myId={account && account.user ? account.user.id : null} />
+      )}
+      {drawPts !== null && (
+        <DrawBar points={drawPts} onUndo={() => setDrawPts((p) => p.slice(0, -1))} onCancel={() => setDrawPts(null)} onFinish={finishDrawing} />
+      )}
+
       {/* Left controls */}
       <div className="stack-left">
         <button className="fab glass" onClick={() => router.push("/dashboard")} aria-label="Dashboard">
@@ -803,6 +848,11 @@ export default function DoorMap() {
         <button className="fab glass" onClick={() => setSheet(sheet === "info" ? null : "info")} aria-label="Legend">
           <Info size={22} />
         </button>
+        {account && account.mode === "cloud" && (
+          <button className={`fab glass ${sheet === "terr" ? "on" : ""}`} onClick={() => setSheet(sheet === "terr" ? null : "terr")} aria-label="Territories">
+            <Hexagon size={22} />
+          </button>
+        )}
       </div>
 
       {/* Right controls */}
@@ -1064,6 +1114,19 @@ export default function DoorMap() {
               </button>
             )}
           </div>
+        )}
+
+        {sheet === "terr" && (
+          <TerritoryPanel
+            account={account}
+            territories={terr.list}
+            pins={pins}
+            onChange={terr.setList}
+            onDraw={startDrawing}
+            onFly={(t) => { flyToTerritory(t); }}
+            visible={terrVisible}
+            onToggleVisible={() => setTerrVisible((v) => !v)}
+          />
         )}
 
         {sheet === "leads" && (

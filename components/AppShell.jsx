@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useState } from 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  MessagesSquare,
+  MessagesSquare, MessageCircle,
   LayoutGrid, Clock, Timer, Target, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
   ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt, Lock, Code2, Sparkles,
   Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat,
@@ -16,6 +16,7 @@ import { CREW_PAGES, CREW_TABS, loadCrewPerms, readCrewPreview, writeCrewPreview
 import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from "@/lib/settings";
 import { loadCounts } from "@/lib/clients";
 import { CHAT_READ } from "@/lib/teamChat";
+import { INBOX_READ } from "@/lib/inbox";
 import { accessFor, readPreview, writePreview, PLAN_BY_KEY, TOOLS } from "@/lib/plans";
 import CrewlyLogo from "@/components/CrewlyLogo";
 import InstallPrompt from "@/components/InstallPrompt";
@@ -33,6 +34,7 @@ export const PAGE_ICONS = {
   calendar: CalendarRange,
   maintenance: Repeat,
   customers: Contact,
+  inbox: MessageCircle,
   quotes: FileText,
   jobs: Hammer,
   invoices: Receipt,
@@ -47,7 +49,7 @@ export const PAGE_ICONS = {
 
 const GROUPS = [
   { key: "work", label: "Work", icon: Briefcase, items: ["today", "hours", "goals", "calendar", "schedule"] },
-  { key: "clients", label: "Clients", icon: Contact, items: ["customers", "quotes", "jobs", "maintenance", "invoices"] },
+  { key: "clients", label: "Clients", icon: Contact, items: ["customers", "inbox", "quotes", "jobs", "maintenance", "invoices"] },
   { key: "sales", label: "Sales", icon: TrendingUp, items: ["map"] },
   { key: "people", label: "Team", icon: Users, items: ["livemap", "team", "chat"] },
   { key: "money", label: "Money", icon: Wallet, items: ["expenses", "finances"] },
@@ -160,7 +162,7 @@ export default function AppShell({ children }) {
   const shownAccount = previewing ? { ...account, profile: { ...account.profile, role: "crew" }, crewPreview } : account;
   useEffect(() => { if (account && account.mode === "cloud" && realRole !== "crew") setCrewPreviewMode(previewing); }, [previewing, account, realRole]);
   useEffect(() => { if (crewView && account) loadCrewPerms(account).then(setCrewPerms); }, [crewView, account]);
-  const crewAllowed = (id) => CREW_PAGES.includes(id) || (id === "map" && crewPerms && crewPerms.door_map);
+  const crewAllowed = (id) => CREW_PAGES.includes(id) || (id === "map" && crewPerms && crewPerms.door_map) || (id === "inbox" && crewPerms && crewPerms.contact);
   useEffect(() => {
     if (!crewView || !account) return;
     const page = Object.keys(PAGES).find((k) => pathname.startsWith(PAGES[k].href));
@@ -240,7 +242,14 @@ export default function AppShell({ children }) {
       .subscribe();
     const read = () => setCounts((c) => ({ ...c, chat: 0 }));
     window.addEventListener(CHAT_READ, read);
-    return () => { supabase.removeChannel(ch); window.removeEventListener(CHAT_READ, read); };
+    // Inbox badge: recount when a client texts in, or a conversation is read
+    let t = null;
+    const recount = () => { clearTimeout(t); t = setTimeout(() => loadCounts(account).then(setCounts).catch(() => {}), 400); };
+    const sms = supabase.channel(`inbox-badge-${account.company.id}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `company_id=eq.${account.company.id}` }, recount)
+      .subscribe();
+    window.addEventListener(INBOX_READ, recount);
+    return () => { clearTimeout(t); supabase.removeChannel(ch); supabase.removeChannel(sms); window.removeEventListener(CHAT_READ, read); window.removeEventListener(INBOX_READ, recount); };
   }, [account]);
 
   useEffect(() => {
@@ -403,7 +412,7 @@ export default function AppShell({ children }) {
               <Link key={id} href={PAGES[id].href} className={`tab ${current === id ? "on" : ""}`}
                 aria-current={current === id ? "page" : undefined}>
                 <Icon size={23} strokeWidth={current === id ? 2.6 : 2} />
-                {id === "chat" && counts.chat > 0 && current !== "chat" && <em className="tab-badge" aria-label={`${counts.chat} unread`}>{counts.chat > 99 ? "99+" : counts.chat}</em>}
+                {(id === "chat" || id === "inbox") && counts[id] > 0 && current !== id && <em className="tab-badge" aria-label={`${counts[id]} unread`}>{counts[id] > 99 ? "99+" : counts[id]}</em>}
                 <span>{PAGES[id].label}</span>
               </Link>
             );

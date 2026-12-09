@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Send, ShieldCheck, ShieldOff, ShieldAlert, MessageSquare, X, AlertCircle, Check, CheckCheck } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { textingReady, sendText, loadTemplates, fillTemplate, CONSENT_HOW, consentHowLabel } from "@/lib/sms";
+import { textingReady, sendText, loadTemplates, fillTemplate, CONSENT_HOW, consentHowLabel, STARTER_TEMPLATES } from "@/lib/sms";
+import { logPhoneText, INBOX_READ } from "@/lib/inbox";
+import { smsHref } from "@/lib/sales";
 import { ACTIVE_JOB } from "@/lib/clients";
 import { setupMsg } from "@/lib/dbUpdates";
 
@@ -11,7 +13,8 @@ const day = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: "sho
 const time = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
 // Two-way texting with one client (Twilio), with CASL consent up top.
-export default function ClientMessages({ account, client, jobs, canWrite, onClientChange, onRead }) {
+// inbox: shown inside the Inbox (reply box pinned to the bottom, phone fallback when Twilio isn't connected)
+export default function ClientMessages({ account, client, jobs, canWrite, onClientChange, onRead, inbox }) {
   const cloud = account && account.mode === "cloud";
   const [ready, setReady] = useState(null);
   const [msgs, setMsgs] = useState(null);
@@ -36,6 +39,7 @@ export default function ClientMessages({ account, client, jobs, canWrite, onClie
     setMsgs(data || []);
     if ((data || []).some((m) => m.direction === "in" && !m.read_at)) {
       await supabase.rpc("mark_messages_read", { p_customer: client.id });
+      window.dispatchEvent(new Event(INBOX_READ));
       if (onRead) onRead();
     }
   }
@@ -43,7 +47,8 @@ export default function ClientMessages({ account, client, jobs, canWrite, onClie
   useEffect(() => {
     if (!cloud) { setReady(false); setMsgs([]); return; }
     textingReady(account).then(setReady);
-    loadTemplates(account).then(setTemplates);
+    // saved quick replies, plus "On my way" and "Running late" if they aren't already there
+    loadTemplates(account).then((t) => setTemplates([...t, ...STARTER_TEMPLATES.slice(0, 2).filter((s) => !t.some((x) => x.label.toLowerCase() === s.label.toLowerCase()))]));
     load();
     const ch = supabase.channel(`msgs-${client.id}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "messages", filter: `customer_id=eq.${client.id}` }, () => load())
@@ -74,6 +79,24 @@ export default function ClientMessages({ account, client, jobs, canWrite, onClie
     load();
   }
 
+  // a text that didn't go through: send it again
+  const [retrying, setRetrying] = useState(null);
+  async function retry(m) {
+    setRetrying(m.id); setErr("");
+    const res = await sendText({ customerId: client.id, body: m.body, to: m.to_phone || to, service: true });
+    setRetrying(null);
+    if (res.error) setErr(res.error); else load();
+  }
+  // Twilio not connected: open Messages on this phone with the text filled in, and keep a copy in the thread
+  async function sentFromPhone() {
+    const body = text.trim();
+    if (!body) return;
+    const er = await logPhoneText(client.id, body, to);
+    if (er) { setErr(er); return; }
+    setText(""); setService(false);
+    load();
+  }
+
   if (!cloud) {
     return (
       <section className="panel"><p className="muted">Sign in to text clients from Crewly.</p>
@@ -83,7 +106,7 @@ export default function ClientMessages({ account, client, jobs, canWrite, onClie
   }
 
   return (
-    <div className="cmsgs">
+    <div className={`cmsgs${inbox ? " inbox" : ""}`}>
       {/* consent */}
       <section className={`panel consent c-${consent}`}>
         {consent === "yes" && <ShieldCheck size={20} />}
@@ -106,9 +129,9 @@ export default function ClientMessages({ account, client, jobs, canWrite, onClie
           <AlertCircle size={18} />
           <div className="grow">
             <b>Texting from Crewly isn&rsquo;t set up yet</b>
-            <span className="muted small">Once your Twilio number is connected, texts and replies show here. For now, text from your phone.</span>
+            <span className="muted small">{inbox ? "Replies open your phone\u2019s Messages app with the text filled in, and a copy is kept here." : "Once your Twilio number is connected, texts and replies show here. For now, text from your phone."}</span>
           </div>
-          {digits && <a className="primary-sm" href={`sms:${digits}`}><MessageSquare size={16} /> Text</a>}
+          {digits && !inbox && <a className="primary-sm" href={`sms:${digits}`}><MessageSquare size={16} /> Text</a>}
         </section>
       )}
 
@@ -128,8 +151,13 @@ export default function ClientMessages({ account, client, jobs, canWrite, onClie
                   <span className="bubble-meta">
                     {time(m.created_at)}
                     {m.direction === "out" && m.sent_by_name && ` · ${m.sent_by_name}`}
-                    {m.direction === "out" && (failed ? <> · <AlertCircle size={11} /> Not delivered</> : m.status === "delivered" ? <> · <CheckCheck size={12} /></> : <> · <Check size={12} /></>)}
+                    {m.direction === "out" && (failed ? <> · <AlertCircle size={11} /> Not delivered</> : m.status === "from_phone" ? " · from phone" : m.status === "delivered" ? <> · <CheckCheck size={12} /></> : <> · <Check size={12} /></>)}
                   </span>
+                  {failed && ready && consent !== "no" && (
+                    <button type="button" className="bubble-retry" disabled={retrying === m.id} onClick={() => retry(m)}>
+                      {retrying === m.id ? <Loader2 size={13} className="spin" /> : "Tap to retry"}
+                    </button>
+                  )}
                 </div>
               </div>
             );
@@ -139,8 +167,9 @@ export default function ClientMessages({ account, client, jobs, canWrite, onClie
       </section>
 
       {/* composer */}
-      {ready && consent !== "no" && (
-        <form className="panel composer" onSubmit={send}>
+      {consent === "no" && inbox && <p className="muted small optout-note">Opted out. You can&rsquo;t text them until they text START.</p>}
+      {(ready || (inbox && ready === false)) && consent !== "no" && (
+        <form className={`panel composer${inbox ? " inbox-composer" : ""}`} onSubmit={send}>
           {templates.length > 0 && (
             <div className="tmpl-row">
               {templates.map((t) => (
@@ -160,9 +189,18 @@ export default function ClientMessages({ account, client, jobs, canWrite, onClie
           )}
           {!client.sms_intro_sent && <p className="muted small">&ldquo;Reply STOP to opt out&rdquo; is added to your first text.</p>}
           {err && <p className="auth-msg">{err}</p>}
-          <button className="primary-sm send-btn" disabled={sending || !text.trim() || !canSendNow || phones.length === 0}>
-            {sending ? <Loader2 size={16} className="spin" /> : <><Send size={16} /> Send</>}
-          </button>
+          {ready ? (
+            <button className="primary-sm send-btn" disabled={sending || !text.trim() || !canSendNow || phones.length === 0}>
+              {sending ? <Loader2 size={16} className="spin" /> : <><Send size={16} /> Send</>}
+            </button>
+          ) : (
+            <a className={`primary-sm send-btn${!text.trim() || !canSendNow || phones.length === 0 ? " disabled" : ""}`}
+              href={text.trim() && canSendNow && phones.length ? smsHref(to, text.trim()) : undefined}
+              onClick={(e) => { if (!text.trim() || !canSendNow || !phones.length) { e.preventDefault(); return; } sentFromPhone(); }}>
+              <MessageSquare size={16} /> Open in Messages
+            </a>
+          )}
+          {!canSendNow && text.trim() && <p className="muted small">No text consent on file: you can reply within 30 days of their last text, or tick &ldquo;About their booked job&rdquo;.</p>}
           {phones.length === 0 && <p className="muted small">Add a mobile number to this client to text them.</p>}
         </form>
       )}

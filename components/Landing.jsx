@@ -231,7 +231,7 @@ export default function Landing() {
 
       <footer className="lp-foot">
         <span><CrewlyLogo size={22} /> Crewly</span>
-        <span>&copy; {new Date().getFullYear()} Crewly</span>
+        <span><Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link> · &copy; {new Date().getFullYear()} Crewly</span>
       </footer>
     </div>
   );

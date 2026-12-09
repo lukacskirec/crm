@@ -196,6 +196,7 @@ export default function Login() {
                     </button>
                   )}
                   {mode === "signup" && <p className="afine">At least 8 characters.</p>}
+                  {mode === "signup" && <p className="afine">By creating an account you agree to the <a href="/terms" target="_blank" rel="noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noreferrer">Privacy Policy</a>.</p>}
                   {msg && <p className={`auth-msg ${msg.startsWith("Check your email") ? "ok" : ""}`}>{msg}</p>}
                   <button className="abtn" disabled={busy}>
                     {busy ? <Loader2 size={20} className="spin" /> : (

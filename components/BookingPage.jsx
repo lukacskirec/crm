@@ -400,7 +400,7 @@ export default function BookingPage({ slug }) {
             <button type="button" className="bk-next go" disabled={busy} onClick={submit}>{busy ? <Loader2 size={20} className="spin" /> : <>Book it <Check size={20} /></>}</button>
           )}
         </div>
-        <p className="bk-powered">Booking by <b>Crewly</b></p>
+        <p className="bk-powered">Booking by <b>Crewly</b> · <a href="/privacy" target="_blank" rel="noreferrer">Privacy</a></p>
       </footer>
     </div>
   );

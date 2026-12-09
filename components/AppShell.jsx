@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useState } from 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  MessagesSquare,
   LayoutGrid, Clock, Timer, Target, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
   ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt, Lock, Code2, Sparkles,
   Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat,
@@ -14,6 +15,7 @@ import AccountingAuto from "@/components/AccountingAuto";
 import { CREW_PAGES, CREW_TABS, loadCrewPerms, readCrewPreview, writeCrewPreview } from "@/lib/crew";
 import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from "@/lib/settings";
 import { loadCounts } from "@/lib/clients";
+import { CHAT_READ } from "@/lib/teamChat";
 import { accessFor, readPreview, writePreview, PLAN_BY_KEY, TOOLS } from "@/lib/plans";
 import CrewlyLogo from "@/components/CrewlyLogo";
 import InstallPrompt from "@/components/InstallPrompt";
@@ -37,6 +39,7 @@ export const PAGE_ICONS = {
   map: MapPin,
   livemap: Navigation,
   team: Users,
+  chat: MessagesSquare,
   expenses: ReceiptText,
   finances: PiggyBank,
   settings: Cog,
@@ -46,7 +49,7 @@ const GROUPS = [
   { key: "work", label: "Work", icon: Briefcase, items: ["today", "hours", "goals", "calendar", "schedule"] },
   { key: "clients", label: "Clients", icon: Contact, items: ["customers", "quotes", "jobs", "maintenance", "invoices"] },
   { key: "sales", label: "Sales", icon: TrendingUp, items: ["map"] },
-  { key: "people", label: "Team", icon: Users, items: ["livemap", "team"] },
+  { key: "people", label: "Team", icon: Users, items: ["livemap", "team", "chat"] },
   { key: "money", label: "Money", icon: Wallet, items: ["expenses", "finances"] },
 ];
 
@@ -226,6 +229,20 @@ export default function AppShell({ children }) {
     }
   }, [account, pathname]);
 
+  // Team chat badge: count new messages from others as they arrive, clear it once the chat is read
+  useEffect(() => {
+    if (!account || account.mode !== "cloud" || !account.company || !account.user) return;
+    const me = account.user.id;
+    const ch = supabase.channel(`chat-badge-${account.company.id}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "team_messages", filter: `company_id=eq.${account.company.id}` }, (p) => {
+        if (p.new && p.new.sender !== me && !window.location.pathname.startsWith("/chat")) setCounts((c) => ({ ...c, chat: (c.chat || 0) + 1 }));
+      })
+      .subscribe();
+    const read = () => setCounts((c) => ({ ...c, chat: 0 }));
+    window.addEventListener(CHAT_READ, read);
+    return () => { supabase.removeChannel(ch); window.removeEventListener(CHAT_READ, read); };
+  }, [account]);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => e.key === "Escape" && setOpen(false);
@@ -278,7 +295,7 @@ export default function AppShell({ children }) {
     return (
       <Link href={PAGES[id].href} className={`side-link ${nested ? "nested" : ""} ${current === id ? "on" : ""} ${st === "locked" ? "locked" : ""}`}
         aria-current={current === id ? "page" : undefined}>
-        <Icon size={19} /> <span>{id === "map" ? "Door-to-door map" : id === "team" ? "Team & invites" : PAGES[id].label}</span>
+        <Icon size={19} /> <span>{id === "map" ? "Door-to-door map" : id === "team" ? "Team & invites" : id === "chat" ? "Team chat" : PAGES[id].label}</span>
         {st === "locked" ? (
           <em className="side-lock"><Lock size={11} /> {access.needs(id).label}</em>
         ) : counts[id] > 0 && <em className="side-badge">{counts[id] > 99 ? "99+" : counts[id]}</em>}
@@ -376,6 +393,8 @@ export default function AppShell({ children }) {
               const mine = settings.bottomTabs.map((id) => (id === "customers" ? "goals" : id)).filter((id, i, l) => crewAllowed(id) && l.indexOf(id) === i);
               let base = mine.length >= 2 ? mine : CREW_TABS;
               for (const want of ["hours", "goals"]) if (!base.includes(want)) base = [base[0], want, ...base.slice(1)];
+              // Team chat always fits: it takes the last spot if the bar is full
+              if (!base.includes("chat")) base = [...base.slice(0, 4), "chat"];
               return base.slice(0, 5);
             })()
             : settings.bottomTabs).filter((id) => pageState(id) === "on").map((id) => {
@@ -384,6 +403,7 @@ export default function AppShell({ children }) {
               <Link key={id} href={PAGES[id].href} className={`tab ${current === id ? "on" : ""}`}
                 aria-current={current === id ? "page" : undefined}>
                 <Icon size={23} strokeWidth={current === id ? 2.6 : 2} />
+                {id === "chat" && counts.chat > 0 && current !== "chat" && <em className="tab-badge" aria-label={`${counts.chat} unread`}>{counts.chat > 99 ? "99+" : counts.chat}</em>}
                 <span>{PAGES[id].label}</span>
               </Link>
             );

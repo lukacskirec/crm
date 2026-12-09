@@ -7,7 +7,7 @@ import {
   Pencil, Plus, Minus, Map as MapIcon, Quote as QuoteIcon, TrendingUp, CalendarRange,
   Wallet, FileText, DoorOpen, Users, LogOut, Loader2, X, ChevronRight, Maximize2,
   ChevronDown, PiggyBank, Coins, CalendarDays, CloudSun, Sun, Moon, Cloud, CloudFog, CloudDrizzle,
-  CloudRain, CloudSnow, CloudLightning, Droplets, LocateFixed, Navigation, Target, Trophy, PanelRight, PanelLeft, Trash2, Minimize2,
+  CloudRain, CloudSnow, CloudLightning, Droplets, LocateFixed, Navigation, Target, Trophy, MessagesSquare, PanelRight, PanelLeft, Trash2, Minimize2,
 } from "lucide-react";
 import { useShell } from "@/components/AppShell";
 import { formatJobTime } from "@/components/SchedulePage";
@@ -15,6 +15,7 @@ import LiveMap from "@/components/LiveMap";
 import TimeClock from "@/components/TimeClock";
 import WhosWorking from "@/components/WhosWorking";
 import GoalsWidget from "@/components/goals/GoalsWidget";
+import ChatWidget from "@/components/chat/ChatWidget";
 import { weatherForCity, weatherForCoords, describe as describeWeather } from "@/lib/weather";
 import { supabase, getAccount } from "@/lib/supabase";
 import { quoteForDate } from "@/lib/quotes";
@@ -440,6 +441,7 @@ export default function Dashboard() {
     if (id === "jobs") router.push("/schedule");
     if (id === "goals") router.push("/goals");
     if (id === "team_goals") router.push("/team/goals");
+    if (id === "team_chat") router.push("/chat");
   }
 
   // ---------- render ----------
@@ -688,7 +690,7 @@ export default function Dashboard() {
   );
 }
 
-const TAPPABLE = ["map", "jobs", "goals", "team_goals"];
+const TAPPABLE = ["map", "jobs", "goals", "team_goals", "team_chat"];
 
 const ICONS = {
   quote: QuoteIcon,
@@ -705,6 +707,7 @@ const ICONS = {
   map: MapIcon,
   goals: Target,
   team_goals: Trophy,
+  team_chat: MessagesSquare,
 };
 
 // The key number on a minimized widget's bar.
@@ -825,6 +828,8 @@ function Widget({ id, size, collapsed, stats, now, reduce, win, profitYear, onPr
       return <GoalsWidget size={size} account={account} />;
     case "team_goals":
       return <GoalsWidget team size={size} account={account} />;
+    case "team_chat":
+      return <ChatWidget size={size} account={account} />;
     case "map":
       return (
         <div className={`mw mw-${lookOf(id, size)} mw-${size}`}>

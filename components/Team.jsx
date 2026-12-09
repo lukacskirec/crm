@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Copy, RefreshCw, Loader2, UserMinus, Check, Share2, Clock, Wallet, DollarSign, ChevronDown, Target } from "lucide-react";
 import RolePicker from "@/components/RolePicker";
+import ChatTabs from "@/components/chat/ChatTabs";
 import Link from "next/link";
 import PayRateSheet from "@/components/payroll/PayRateSheet";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
@@ -89,6 +90,7 @@ export default function Team() {
         <button className="icon-plain" onClick={() => router.push("/dashboard")} aria-label="Back"><ArrowLeft size={22} /></button>
         <h1>Team</h1>
       </header>
+      {acc.mode === "cloud" && <ChatTabs on="team" />}
 
       {acc.mode === "cloud" && (
         <div className="team-links">

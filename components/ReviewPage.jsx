@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { Loader2, Star, ExternalLink, Send, Check } from "lucide-react";
 import { loadReviewPage, submitReview, clickSite } from "@/lib/reviews";
 import { mediaUrl } from "@/lib/quoteBuilder";
+import { loadReviewReferral } from "@/lib/referrals";
+import ShareCard from "@/components/referrals/ShareCard";
 
 export default function ReviewPage({ code }) {
   const [page, setPage] = useState(undefined);
@@ -16,9 +18,11 @@ export default function ReviewPage({ code }) {
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [refCard, setRefCard] = useState(null);
   useEffect(() => {
     loadReviewPage(code).then(({ page: p }) => {
       setPage(p);
+      if (p && p.stars === 5) loadReviewReferral(code).then(setRefCard);
       if (p) { setStars(p.stars || 0); setComment(p.comment || ""); setCall(!!p.wants_call); setPhone(p.phone || ""); setSent(!!p.comment); }
     });
   }, [code]);
@@ -32,6 +36,7 @@ export default function ReviewPage({ code }) {
     setStars(n); setErr(""); setSent(false);
     const er = await submitReview(code, n);
     if (er) { setErr(er); return; }
+    if (n === 5) loadReviewReferral(code).then(setRefCard);
     // 5 stars: straight to the Google review page (the button below stays as a fallback)
     if (n === 5 && page.google) { clickSite(code, "google"); setTimeout(() => { window.location.href = page.google; }, 900); }
   }
@@ -69,6 +74,7 @@ export default function ReviewPage({ code }) {
           <p className="rvp-lead">Thank you! Taking you to Google so you can share that. It really helps a small business.</p>
           {google}
           {others.length > 0 && <div className="rvp-others">{others}</div>}
+          {refCard && refCard.ref_code && <><p className="rvp-lead rf-after">Know someone who'd like the same?</p><ShareCard refCode={refCard.ref_code} company={page.company} reward={refCard.reward} friendReward={refCard.friend_reward} compact /><a className="pt-link" href={`/my/${refCard.portal_code}`}>See your page</a></>}
           <label className="field"><span>Anything you&rsquo;d like to tell us? (optional, just for us)</span><textarea rows={3} value={comment} onChange={(e) => { setComment(e.target.value); setSent(false); }} /></label>
           {comment.trim() && (sent ? <p className="rp-ok"><Check size={15} /> Sent. Thank you!</p> : <button className="ghost slim" onClick={send} disabled={busy}>{busy ? <Loader2 size={15} className="spin" /> : <Send size={15} />} Send</button>)}
         </div>}

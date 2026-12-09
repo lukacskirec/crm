@@ -32,6 +32,7 @@ import { buildTimeline, timelineWhen } from "@/lib/timeline";
 import { loadClientConfirmations } from "@/lib/confirmations";
 import { loadClientFollowups } from "@/lib/followups";
 import ClientAuto from "@/components/ClientAuto";
+import ClientReferrals from "@/components/referrals/ClientReferrals";
 import {
   quoteView, QUOTE_VIEW, JOB_STATUS_BY_KEY, invoiceView, INVOICE_VIEW, invoiceBalance, invoiceNumber,
   canSeePrices, canManageMoney, clientStatus,
@@ -241,6 +242,7 @@ export default function ClientPage({ id }) {
           </section>
 
           {cloud && <ClientAuto client={c} canWrite={canWrite} onChange={(p) => setC((x) => ({ ...x, ...p }))} />}
+          {cloud && canWrite && <ClientReferrals account={account} client={c} />}
 
           <section className="panel">
             <h2 className="card-label">Recent activity</h2>

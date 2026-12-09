@@ -322,6 +322,12 @@ export default function PricingPage() {
               </div>
             ))}
             {canEdit && <button className="pr-add" onClick={() => setBooking({ windows: [...(data.booking.windows || []), "Evening (5–8)"] })}><Plus size={14} /> Time window</button>}
+            <label className="field" style={{ marginTop: 14 }}><span>Jobs per time window</span>
+              <select value={data.booking.perWindow || 1} disabled={!canEdit} onChange={(e) => setBooking({ perWindow: Number(e.target.value) })}>
+                {[1, 2, 3, 4, 5, 6, 8, 10].map((n) => <option key={n} value={n}>{n === 1 ? "1 job (one crew)" : `${n} jobs`}</option>)}
+              </select>
+            </label>
+            <p className="muted small">A time window shows &ldquo;Booked up&rdquo; once it has this many jobs, counting everything already on your calendar, so nobody gets double-booked. {(data.booking.windows || []).length === 0 && "With no time windows, this is jobs per day."}</p>
             <p className="muted small">Bookings show up as an approved job on the day they pick, with the client and quote made for you. You&rsquo;ll get an alert to confirm the time.</p>
           </section>
         </>

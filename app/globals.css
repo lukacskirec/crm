@@ -3818,3 +3818,8 @@ html.kb-open .chat-bar { bottom: var(--kb, 0px); }
   background: rgba(245,158,11,.12); border: 1px solid rgba(245,158,11,.4); }
 .pr-manual { margin-top: 10px; }
 .pr-manual input { width: 100%; height: 46px; padding: 0 12px; border-radius: 12px; background: rgba(0,0,0,.3); border: 1px solid rgba(96,165,250,.5); color: #fff; font-weight: 700; }
+.bk-days button.full, .bk-windows button.full { opacity: .35; text-decoration: none; cursor: not-allowed; }
+.bk-days button.full small:last-child { color: #fca5a5; }
+.bk-days button:disabled:not(.full) { opacity: .6; }
+.bk-windows button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.bk-windows button small { font-size: 11px; color: #fca5a5; font-weight: 800; }

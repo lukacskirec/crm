@@ -115,6 +115,7 @@ export default function BookingPage({ slug }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState(null);
+  const [slots, setSlots] = useState(null); // "date|window" -> full
 
   useEffect(() => {
     if (!supabase) return setPage(null);
@@ -131,6 +132,30 @@ export default function BookingPage({ slug }) {
   const tax = Math.round(subtotal * taxRate * 100) / 100;
   const days = useMemo(() => nextDays(booking), [booking]);
   const windows = booking.windows && booking.windows.length ? booking.windows : [];
+
+  async function loadSlots() {
+    if (!days.length) return;
+    const from = iso(days[0]);
+    const span = Math.round((days[days.length - 1] - days[0]) / 864e5) + 1;
+    const { data, error } = await supabase.rpc("get_booking_slots", { p_slug: slug, p_from: from, p_days: span });
+    if (error) return setSlots({});
+    const map = {};
+    for (const r of data || []) map[`${r.date}|${r.window || ""}`] = !!r.full;
+    setSlots(map);
+  }
+  useEffect(() => {
+    if (page && !page.closed) loadSlots();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, days.length]);
+  const slotFull = (d, w) => !!(slots && slots[`${d}|${w || ""}`]);
+  const dayFull = (d) => (windows.length ? windows.every((w) => slotFull(d, w)) : slotFull(d, ""));
+  // A slot someone else just took: unpick it.
+  useEffect(() => {
+    if (!slots || !date) return;
+    if (dayFull(date)) { setDate(""); setWin(""); }
+    else if (win && slotFull(date, win)) setWin("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slots]);
 
   // A choice question with nothing picked yet blocks "Next" on the details step.
   const detailsOk = chosen.every((k) => (services[k].items || []).filter((it) => it.type === "choice").every((it) => (picks[k].answers || {})[it.id]));
@@ -154,12 +179,20 @@ export default function BookingPage({ slug }) {
   async function submit() {
     setBusy(true);
     setErr("");
-    const { data, error } = await supabase.rpc("submit_booking", {
+    const { data, error } = await supabase.rpc("submit_booking_checked", {
       p_slug: slug,
       p: { ...me, date, window: win, services: chosen.map((k) => ({ key: k, answers: picks[k].answers || {}, addons: picks[k].addons || [] })) },
     });
     setBusy(false);
-    if (error) return setErr(error.message.replace(/^.*?:\s*/, ""));
+    if (error) {
+      const m = error.message || "";
+      if (/filled up|too soon|that day|pick a time|pick a day/i.test(m)) {
+        await loadSlots();
+        setDir(-1);
+        setStep(2);
+      }
+      return setErr(m.replace(/^[A-Z0-9]+:\s*/, ""));
+    }
     setDone(data);
     celebrate({ sound: false });
   }
@@ -250,15 +283,17 @@ export default function BookingPage({ slug }) {
         {step === 2 && (
           <>
             <h2>Pick a day</h2>
-            <p className="bk-sub">We&rsquo;ll text you to lock in the exact time.</p>
+            <p className="bk-sub">We&rsquo;ll text you to lock in the exact time.{!slots && " Checking what's open…"}</p>
             <div className="bk-days">
               {days.map((d) => {
                 const v = iso(d);
+                const full = dayFull(v);
                 return (
-                  <button type="button" key={v} className={date === v ? "on" : ""} onClick={() => setDate(v)}>
+                  <button type="button" key={v} className={`${date === v ? "on" : ""} ${full ? "full" : ""}`} disabled={full || !slots}
+                    onClick={() => { setDate(v); if (win && slotFull(v, win)) setWin(""); }}>
                     <small>{d.toLocaleDateString("en-CA", { weekday: "short" })}</small>
                     <b>{d.getDate()}</b>
-                    <small>{d.toLocaleDateString("en-CA", { month: "short" })}</small>
+                    <small>{full ? "Full" : d.toLocaleDateString("en-CA", { month: "short" })}</small>
                   </button>
                 );
               })}
@@ -267,9 +302,14 @@ export default function BookingPage({ slug }) {
               <>
                 <p className="bk-label" style={{ marginTop: 20 }}><Clock size={15} /> Best time</p>
                 <div className="bk-windows">
-                  {windows.map((w) => (
-                    <button type="button" key={w} className={win === w ? "on" : ""} onClick={() => setWin(w)}>{w}</button>
-                  ))}
+                  {windows.map((w) => {
+                    const full = !date || slotFull(date, w);
+                    return (
+                      <button type="button" key={w} className={`${win === w ? "on" : ""} ${date && full ? "full" : ""}`} disabled={full} onClick={() => setWin(w)}>
+                        {w}{date && full && <small>Booked up</small>}
+                      </button>
+                    );
+                  })}
                 </div>
               </>
             )}

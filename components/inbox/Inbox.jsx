@@ -4,11 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  Loader2, Search, X, ArrowLeft, Phone, Archive, ArchiveRestore, MailOpen, Mail, UserPlus, Link2, CalendarDays, MessageCircle, Copy, Check, ShieldOff, ChevronRight,
+  Loader2, Search, X, ArrowLeft, Phone, Archive, ArchiveRestore, MailOpen, Mail, UserPlus, Link2, CalendarDays, MessageCircle, Copy, Check, ShieldOff, ChevronRight, PhoneMissed, Sparkles, Siren,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAccount, isManager } from "@/components/AppShell";
 import ClientMessages from "@/components/ClientMessages";
+import { AiBar, BookingRequestsCard } from "@/components/inbox/AiBar";
 import { textingReady } from "@/lib/sms";
 import { ACTIVE_JOB } from "@/lib/clients";
 import { copyText } from "@/lib/copy";
@@ -17,7 +18,7 @@ import {
   prettyPhone, toE164, whenShort, filterThreads, preview, INBOX_READ,
 } from "@/lib/inbox";
 
-const FILTERS = [["all", "All"], ["unread", "Unread"], ["reply", "Needs reply"], ["optout", "Opted out"], ["archived", "Archived"]];
+const FILTERS = [["all", "All"], ["unread", "Unread"], ["reply", "Needs reply"], ["missed", "Missed calls"], ["optout", "Opted out"], ["archived", "Archived"]];
 const SWIPE = 216; // px of actions behind a row
 const nice = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" });
 
@@ -91,6 +92,7 @@ export default function Inbox() {
         {counts.unread > 0 && <span className="ib-unread-pill">{counts.unread} unread</span>}
       </header>
       {ready === false && <SetupCard account={account} />}
+      <BookingRequestsCard />
       <label className="search-box ib-search">
         <Search size={17} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search names, numbers or messages" inputMode="search" aria-label="Search texts" />
@@ -183,10 +185,13 @@ function Row({ t, on, onOpen, onMenu, onAct }) {
           <div className="ib-line1">
             <b className={t.customer_id ? "" : "ib-unknown"}>{name}</b>
             {optedOut && <em className="ib-tag stop"><ShieldOff size={11} /> Opted out</em>}
+            {t.urgent && <em className="ib-tag stop"><Siren size={11} /> Urgent</em>}
+            {!t.urgent && t.needs_call && <em className="ib-tag call"><Phone size={11} /> Needs a call</em>}
+            {t.ai_on && <em className="ib-tag ai"><Sparkles size={11} /> AI</em>}
             {t.needs_reply && !t.unread && !optedOut && <em className="ib-tag">Needs reply</em>}
             <small className="ib-when">{whenShort(t.last_at)}</small>
           </div>
-          {!t.customer_id && <small className="muted ib-num">{prettyPhone(t.phone)}</small>}
+          {(!t.customer_id || t.missed_at) && <small className="muted ib-num">{!t.customer_id ? prettyPhone(t.phone) : ""}{!t.customer_id && t.missed_at ? " · " : ""}{t.missed_at ? <span className="ib-missed"><PhoneMissed size={12} /> Missed call · {whenShort(t.missed_at)}</span> : null}</small>}
           <p className="ib-prev">{preview(t)}</p>
         </div>
         <ChevronRight size={16} className="ib-chev" />
@@ -238,6 +243,7 @@ function Thread({ account, threadKey, summary, wide, onBack, onChanged, onLinked
         </div>
         {phone && <a className="icon-plain ib-call" href={`tel:${String(phone).replace(/[^\d+]/g, "")}`} aria-label="Call"><Phone size={20} /></a>}
       </header>
+      {phone && <AiBar phone={phone} summary={summary} onChanged={onChanged} />}
       {next && !unknown && (
         <Link href={`/jobs/${next.id}`} className="ib-next"><CalendarDays size={15} /> Next job: {nice(next.scheduled_on)}{next.start_time ? ` · ${String(next.start_time).slice(0, 5)}` : ""}</Link>
       )}
@@ -315,7 +321,7 @@ function UnknownThread({ account, phone10, phone, canWrite, onLinked }) {
         {msgs === null ? <div className="center-pad"><Loader2 className="spin" /></div> : !msgs.length ? <p className="muted center-pad">No texts.</p> : msgs.map((m) => (
           <div key={m.id} className={`bubble ${m.direction}`}>
             <p>{m.body}</p>
-            <span className="bubble-meta">{new Date(m.created_at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</span>
+            <span className="bubble-meta">{new Date(m.created_at).toLocaleString("en-CA", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{m.ai ? " · ✨ assistant" : ""}</span>
           </div>
         ))}
       </section>

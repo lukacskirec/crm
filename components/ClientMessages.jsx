@@ -150,7 +150,8 @@ export default function ClientMessages({ account, client, jobs, canWrite, onClie
                   <p>{m.body}</p>
                   <span className="bubble-meta">
                     {time(m.created_at)}
-                    {m.direction === "out" && m.sent_by_name && ` · ${m.sent_by_name}`}
+                    {m.direction === "out" && m.ai && " · ✨ assistant"}
+                    {m.direction === "out" && m.sent_by_name && !m.ai && ` · ${m.sent_by_name}`}
                     {m.direction === "out" && (failed ? <> · <AlertCircle size={11} /> Not delivered</> : m.status === "from_phone" ? " · from phone" : m.status === "delivered" ? <> · <CheckCheck size={12} /></> : <> · <Check size={12} /></>)}
                   </span>
                   {failed && ready && consent !== "no" && (

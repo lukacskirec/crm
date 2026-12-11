@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Loader2, Gift, Check, ArrowRight } from "lucide-react";
 import { loadRefLanding, claimRef } from "@/lib/referrals";
 import { mediaUrl } from "@/lib/quoteBuilder";
+import { captureTracking } from "@/lib/adTracking";
 
 export default function RefPage({ code }) {
   const [p, setP] = useState(undefined);
@@ -12,7 +13,7 @@ export default function RefPage({ code }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [done, setDone] = useState(false);
-  useEffect(() => { loadRefLanding(code).then(({ page }) => setP(page)); }, [code]);
+  useEffect(() => { captureTracking(); loadRefLanding(code).then(({ page }) => setP(page)); }, [code]);
 
   if (p === undefined) return <div className="rp"><Loader2 className="spin" /></div>;
   if (!p || p.closed) return <div className="rp"><div className="rp-card glass"><h1>{p && p.company ? p.company : "Hi there"}</h1><p className="muted">This referral link isn&rsquo;t active anymore. You can still contact {p && p.company ? p.company : "the business"} directly.</p></div></div>;

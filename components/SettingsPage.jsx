@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat, BookOpen, PhoneMissed, BellRing, Upload, Star, Gift } from "lucide-react";
+import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat, BookOpen, PhoneMissed, BellRing, Upload, Star, Gift, Inbox as InboxIcon } from "lucide-react";
 import { PLANS, FEATURE_SWITCHES } from "@/lib/plans";
 import { SERVICES } from "@/lib/services";
 import { supabase } from "@/lib/supabase";
@@ -24,6 +24,7 @@ import FollowupSettings from "@/components/FollowupSettings";
 import ImportCenter from "@/components/ImportCenter";
 import ReviewSettings from "@/components/ReviewSettings";
 import ReferralSettings from "@/components/referrals/ReferralSettings";
+import LeadSourceSettings from "@/components/pipeline/LeadSourceSettings";
 import { needsAttention } from "@/lib/reviews";
 import PaymentSettings from "@/components/PaymentSettings";
 import CrewSettings from "@/components/CrewSettings";
@@ -55,6 +56,7 @@ const SECTIONS = [
   { key: "contracts", group: "Business", label: "Contracts", icon: FileSignature, color: "#0f766e", words: "contract agreement signature legal", manager: true },
   { key: "calendar", group: "Business", label: "Calendar & messages", icon: CalendarDays, color: "#ef4444", words: "calendar reminders booking confirmations messages texts on my way arrival window", manager: true },
   { key: "reviews", group: "Business", label: "Reviews", icon: Star, color: "#eab308", words: "reviews google review stars feedback rating reputation homestars facebook yelp ask for a review", manager: true, cloud: true },
+  { key: "leads", group: "Business", label: "Lead sources", icon: InboxIcon, color: "#0ea5e9", words: "leads website form wix wordpress squarespace webhook zapier google ads facebook ads instagram lead ads pipeline embed", manager: true, cloud: true },
   { key: "referrals", group: "Business", label: "Referrals", icon: Gift, color: "#db2777", words: "referral refer a friend rewards credit discount word of mouth client page portal share link", manager: true, cloud: true },
   { key: "followups", group: "Business", label: "Automatic follow-ups", icon: BellRing, color: "#7c3aed", words: "follow up followup reminders appointment reminder invoice overdue unpaid quote nudge rebook book again repeat seasonal gutters snow windows lawn", manager: true, cloud: true },
   { key: "missed", group: "Business", label: "Missed calls", icon: PhoneMissed, color: "#e11d48", words: "missed call text back textback ai assistant auto reply voicemail forward twilio", manager: true, cloud: true },
@@ -169,6 +171,7 @@ export default function SettingsPage() {
       import: <ImportCenter account={account} />,
       reviews: <ReviewSettings account={account} />,
       referrals: <ReferralSettings account={account} />,
+      leads: <LeadSourceSettings account={account} />,
       sales: <SalesSettings account={account} />,
       checklists: <ChecklistSettings account={account} />,
       tags: <TagSettings account={account} />,

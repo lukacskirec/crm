@@ -393,11 +393,16 @@ export default function DesignEditor({ id }) {
     }
   }
 
+  // opened from the Design Studio list (?from=list): back and delete return there instead of the client
+  const [fromList, setFromList] = useState(false);
+  useEffect(() => { setFromList(new URLSearchParams(window.location.search).get("from") === "list"); }, []);
+  const backHref = fromList ? "/designs" : design && design.customer_id ? `/customers/${design.customer_id}` : "/customers";
+
   async function removeDesign() {
     if (busy !== "armed") return setBusy("armed");
     const err = await deleteDesign(account, design);
     if (err) { setBusy(""); return setMsg(err); }
-    router.replace(design.customer_id ? `/customers/${design.customer_id}` : "/customers");
+    router.replace(backHref);
   }
 
   if (!account || (!design && !missing)) return <div className="auth"><Loader2 className="spin" /></div>;
@@ -412,7 +417,7 @@ export default function DesignEditor({ id }) {
   return (
     <div className="page dz-page">
       <header className="page-top dz-top">
-        <Link href={design.customer_id ? `/customers/${design.customer_id}` : "/customers"} className="icon-plain" aria-label="Back to client"><ArrowLeft size={22} /></Link>
+        <Link href={backHref} className="icon-plain" aria-label={fromList ? "Back to Design Studio" : "Back to client"}><ArrowLeft size={22} /></Link>
         <input className="dz-name grow" value={design.name} onChange={(e) => setDesign((d) => ({ ...d, name: e.target.value }))} disabled={!canWrite} aria-label="Design name" />
         <span className={`dz-save ${saveState}`}>{saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}</span>
       </header>

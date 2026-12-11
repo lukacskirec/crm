@@ -66,7 +66,7 @@ export default function DesignsSection({ account, client, properties, canWrite }
   );
 }
 
-function NewDesignSheet({ account, client, properties, onClose }) {
+export function NewDesignSheet({ account, client, properties, onClose, onBack, from }) {
   const router = useRouter();
   const sites = [
     ...properties.map((p) => ({ id: p.id, label: p.label || p.address || "Job site", address: p.address, lat: p.lat, lng: p.lng })),
@@ -83,7 +83,7 @@ function NewDesignSheet({ account, client, properties, onClose }) {
     const d = await createDesign(account, {
       customer_id: client.id, property_id: site ? site.id : null, name: name.trim() || "Sprinkler layout", base, data: blankData(),
     });
-    router.push(`/designs/${d.id}`);
+    router.push(`/designs/${d.id}${from ? `?from=${from}` : ""}`);
   }
 
   async function fromPhoto(e) {
@@ -109,6 +109,7 @@ function NewDesignSheet({ account, client, properties, onClose }) {
         <div className="grab" />
         <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
         <h2>New sprinkler layout</h2>
+        {onBack && <p className="muted small dz-for">For <b>{client.name}</b> · <button type="button" className="link" onClick={onBack}>Change client</button></p>}
         <label className="field"><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></label>
         {sites.length > 0 && (
           <div className="field"><span>Job site</span>

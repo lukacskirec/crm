@@ -7,7 +7,7 @@ import {
   MessagesSquare, MessageCircle,
   LayoutGrid, Clock, Timer, Target, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
   ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt, Lock, Code2, Sparkles,
-  Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat, Tag, ShieldCheck, Lightbulb, Columns3,
+  Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat, Tag, ShieldCheck, Lightbulb, Columns3, PencilRuler,
 } from "lucide-react";
 import { supabase, getAccount, setCrewPreviewMode } from "@/lib/supabase";
 import OfflineManager from "@/components/offline/OfflineManager";
@@ -45,6 +45,7 @@ export const PAGE_ICONS = {
   pipeline: Columns3,
   map: MapPin,
   pricing: Tag,
+  designs: PencilRuler,
   lights: Lightbulb,
   livemap: Navigation,
   team: Users,
@@ -57,7 +58,7 @@ export const PAGE_ICONS = {
 const GROUPS = [
   { key: "work", label: "Work", icon: Briefcase, items: ["today", "hours", "goals", "calendar", "schedule"] },
   { key: "clients", label: "Clients", icon: Contact, items: ["customers", "inbox", "quotes", "jobs", "maintenance", "invoices"] },
-  { key: "sales", label: "Sales", icon: TrendingUp, items: ["pipeline", "map", "pricing", "lights"] },
+  { key: "sales", label: "Sales", icon: TrendingUp, items: ["pipeline", "map", "pricing", "designs", "lights"] },
   { key: "people", label: "Team", icon: Users, items: ["livemap", "team", "chat"] },
   { key: "money", label: "Money", icon: Wallet, items: ["expenses", "finances"] },
 ];
@@ -330,7 +331,7 @@ export default function AppShell({ children }) {
   const pageState = (id) => access.state(id);
   // can this person open that page? (the guided tour skips steps for pages they can't use)
   const canSee = (id) => !!PAGES[id] && pageState(id) === "on" && (!crewView || crewAllowed(id))
-    && !(id === "finances" && !isManager(account)) && !(id === "calendar" && !isManager(account) && !crewCalendar && !crewView);
+    && !(id === "finances" && !isManager(account)) && !(id === "designs" && !canWriteWork(account)) && !(id === "calendar" && !isManager(account) && !crewCalendar && !crewView);
   const currentState = current ? pageState(current) : "on";
 
   const NavLink = ({ id, nested }) => {
@@ -339,6 +340,7 @@ export default function AppShell({ children }) {
     if (st === "hidden") return null;
     if (crewView && !crewAllowed(id)) return null;
     if (id === "finances" && !isManager(account)) return null;
+    if (id === "designs" && !canWriteWork(account)) return null;
     if (id === "calendar" && !isManager(account) && !crewCalendar && !crewView) return null;
     return (
       <Link href={PAGES[id].href} data-tour={`nav-${id}`} className={`side-link ${nested ? "nested" : ""} ${current === id ? "on" : ""} ${st === "locked" ? "locked" : ""}`}

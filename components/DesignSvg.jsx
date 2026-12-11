@@ -1,9 +1,10 @@
 import { sprayPath, pipeKind } from "@/lib/designs";
+import { joints } from "@/lib/designGeo";
 
 // The drawing on top of the photo. k = size of one marker unit in image pixels
 // (on screen it's 1/zoom so markers stay the same size; when exporting it scales with the image).
 // focusZone (client page): that zone stands out, the others fade.
-export default function DesignSvg({ data, base, k = 1, selected, draft, draftKind = "lateral", interactive = false, focusZone = null }) {
+export default function DesignSvg({ data, base, k = 1, selected, draft, draftKind = "lateral", draftSnaps = [], snap = null, interactive = false, editing = false, focusZone = null }) {
   const zones = Object.fromEntries((data.zones || []).map((z) => [z.id, z]));
   const col = (zid) => (zones[zid] ? zones[zid].color : "#94a3b8");
   const sel = (kind, id) => selected && selected.kind === kind && selected.id === id;
@@ -28,7 +29,18 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
       {draft && draft.length > 0 && (
         <polyline points={draft.map((q) => q.join(",")).join(" ")} fill="none" stroke="#fff" strokeWidth={(draftKind === "main" ? 6 : 3) * k} strokeDasharray={`${8 * k} ${6 * k}`} strokeLinecap="round" />
       )}
-      {draft && draft.map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={4 * k} fill="#fff" />)}
+      {draft && draft.map((q, i) => draftSnaps[i]
+        ? <circle key={i} cx={q[0]} cy={q[1]} r={6 * k} fill="#22c55e" stroke="#fff" strokeWidth={2 * k} />
+        : <circle key={i} cx={q[0]} cy={q[1]} r={4 * k} fill="#fff" />)}
+
+      {/* joints: where a lateral branches off a line (tee) or a head sits on one */}
+      {joints(data).filter((j) => j.kind === "tee").map((j) => (j.id.endsWith(":on")
+        // a head on a line: a ring around the head
+        ? <circle key={j.id} cx={j.x} cy={j.y} r={12.5 * k} fill="#0f172a" stroke="#fbbf24" strokeWidth={2.5 * k} style={{ pointerEvents: "none" }} />
+        : <g key={j.id} style={{ pointerEvents: "none" }}>
+          <circle cx={j.x} cy={j.y} r={6.5 * k} fill="#0f172a" stroke="#fff" strokeWidth={2 * k} />
+          <circle cx={j.x} cy={j.y} r={2.2 * k} fill="#fbbf24" />
+        </g>))}
 
       {/* spray areas */}
       {(data.heads || []).filter((h) => h.type !== "drip").map((h) => (
@@ -92,6 +104,19 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
           </g>
         );
       })}
+      {/* the selected pipe's points: drag to reshape (joined ends are fixed to what they're joined to) */}
+      {editing && selected && selected.kind === "pipe" && (data.pipes || []).filter((p) => p.id === selected.id).map((p) => p.pts.map((q, i) => {
+        const fixed = (i === 0 && p.from) || (i === p.pts.length - 1 && p.to);
+        return fixed ? null : <circle key={`v${i}`} cx={q[0]} cy={q[1]} r={7 * k} fill="#fff" stroke="#0f172a" strokeWidth={2.5 * k} className="dz-vertex" />;
+      }))}
+
+      {/* what a tap here would join: highlighted while drawing a pipe or placing a head */}
+      {snap && (
+        <g style={{ pointerEvents: "none" }} className="dz-snap">
+          <circle cx={snap.x} cy={snap.y} r={14 * k} fill="rgba(34,197,94,.25)" stroke="#22c55e" strokeWidth={3 * k} />
+          <circle cx={snap.x} cy={snap.y} r={3 * k} fill="#22c55e" />
+        </g>
+      )}
     </svg>
   );
 }

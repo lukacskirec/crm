@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, X, Camera, Satellite, Droplets, ChevronRight } from "lucide-react";
 import DesignSvg from "@/components/DesignSvg";
+import useKeyboardFit from "@/lib/useKeyboardFit";
+import SatelliteFramer from "@/components/designs/SatelliteFramer";
 import {
   listDesigns, createDesign, blankData, photoBase, satelliteBase, geocodeAddress, hasMapbox, baseImageUrl, countDesign,
 } from "@/lib/designs";
@@ -74,10 +76,12 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
   ];
   const [name, setName] = useState("Sprinkler layout");
   const [site, setSite] = useState(sites[0] || null);
-  const [zoom, setZoom] = useState(19.5);
+  const [framing, setFraming] = useState(null); // { lng, lat } while picking the view
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const file = useRef(null);
+  const kbFit = useKeyboardFit();
+  const downOnBg = useRef(false);
 
   async function make(base) {
     const d = await createDesign(account, {
@@ -99,12 +103,13 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
     try {
       const at = site && site.lat && site.lng ? { lat: site.lat, lng: site.lng } : await geocodeAddress(site && site.address);
       if (!at) { setErr("Couldn't find that address on the map. Check the job site address, or use a photo."); setBusy(""); return; }
-      await make(satelliteBase(at.lng, at.lat, zoom));
-    } catch (x) { setErr(x.message || "Couldn't make the design."); setBusy(""); }
+      setFraming(at); setBusy("");
+    } catch (x) { setErr(x.message || "Couldn't find that address."); setBusy(""); }
   }
 
   return (
-    <div className="dash-overlay" onClick={onClose}>
+    <div className="dash-overlay" style={kbFit} onPointerDown={(e) => { downOnBg.current = e.target === e.currentTarget; }}
+      onClick={(e) => { if (e.target === e.currentTarget && downOnBg.current) onClose(); }}>
       <div className="dash-sheet glass" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="New layout">
         <div className="grab" />
         <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
@@ -127,21 +132,13 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
           </button>
           <button type="button" className="dz-opt" onClick={fromSatellite} disabled={!!busy || !hasMapbox() || !site || !site.address}>
             {busy === "sat" ? <Loader2 size={22} className="spin" /> : <Satellite size={22} />}
-            <b>Satellite view</b><span>{!site || !site.address ? "Needs a job site address" : "From the map, with real distances in feet"}</span>
+            <b>Satellite view</b><span>{!site || !site.address ? "Needs a job site address" : "Fit the whole property, with real distances in feet"}</span>
           </button>
         </div>
-        {site && site.address && hasMapbox() && (
-          <div className="field"><span>Satellite view size</span>
-            <div className="lead-chips">
-              {[[18.5, "Big lot (~320 ft)"], [19.5, "Normal (~160 ft)"], [20.5, "Small yard (~80 ft)"]].map(([z, l]) => (
-                <button type="button" key={z} className={zoom === z ? "on" : ""} onClick={() => setZoom(z)}>{l}</button>
-              ))}
-            </div>
-          </div>
-        )}
         <input ref={file} type="file" accept="image/*" hidden onChange={fromPhoto} />
         {err && <p className="auth-msg">{err}</p>}
       </div>
+      {framing && <SatelliteFramer at={framing} onClose={() => setFraming(null)} onUse={(v) => make(satelliteBase(v.lng, v.lat, v.zoom))} />}
     </div>
   );
 }

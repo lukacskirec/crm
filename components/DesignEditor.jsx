@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 import DesignSvg from "@/components/DesignSvg";
+import { hitTest, project, resolve, toLink } from "@/lib/designGeo";
 import {
   HEAD_TYPES, PART_TYPES, PIPE_KINDS, pipeKind, ZONE_COLORS, uid, blankData, defaultRadius, pxToFt, countDesign, pipeLength,
   getDesign, saveDesign, deleteDesign, baseImageUrl,
@@ -34,6 +35,12 @@ const TOOLS = [
 ];
 const ARCS = [90, 180, 270, 360];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+// finger-sized tap targets, in screen pixels (divided by the zoom to get picture pixels)
+const TAP = 22;        // a head or part
+const PIPE_TAP = 16;   // a pipe
+const SNAP = 18;       // joining a new pipe or head onto a line
+const PULL_OFF = 44;   // drag a head on a line this far away from it to pull it off
+const POINT_BIAS = 5;  // heads and parts win over a line this much closer (they sit on top of lines)
 
 export default function DesignEditor({ id }) {
   const account = useAccount();
@@ -49,6 +56,8 @@ export default function DesignEditor({ id }) {
   const [zoneId, setZoneId] = useState(null);
   const [selected, setSelected] = useState(null);
   const [draft, setDraft] = useState(null); // pipe being drawn
+  const [draftSnaps, setDraftSnaps] = useState([]); // what each draft point is joined to (or null)
+  const [snap, setSnap] = useState(null); // highlight: what a tap here would join
   const [pipeKindNow, setPipeKindNow] = useState("lateral"); // main line or lateral, for the pipe being drawn
   const [view, setView] = useState({ s: 1, tx: 0, ty: 0 });
   const [saveState, setSaveState] = useState("saved");
@@ -112,7 +121,7 @@ export default function DesignEditor({ id }) {
   const change = (fn, remember = true) => {
     setDesign((d) => {
       if (remember) history.current = [...history.current.slice(-49), d.data];
-      return { ...d, data: fn(d.data) };
+      return { ...d, data: resolve(fn(d.data)) };
     });
   };
   const undo = () => {
@@ -140,12 +149,24 @@ export default function DesignEditor({ id }) {
   };
 
   // ---------- placing ----------
+  // what a tap at (wx, wy) would join in the current tool (null = nothing nearby)
+  function snapAt(wx, wy) {
+    const s = viewRef.current.s;
+    if (mode === "pipe") return hitTest(design.data, wx, wy, TAP / s, SNAP / s, { bias: POINT_BIAS / s });
+    if (HEAD_TYPES[mode]) return hitTest(design.data, wx, wy, 0, SNAP / s, { kinds: ["pipe"] });
+    return null;
+  }
+
   function place(wx, wy) {
     const base = design.base;
     if (wx < 0 || wy < 0 || wx > base.w || wy > base.h) return;
     const zone = zoneId || (design.data.zones[0] && design.data.zones[0].id) || null;
     if (HEAD_TYPES[mode]) {
-      const h = { id: uid(), type: mode, x: wx, y: wy, r: defaultRadius(mode, base), arc: mode === "drip" ? 360 : 180, rot: 0, zone };
+      // tapped on (or right by) a main line or lateral: the head goes on the line, joined to it
+      const on = snapAt(wx, wy);
+      const line = on && design.data.pipes.find((p) => p.id === on.id);
+      const h = { id: uid(), type: mode, x: on ? on.x : wx, y: on ? on.y : wy, r: defaultRadius(mode, base), arc: mode === "drip" ? 360 : 180, rot: 0,
+        zone: line && line.kind !== "main" && line.zone ? line.zone : zone, ...(on ? { on: { id: on.id, t: on.t } } : {}) };
       change((d) => ({ ...d, heads: [...d.heads, h] }));
       setSelected({ kind: "head", id: h.id });
     } else if (PART_TYPES[mode]) {
@@ -153,7 +174,10 @@ export default function DesignEditor({ id }) {
       change((d) => ({ ...d, parts: [...d.parts, p] }));
       setSelected({ kind: "part", id: p.id });
     } else if (mode === "pipe") {
-      setDraft((pts) => [...(pts || []), [wx, wy]]);
+      // snaps onto a head, part, main line or lateral nearby, and remembers it so the ends stay joined
+      const hit = snapAt(wx, wy);
+      setDraft((pts) => [...(pts || []), hit ? [hit.x, hit.y] : [wx, wy]]);
+      setDraftSnaps((l) => [...l, hit]);
     }
   }
 
@@ -164,16 +188,26 @@ export default function DesignEditor({ id }) {
     if (pipe) setPipeKindNow(key.slice(5));
     setMode(pipe ? "pipe" : key);
     setDraft(pipe ? [] : null);
+    if (pipe) setSelected(null); // drawing a pipe: the last thing's settings get out of the way
+    setDraftSnaps([]);
+    setSnap(null);
   }
 
   function finishPipe() {
     if (draft && draft.length >= 2) {
       // main lines run from the water source to the valves, so they don't belong to a zone
-      const p = { id: uid(), kind: pipeKindNow, zone: pipeKindNow === "main" ? null : zoneId, pts: draft };
+      const from = toLink(draftSnaps[0]);
+      const to = toLink(draftSnaps[draft.length - 1]);
+      // a lateral that starts on a zoned lateral takes its zone
+      const parent = from && from.kind === "pipe" ? design.data.pipes.find((x) => x.id === from.id) : null;
+      const zone = pipeKindNow === "main" ? null : parent && parent.kind !== "main" && parent.zone ? parent.zone : zoneId;
+      const p = { id: uid(), kind: pipeKindNow, zone, pts: draft, ...(from ? { from } : {}), ...(to ? { to } : {}) };
       change((d) => ({ ...d, pipes: [...d.pipes, p] }));
       setSelected({ kind: "pipe", id: p.id });
     }
     setDraft(mode === "pipe" ? [] : null);
+    setDraftSnaps([]);
+    setSnap(null);
   }
 
   // ---------- pointer gestures: tap to place, drag to move, one finger pans, two fingers zoom ----------
@@ -192,22 +226,53 @@ export default function DesignEditor({ id }) {
       };
       return;
     }
-    const hit = e.target.closest && e.target.closest("[data-kind]");
-    const target = hit ? { kind: hit.getAttribute("data-kind"), id: hit.getAttribute("data-id") } : null;
     const [wx, wy] = toWorld(e.clientX, e.clientY);
-    if (target && canWrite && mode === "move" && target.kind !== "pipe") {
-      const list = target.kind === "head" ? design.data.heads : design.data.parts;
-      const item = list.find((x) => x.id === target.id);
-      history.current = [...history.current.slice(-49), design.data];
-      gesture.current = { type: "drag", target, start: [wx, wy], orig: [item.x, item.y], moved: false, sx: e.clientX, sy: e.clientY };
-      setSelected(target);
+    const s = viewRef.current.s;
+    // a point of the selected pipe: drag it to reshape the pipe (joined ends follow what they're joined to)
+    const selPipe = selected && selected.kind === "pipe" && canWrite && mode !== "pipe" ? design.data.pipes.find((p) => p.id === selected.id) : null;
+    if (selPipe) {
+      // the nearest movable point within reach (ends joined to something stay put)
+      let i = -1;
+      selPipe.pts.forEach((q, j) => {
+        if ((j === 0 && selPipe.from) || (j === selPipe.pts.length - 1 && selPipe.to)) return;
+        const d = Math.hypot(q[0] - wx, q[1] - wy);
+        if (d <= TAP / s && (i < 0 || d < Math.hypot(selPipe.pts[i][0] - wx, selPipe.pts[i][1] - wy))) i = j;
+      });
+      if (i >= 0) {
+        history.current = [...history.current.slice(-49), design.data];
+        gesture.current = { type: "vertex", id: selPipe.id, i, moved: false, sx: e.clientX, sy: e.clientY };
+        return;
+      }
+    }
+    // a head or part under the finger (finger-sized, whatever the zoom): tap to edit it, drag to move it.
+    // With the pipe tool a tap on one joins the pipe to it instead.
+    const nearest = mode === "pipe" ? null : hitTest(design.data, wx, wy, TAP / s, PIPE_TAP / s, { bias: POINT_BIAS / s, kinds: HEAD_TYPES[mode] ? ["head", "part"] : ["head", "part", "pipe"] });
+    const thing = nearest && nearest.kind !== "pipe" ? nearest : null;
+    if (thing) {
+      const target = { kind: thing.kind, id: thing.id };
+      if (canWrite) {
+        const item = (thing.kind === "head" ? design.data.heads : design.data.parts).find((x) => x.id === thing.id);
+        history.current = [...history.current.slice(-49), design.data];
+        gesture.current = { type: "drag", target, start: [wx, wy], orig: [item.x, item.y], moved: false, sx: e.clientX, sy: e.clientY };
+      } else gesture.current = { type: "tap", target, sx: e.clientX, sy: e.clientY, v0: { ...viewRef.current }, moved: false };
       return;
     }
+    // a pipe: tap to edit it, except with a head tool (the head goes on the line) or the pipe tool (joins it)
+    const target = nearest && nearest.kind === "pipe" ? { kind: "pipe", id: nearest.id } : null;
+    if (canWrite && (mode === "pipe" || HEAD_TYPES[mode])) setSnap(snapAt(wx, wy));
     gesture.current = { type: "tap", target, sx: e.clientX, sy: e.clientY, v0: { ...viewRef.current }, moved: false };
   }
 
   function onPointerMove(e) {
-    if (!pointers.current.has(e.pointerId)) return;
+    // mouse hovering (no button down): show what a click would join
+    if (!pointers.current.has(e.pointerId)) {
+      if (e.pointerType === "mouse" && design && canWrite && (mode === "pipe" || HEAD_TYPES[mode]) && stage.current) {
+        const [wx, wy] = toWorld(e.clientX, e.clientY);
+        const h = snapAt(wx, wy);
+        setSnap((o) => (o && h && o.id === h.id && Math.abs(o.x - h.x) < 0.5 && Math.abs(o.y - h.y) < 0.5) || (!o && !h) ? o : h);
+      }
+      return;
+    }
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const g = gesture.current;
     if (!g) return;
@@ -223,12 +288,41 @@ export default function DesignEditor({ id }) {
       return;
     }
     if (g.type === "drag") {
-      if (Math.hypot(e.clientX - g.sx, e.clientY - g.sy) > 3) g.moved = true;
+      if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) <= 6) return; // still a tap
+      g.moved = true;
       const [wx, wy] = toWorld(e.clientX, e.clientY);
       const nx = clamp(g.orig[0] + wx - g.start[0], 0, design.base.w);
       const ny = clamp(g.orig[1] + wy - g.start[1], 0, design.base.h);
-      const key = g.target.kind === "head" ? "heads" : "parts";
-      setDesign((dd) => ({ ...dd, data: { ...dd.data, [key]: dd.data[key].map((x) => (x.id === g.target.id ? { ...x, x: nx, y: ny } : x)) } }));
+      const s = viewRef.current.s;
+      setDesign((dd) => {
+        let data = dd.data;
+        if (g.target.kind === "head") {
+          data = { ...data, heads: data.heads.map((h) => {
+            if (h.id !== g.target.id) return h;
+            // a head on a line slides along it, and comes off if pulled well away
+            const line = h.on && data.pipes.find((p) => p.id === h.on.id);
+            if (line) {
+              const q = project(line.pts, nx, ny);
+              if (q && q.d <= PULL_OFF / s) return { ...h, x: q.x, y: q.y, on: { id: line.id, t: q.t } };
+              const { on, ...rest } = h; // eslint-disable-line no-unused-vars
+              return { ...rest, x: nx, y: ny };
+            }
+            return { ...h, x: nx, y: ny };
+          }) };
+        } else {
+          data = { ...data, parts: data.parts.map((x) => (x.id === g.target.id ? { ...x, x: nx, y: ny } : x)) };
+        }
+        return { ...dd, data: resolve(data) };
+      });
+      return;
+    }
+    if (g.type === "vertex") {
+      if (!g.moved && Math.hypot(e.clientX - g.sx, e.clientY - g.sy) <= 4) return;
+      g.moved = true;
+      const [wx, wy] = toWorld(e.clientX, e.clientY);
+      const x = clamp(wx, 0, design.base.w);
+      const y = clamp(wy, 0, design.base.h);
+      setDesign((dd) => ({ ...dd, data: resolve({ ...dd.data, pipes: dd.data.pipes.map((p) => (p.id === g.id ? { ...p, pts: p.pts.map((q, j) => (j === g.i ? [x, y] : q)) } : p)) }) }));
       return;
     }
     if (g.type === "tap") {
@@ -248,7 +342,23 @@ export default function DesignEditor({ id }) {
       else gesture.current = { type: "idle" };
       return;
     }
-    if (g.type === "drag" && !g.moved) history.current.pop(); // just a tap on it: nothing changed
+    if (g.type === "vertex" && !g.moved) history.current.pop();
+    if (g.type === "drag" && !g.moved) { history.current.pop(); setSelected(g.target); } // a tap on it: edit it
+    if (g.type === "drag" && g.moved) {
+      setSelected(g.target);
+      // a head dropped right on a line (and not already on one) joins it
+      if (g.target.kind === "head") {
+        setDesign((dd) => {
+          const h = dd.data.heads.find((x) => x.id === g.target.id);
+          // only a loose head: one that's already the end of a pipe stays as it is
+          if (!h || h.on || dd.data.pipes.some((q) => (q.from && q.from.id === h.id) || (q.to && q.to.id === h.id))) return dd;
+          const on = hitTest(dd.data, h.x, h.y, 0, SNAP / viewRef.current.s, { kinds: ["pipe"] });
+          if (!on) return dd;
+          return { ...dd, data: resolve({ ...dd.data, heads: dd.data.heads.map((x) => (x.id === h.id ? { ...x, x: on.x, y: on.y, on: { id: on.id, t: on.t } } : x)) }) };
+        });
+      }
+    }
+    if (e.pointerType !== "mouse") setSnap(null);
     if (g.type === "tap" && !g.moved) {
       if (g.target) setSelected(g.target);
       else if (mode === "move" || !canWrite) setSelected(null);
@@ -280,7 +390,8 @@ export default function DesignEditor({ id }) {
     change((d) => ({ ...d, [listKey]: d[listKey].map((x) => (x.id === selected.id ? { ...x, ...patch } : x)) }), remember);
   const deleteSel = () => { change((d) => ({ ...d, [listKey]: d[listKey].filter((x) => x.id !== selected.id) })); setSelected(null); };
   const duplicateSel = () => {
-    const copy = { ...sel, id: uid(), x: (sel.x || 0) + 30, y: (sel.y || 0) + 30 };
+    const { on, ...rest } = sel; // eslint-disable-line no-unused-vars
+    const copy = { ...rest, id: uid(), x: (sel.x || 0) + 30, y: (sel.y || 0) + 30 }; // the copy isn't joined to anything
     change((d) => ({ ...d, [listKey]: [...d[listKey], copy] }));
     setSelected({ kind: selected.kind, id: copy.id });
   };
@@ -410,6 +521,16 @@ export default function DesignEditor({ id }) {
 
   const counts = countDesign(design.data, design.base);
   const k = 1 / view.s;
+  // "Joined to the main line" etc. for the selected pipe or head
+  const nameOf = (l) => {
+    if (!l) return "";
+    if (l.kind === "pipe") { const p = design.data.pipes.find((x) => x.id === l.id); return p && p.kind === "main" ? "the main line" : "a lateral"; }
+    if (l.kind === "head") { const h = design.data.heads.find((x) => x.id === l.id); return h ? `a ${HEAD_TYPES[h.type].label.toLowerCase()}` : "a head"; }
+    const p = design.data.parts.find((x) => x.id === l.id); return p ? `the ${PART_TYPES[p.type].label.toLowerCase()}` : "a part";
+  };
+  const joinNote = !sel ? "" : selected.kind === "head" && sel.on ? `On ${nameOf({ kind: "pipe", id: sel.on.id })}. Drag it along the line, or pull it away to take it off.`
+    : selected.kind === "pipe" && (sel.from || sel.to) ? [sel.from && `Starts at ${nameOf(sel.from)}`, sel.to && `ends at ${nameOf(sel.to)}`].filter(Boolean).join(", ").replace(/^ends/, "Ends") + ". Drag the white dots to reshape it."
+    : selected.kind === "pipe" ? "Drag the white dots to reshape it." : "";
   const ft = (px) => { const v = pxToFt(px, design.base); return v == null ? null : Math.round(v); };
   const zoneColor = (zid) => (design.data.zones.find((z) => z.id === zid) || {}).color || "#94a3b8";
   const curZone = design.data.zones.find((z) => z.id === zoneId);
@@ -435,7 +556,7 @@ export default function DesignEditor({ id }) {
         onPointerCancel={onPointerUp} onWheel={onWheel} data-mode={mode}>
         <div className="dz-world" style={{ width: design.base.w, height: design.base.h, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` }}>
           {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} crossOrigin={imgUrl.startsWith("data:") ? undefined : "anonymous"} /> : <div className="dz-noimg" />}
-          <DesignSvg data={design.data} base={design.base} k={k} selected={selected} draft={draft} draftKind={pipeKindNow} interactive />
+          <DesignSvg data={design.data} base={design.base} k={k} selected={selected} draft={draft} draftKind={pipeKindNow} draftSnaps={draftSnaps} snap={snap} interactive editing={canWrite} />
         </div>
         <div className="dz-zoom dz-overlay-ui">
           <button onClick={() => zoomCenter(1.3)} aria-label="Zoom in"><Plus size={18} /></button>
@@ -450,8 +571,8 @@ export default function DesignEditor({ id }) {
         )}
         {draft && (
           <div className="dz-pipe-bar dz-overlay-ui">
-            <span>{draft.length < 2 ? "Tap to add pipe points" : `${draft.length} points${ft(pipeLength(draft)) != null ? ` · ~${ft(pipeLength(draft))} ft` : ""}`}</span>
-            <button className="ghost-sm" onClick={() => setDraft(null)}>Cancel</button>
+            <span>{draft.length === 0 ? (pipeKindNow === "lateral" ? "Tap the main line, a valve box or a lateral to start" : "Tap the water source to start") : draft.length < 2 ? "Tap to add pipe points" : `${draft.length} points${ft(pipeLength(draft)) != null ? ` · ~${ft(pipeLength(draft))} ft` : ""}`}</span>
+            <button className="ghost-sm" onClick={() => { setDraft(mode === "pipe" ? [] : null); setDraftSnaps([]); setSnap(null); }}>Cancel</button>
             <button className="primary-sm" onClick={finishPipe} disabled={draft.length < 2}><Check size={15} /> Done</button>
           </div>
         )}
@@ -468,6 +589,18 @@ export default function DesignEditor({ id }) {
             <button className="icon-plain del" onClick={deleteSel} aria-label="Delete"><Trash2 size={17} /></button>
             <button className="icon-plain" onClick={() => setSelected(null)} aria-label="Close"><X size={18} /></button>
           </div>
+          {joinNote && <p className="muted small dz-joined">{joinNote}</p>}
+          {selected.kind === "head" && (
+            <div className="dz-row">
+              <span>Head type</span>
+              <div className="dz-arcs">
+                {Object.keys(HEAD_TYPES).map((t) => (
+                  <button key={t} className={sel.type === t ? "on" : ""}
+                    onClick={() => sel.type !== t && patchSel({ type: t, r: defaultRadius(t, design.base), ...(t === "drip" ? { arc: 360 } : sel.type === "drip" ? { arc: 180 } : {}) })}>{HEAD_TYPES[t].label.split(" ")[0]}</button>
+                ))}
+              </div>
+            </div>
+          )}
           {selected.kind === "pipe" && (
             <div className="dz-row">
               <span>Pipe type</span>
@@ -544,9 +677,11 @@ export default function DesignEditor({ id }) {
             <button className="add" onClick={addZone}><Plus size={14} /> Zone</button>
           </div>
           <p className="dz-hint muted small">
-            {mode === "move" ? "Drag heads to move them. Tap one to change it. One finger moves the picture, two fingers zoom."
-              : mode === "pipe" ? (pipeKindNow === "main" ? "Tap from the water source along the main line to the valve box, then Done." : "Tap along the lateral from its valve to the heads, then Done.")
-              : `Tap the picture to add a ${(HEAD_TYPES[mode] || PART_TYPES[mode]).label.toLowerCase()} in ${curZone ? curZone.name : "this zone"}.`}
+            {mode === "move" ? "Drag heads to move them. Tap a head, part or pipe to change it. One finger moves the picture, two fingers zoom."
+              : mode === "pipe" ? (pipeKindNow === "main" ? "Tap from the water source along the main line to the valve box, then Done. Taps on a head, part or line join to it."
+                : "Start on the main line, a valve box or another lateral, tap along to the heads, then Done. Taps on a line, head or valve box join to it (green dot).")
+              : HEAD_TYPES[mode] ? `Tap the lawn to add a ${HEAD_TYPES[mode].label.toLowerCase()} in ${curZone ? curZone.name : "this zone"}, or tap a line to put it right on the line. Tap a head to change it.`
+              : `Tap the picture to add a ${PART_TYPES[mode].label.toLowerCase()}. Tap one that's there to change it.`}
           </p>
         </div>
       ) : (
@@ -566,6 +701,7 @@ export default function DesignEditor({ id }) {
               <div><b>{counts.valvesTotal}</b><span>Zone valves{counts.boxValves ? ` (${counts.boxValves} in boxes)` : ""}</span></div>
               {counts.mainFt != null && <div><b>~{counts.mainFt}</b><span>Feet of main line</span></div>}
               {counts.lateralFt != null && <div><b>~{counts.lateralFt}</b><span>Feet of lateral</span></div>}
+              <div><b>{counts.tees}</b><span>Tees / fittings</span></div>
             </div>
             {Object.keys(counts.byZone).length > 0 && (
               <table className="dz-table">

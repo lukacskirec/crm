@@ -4940,7 +4940,36 @@ body:has(.dash-overlay, .cf-overlay, .role-overlay, .pr-rate-overlay, .pl-modal)
 .ds-b.ai { color: #d8b4fe; background: rgba(168,85,247,.16); border-color: rgba(168,85,247,.32); }
 .ds-b.quote { color: #fcd34d; background: rgba(245,158,11,.14); border-color: rgba(245,158,11,.3); }
 .ds-pick button svg { color: var(--muted); }
-.ds-pick { max-height: 52vh; overflow-y: auto; }
+
 .dz-for { margin: -4px 0 10px; }
 .dz-for .link { background: none; padding: 0; font: inherit; color: #7dd3fc; text-decoration: underline; }
 @media (min-width: 900px) { .ds-thumb { width: 120px; max-height: 110px; } }
+/* bottom sheets with a text box, while the phone keyboard is open (lib/useKeyboardFit.js): sit right above the keyboard */
+.dash-overlay[style*="--sheet-max"] .dash-sheet { max-height: var(--sheet-max); padding-bottom: 16px; animation: none; }
+/* Design Studio → New design: the client search stays put at the top and the list scrolls under it */
+.ds-picker { display: flex; flex-direction: column; height: min(80dvh, var(--sheet-max, 80dvh)); overflow: hidden; }
+.ds-picker .search-box { flex: none; }
+.ds-picker .ds-pick { flex: 1; min-height: 0; max-height: none; overflow-y: auto; padding-bottom: 8px; align-content: start; }
+
+/* New design → Satellite view: frame the whole property (components/designs/SatelliteFramer.jsx) */
+.sf { position: fixed; inset: 0; z-index: 90; background: #05080f; }
+.sf-map { position: absolute; inset: 0; }
+.sf-mask { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.sf-frame { position: relative; width: min(82vw, 82dvh - 150px, 560px); aspect-ratio: 1; border: 2px solid rgba(255,255,255,.95); border-radius: 6px;
+  box-shadow: 0 0 0 200vmax rgba(5,8,15,.55); }
+.sf-frame i { position: absolute; width: 22px; height: 22px; border: 4px solid var(--blue, #3b82f6); }
+.sf-frame i:nth-child(1) { top: -4px; left: -4px; border-right: 0; border-bottom: 0; border-top-left-radius: 8px; }
+.sf-frame i:nth-child(2) { top: -4px; right: -4px; border-left: 0; border-bottom: 0; border-top-right-radius: 8px; }
+.sf-frame i:nth-child(3) { bottom: -4px; left: -4px; border-right: 0; border-top: 0; border-bottom-left-radius: 8px; }
+.sf-frame i:nth-child(4) { bottom: -4px; right: -4px; border-left: 0; border-top: 0; border-bottom-right-radius: 8px; }
+.sf-top { position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: calc(env(safe-area-inset-top) + 10px) 12px 10px; }
+.sf-top p { flex: 1; margin: 0; text-align: center; display: flex; flex-direction: column; gap: 2px; color: #fff; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
+.sf-top p b { font-size: 16px; }
+.sf-top p span { font-size: 13px; opacity: .9; }
+.sf-round { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border-radius: 50%; color: #fff; background: rgba(15,23,42,.7);
+  border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.sf-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(env(safe-area-inset-bottom) + 16px); display: grid; gap: 8px; justify-items: center; }
+.sf-use { margin-top: 0; width: min(100%, 420px); display: flex; align-items: center; justify-content: center; gap: 8px; }
+/* design editor: joins */
+.dz-joined { margin: -2px 0 8px; }
+.dz-vertex { cursor: grab; }

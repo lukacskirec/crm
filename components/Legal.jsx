@@ -56,7 +56,7 @@ export function PrivacyPolicy() {
   const toc = [
     ["short", "The short version"], ["who", "Who we are"], ["collect", "What we collect"], ["use", "How we use it"],
     ["clients", "Your clients' information"], ["share", "Who we share it with"], ["location", "Location"],
-    ["texts", "Texts and emails"], ["keep", "How long we keep it"], ["security", "Security"], ["transfers", "Where it's stored"],
+    ["texts", "Texts and emails"], ["facebook", "Facebook and Instagram"], ["keep", "How long we keep it"], ["security", "Security"], ["transfers", "Where it's stored"],
     ["rights", "Your rights"], ["regions", "Canada, US, EU/UK and elsewhere"], ["kids", "Children"], ["changes", "Changes"], ["contact", "Contact us"],
   ];
   return (
@@ -144,6 +144,11 @@ export function PrivacyPolicy() {
         <p>Crewly can send texts and emails for a business (quotes, reminders, confirmations, review requests). Those messages come from the business, which is responsible for having the client&rsquo;s permission where the law requires it (for example CASL in Canada, the TCPA and CAN-SPAM in the US, and GDPR/PECR in the EU and UK). Clients can reply STOP to texts and Crewly records that choice; businesses must also honour requests to stop emails.</p>
       </S>
 
+      <S id="facebook" title="Facebook and Instagram">
+        <p>If you choose <b>Connect Facebook</b> in Settings → Lead sources, you log in with Facebook and pick the Facebook Pages you manage. Crewly then receives the answers people give in that Page&rsquo;s lead forms (on Facebook or Instagram ads): usually their name, phone, email, address and any questions on your form, plus the ad or campaign name. We use them only to create that lead in your Crewly account. We don&rsquo;t sell them, use them for our own advertising, or share them with anyone else.</p>
+        <p>To do this we keep an access key for each Page you connect, stored on our servers and never shown in the app. We don&rsquo;t read your posts, messages or ad spending.</p>
+        <p>To stop: tap <b>Disconnect</b> next to the Page in Settings → Lead sources, or remove Crewly in Facebook under Settings → Business integrations. Either way we delete the Page&rsquo;s access key right away. Leads already in your Crewly account stay until you delete them, like any other client. To ask us to delete everything we received from Facebook, contact us (below).</p>
+      </S>
       <S id="keep" title="How long we keep it">
         <ul>
           <li>We keep your account and business data while your account is open.</li>

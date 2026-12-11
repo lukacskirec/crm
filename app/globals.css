@@ -4572,3 +4572,8 @@ html.lf-embed body::before, html.lf-embed body::after { display: none !important
 .pl-sheet { background: rgba(15,23,42,.97); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
 .ls-acc > button { text-align: left; }
 .pl-table td:first-child { text-transform: none; }
+.mc { display: flex; flex-direction: column; gap: 8px; margin: 6px 0 4px; }
+.mc .mc-btn { display: flex; align-items: center; justify-content: center; gap: 6px; background: #1877f2; }
+.mc .pt-list li small { display: block; }
+.mc .toggle-row small { display: block; font-size: 12px; opacity: .7; }
+.ls-or { margin-top: 10px; }

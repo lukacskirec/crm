@@ -4,11 +4,12 @@
 // Facebook / Instagram lead ads, and the delivery log.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Loader2, Copy, Check, RefreshCw, Send, ExternalLink, ChevronDown, Lock, Mail } from "lucide-react";
+import { Loader2, Copy, Check, RefreshCw, Send, ExternalLink, ChevronDown, Mail } from "lucide-react";
 import { isManager } from "@/components/AppShell";
 import { loadLeadSettings, resetKey, saveLeadSettings, sendTestLead } from "@/lib/pipeline";
 import { loadServices } from "@/lib/quoteBuilder";
 import { copyText } from "@/lib/copy";
+import MetaConnect from "@/components/pipeline/MetaConnect";
 
 const HELP = {
   wix: ["In Wix, open your site's dashboard → Automations → + New Automation.", "Trigger: your form is submitted (pick the form).", "Action: Send a webhook (Wix may call it \"Send HTTP request\"). Paste your Crewly lead address below as the URL, method POST, and send all the form fields.", "Save, then fill in your form once to test. It should show in the log below within a few seconds."],
@@ -118,14 +119,14 @@ export default function LeadSourceSettings({ account }) {
 
       <section className="panel rv ls">
         <h2>4. Facebook and Instagram lead ads</h2>
-        <p className="muted small">For now, connect them through Zapier or Make (Zapier&rsquo;s free plan handles about 100 leads a month):</p>
+        <MetaConnect />
+        <p className="muted small ls-or">Or connect them through Zapier or Make (Zapier&rsquo;s free plan handles about 100 leads a month):</p>
         <ol className="rv-help">
           <li>In Zapier, make a Zap: Trigger <b>Facebook Lead Ads → New Lead</b> (pick your Page and form).</li>
           <li>Action <b>Webhooks by Zapier → POST</b>. URL: the Facebook address below. Payload type: JSON. Map full name, phone, email and any questions.</li>
           <li>Turn the Zap on and submit a test lead from Meta&rsquo;s Lead Ads Testing Tool.</li>
         </ol>
         <CopyBox value={`${hook}?source=facebook`} label="Facebook address" />
-        <div className="ls-soon"><Lock size={16} /><span><b>Connect Facebook (one tap)</b> is coming. It needs Meta to approve Crewly&rsquo;s app first. Until then, Zapier does the same job.</span></div>
       </section>
 
       <section className="panel rv ls">
@@ -148,7 +149,7 @@ export default function LeadSourceSettings({ account }) {
         {!d.log.length ? <p className="muted small">Nothing yet. Tap &ldquo;Send a test lead&rdquo; to try it.</p> : (
           <ul className="pt-list">{d.log.map((x) => (
             <li key={x.id}>
-              <span className="grow">{x.customer_id ? <Link href={`/customers/${x.customer_id}`}>{x.name || "Lead"}</Link> : x.name || "Lead"}<small>{when(x.received_at)} · {x.channel === "form" ? "Crewly form" : x.channel === "google" ? "Google lead form" : x.channel === "test" ? "Test" : "Your form / Zapier"}{x.reason ? ` · ${x.reason}` : ""}</small></span>
+              <span className="grow">{x.customer_id ? <Link href={`/customers/${x.customer_id}`}>{x.name || "Lead"}</Link> : x.name || "Lead"}<small>{when(x.received_at)} · {x.channel === "form" ? "Crewly form" : x.channel === "google" ? "Google lead form" : x.channel === "facebook" ? "Facebook / Instagram" : x.channel === "test" ? "Test" : "Your form / Zapier"}{x.reason ? ` · ${x.reason}` : ""}</small></span>
               <em className={`pt-st ls-${x.status}`}>{{ created: "New lead", duplicate: "Already here", rejected: "Rejected", test: "Test" }[x.status]}</em>
             </li>
           ))}</ul>

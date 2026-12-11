@@ -8,7 +8,7 @@ import { PAGES } from "@/lib/settings";
 import { isOffline } from "@/lib/offline";
 import {
   TOURS, roleOf, mainTourId, stepAllowed, newToursFor, pageSteps,
-  loadTours, saveTours, takeNewAccountFlag,
+  loadTours, saveTours, takeNewAccountFlag, readSavedTours,
 } from "@/lib/tours";
 
 const TourContext = createContext({ start: () => {}, state: null, reset: () => {}, hideCard: () => {}, role: "owner", ready: false });
@@ -32,8 +32,9 @@ function findTarget(selectors) {
 }
 async function waitFor(selectors, ms = 3500) {
   const end = Date.now() + ms;
+  const preferUntil = Date.now() + 1500; // give the real element (e.g. the board) a moment to load before the title
   for (;;) {
-    const el = findTarget(selectors);
+    const el = findTarget(selectors.length > 1 && Date.now() < preferUntil ? selectors.slice(0, -1) : selectors);
     if (el || Date.now() > end) return el;
     await sleep(120);
   }
@@ -52,7 +53,7 @@ function safeAreas() {
 
 // Each page has its own app shell, so the shell (and this provider) is rebuilt on every page change. A tour
 // that moves between pages keeps going because its state lives here, outside React, not in the component.
-const store = { run: null, offer: "", state: null, uid: null, token: 0, setMenu: () => {}, subs: new Set() };
+const store = { run: null, offer: "", state: null, uid: null, synced: false, token: 0, setMenu: () => {}, subs: new Set() };
 const emit = () => store.subs.forEach((f) => f());
 const here = () => (typeof window !== "undefined" ? window.location.pathname + window.location.search : "");
 
@@ -66,7 +67,12 @@ export function TourProvider({ account, canSee, featureOn = () => true, setMenu,
   useEffect(() => { store.setMenu = setMenu; }, [setMenu]);
   const cloud = !!(account && account.mode === "cloud" && account.user);
   const uid = account && account.user ? account.user.id : null;
-  if (store.uid !== uid) { store.uid = uid; store.state = null; store.run = null; store.offer = ""; }
+  // a new page briefly has no account while it loads: keep going. Only a different person signing in resets.
+  if (uid && store.uid !== uid) {
+    if (store.uid) { store.state = null; store.run = null; store.offer = ""; store.token++; }
+    store.uid = uid;
+    if (!store.state) store.state = readSavedTours(uid);
+  }
   const state = store.state;
   const run = store.run;
   const offer = store.offer;
@@ -77,13 +83,15 @@ export function TourProvider({ account, canSee, featureOn = () => true, setMenu,
   const menu = (open) => store.setMenu(open);
 
   const update = useCallback((fn) => {
-    const next = fn(store.state || { finished: {}, dismissed: {}, current: null, offer: null });
+    if (!account || !account.user || account.user.id !== store.uid) return; // never save under no one, or someone else
+    const next = fn(store.state || readSavedTours(store.uid) || { finished: {}, dismissed: {}, current: null, offer: null });
     store.state = saveTours(account, next);
     emit();
   }, [account]);
 
   useEffect(() => {
-    if (cloud && !store.state) loadTours(account).then((t) => { if (store.uid === uid && !store.state) { store.state = t; emit(); } });
+    // the copy on this phone shows straight away; the saved one (any device) replaces it if it's newer
+    if (cloud && !store.synced) loadTours(account).then((t) => { if (store.uid === uid && (!store.state || (t.updatedAt || 0) >= (store.state.updatedAt || 0))) { store.state = t; emit(); } store.synced = true; });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cloud, uid]);
 
@@ -95,7 +103,15 @@ export function TourProvider({ account, canSee, featureOn = () => true, setMenu,
   }, [role, canSee, featureOn]);
 
   // ---------- running ----------
+  // a step that throws is skipped, never leaves the tour frozen
   const goTo = useCallback(async (tour, steps, i, dir = 1) => {
+    try { await goToRaw(tour, steps, i, dir); } catch {
+      if (i + dir >= 0 && i + dir < steps.length) return goTo(tour, steps, i + dir, dir);
+      setRun(null); menu(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router, update]);
+  const goToRaw = async (tour, steps, i, dir = 1) => {
     const token = active.current;
     const track = tour !== "page"; // the ? mini-tours aren't saved as progress
     for (;;) {
@@ -136,8 +152,7 @@ export function TourProvider({ account, canSee, featureOn = () => true, setMenu,
       setRun({ tour, steps, i, el, loading: false });
       return;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router, update]);
+  };
 
   const start = useCallback((tourId, { at = 0, steps: only } = {}) => {
     const steps = only || stepsFor(tourId);
@@ -226,7 +241,13 @@ export function TourProvider({ account, canSee, featureOn = () => true, setMenu,
         head,
       )}
       {run && !run.loading && <Spotlight run={run} onNext={() => goTo(run.tour, run.steps, run.i + 1, 1)} onBack={() => goTo(run.tour, run.steps, run.i - 1, -1)} onClose={close} />}
-      {run && run.loading && <div className="tour-layer tour-wait" aria-hidden="true" />}
+      {run && run.loading && createPortal(
+        <div className="tour-layer tour-wait">
+          <div className="tour-wait-card" role="status">
+            <span>Loading the next step&hellip;</span>
+            <button onClick={() => close("skip")}>Skip tour</button>
+          </div>
+        </div>, document.body)}
       {!run && offer === "welcome" && createPortal(
         <div className="dash-overlay tour-offer-wrap">
           <div className="dash-sheet glass tour-offer" role="dialog" aria-labelledby="tour-offer-h">

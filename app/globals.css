@@ -4940,7 +4940,13 @@ body:has(.dash-overlay, .cf-overlay, .role-overlay, .pr-rate-overlay, .pl-modal)
 .ds-b.ai { color: #d8b4fe; background: rgba(168,85,247,.16); border-color: rgba(168,85,247,.32); }
 .ds-b.quote { color: #fcd34d; background: rgba(245,158,11,.14); border-color: rgba(245,158,11,.3); }
 .ds-pick button svg { color: var(--muted); }
-.ds-pick { max-height: 52vh; overflow-y: auto; }
+
 .dz-for { margin: -4px 0 10px; }
 .dz-for .link { background: none; padding: 0; font: inherit; color: #7dd3fc; text-decoration: underline; }
 @media (min-width: 900px) { .ds-thumb { width: 120px; max-height: 110px; } }
+/* bottom sheets with a text box, while the phone keyboard is open (lib/useKeyboardFit.js): sit right above the keyboard */
+.dash-overlay[style*="--sheet-max"] .dash-sheet { max-height: var(--sheet-max); padding-bottom: 16px; animation: none; }
+/* Design Studio → New design: the client search stays put at the top and the list scrolls under it */
+.ds-picker { display: flex; flex-direction: column; height: min(80dvh, var(--sheet-max, 80dvh)); overflow: hidden; }
+.ds-picker .search-box { flex: none; }
+.ds-picker .ds-pick { flex: 1; min-height: 0; max-height: none; overflow-y: auto; padding-bottom: 8px; align-content: start; }

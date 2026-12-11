@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, Plus, X, Camera, Satellite, Droplets, ChevronRight } from "lucide-react";
 import DesignSvg from "@/components/DesignSvg";
+import useKeyboardFit from "@/lib/useKeyboardFit";
 import {
   listDesigns, createDesign, blankData, photoBase, satelliteBase, geocodeAddress, hasMapbox, baseImageUrl, countDesign,
 } from "@/lib/designs";
@@ -78,6 +79,8 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const file = useRef(null);
+  const kbFit = useKeyboardFit();
+  const downOnBg = useRef(false);
 
   async function make(base) {
     const d = await createDesign(account, {
@@ -104,7 +107,8 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
   }
 
   return (
-    <div className="dash-overlay" onClick={onClose}>
+    <div className="dash-overlay" style={kbFit} onPointerDown={(e) => { downOnBg.current = e.target === e.currentTarget; }}
+      onClick={(e) => { if (e.target === e.currentTarget && downOnBg.current) onClose(); }}>
       <div className="dash-sheet glass" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="New layout">
         <div className="grab" />
         <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>

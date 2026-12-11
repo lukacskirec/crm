@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Loader2, Plus, X, Search, ChevronRight, PencilRuler, Share2, Eye, Sparkles, FileText } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -9,6 +9,7 @@ import { useAccount, canWriteWork } from "@/components/AppShell";
 import { SearchBar, FilterChips } from "@/components/ListTools";
 import DesignSvg from "@/components/DesignSvg";
 import { NewDesignSheet } from "@/components/DesignsSection";
+import useKeyboardFit from "@/lib/useKeyboardFit";
 import { listAllDesigns, baseImageUrl, countDesign } from "@/lib/designs";
 
 const FILTERS = [
@@ -133,6 +134,9 @@ function NewDesignFlow({ account, onClose }) {
   const [q, setQ] = useState("");
   const [client, setClient] = useState(null);
   const [props, setProps] = useState(null);
+  const kbFit = useKeyboardFit();
+  // close only when the press started on the dark background (not when the keyboard closing moves the sheet under the finger)
+  const downOnBg = useRef(false);
 
   useEffect(() => {
     if (!cloud) { setClients(localList("customers").sort((a, b) => (a.name || "").localeCompare(b.name || ""))); return; }
@@ -153,17 +157,18 @@ function NewDesignFlow({ account, onClose }) {
   const t = q.trim().toLowerCase();
   const shown = (clients || []).filter((c) => !t || [c.name, c.address, c.phone].some((v) => (v || "").toLowerCase().includes(t))).slice(0, 60);
   return (
-    <div className="dash-overlay" onClick={onClose}>
-      <div className="dash-sheet glass" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="New design: pick a client">
+    <div className="dash-overlay" style={kbFit} onPointerDown={(e) => { downOnBg.current = e.target === e.currentTarget; }}
+      onClick={(e) => { if (e.target === e.currentTarget && downOnBg.current) onClose(); }}>
+      <div className="dash-sheet glass ds-picker" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="New design: pick a client">
         <div className="grab" />
         <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
         <h2>New design</h2>
         <p className="muted small">Who is it for?</p>
-        <label className="search-box"><Search size={18} /><input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your clients" /></label>
+        <label className="search-box"><Search size={18} /><input value={q} type="search" enterKeyHint="search" onChange={(e) => setQ(e.target.value)} placeholder="Search your clients" /></label>
         {!clients || (client && !props) ? <Loader2 className="spin" /> : (
           <ul className="hl-pick ds-pick">
             {shown.map((c) => (
-              <li key={c.id}><button onClick={() => pick(c)}><b>{c.name}</b><em>{c.address || c.phone || ""}</em><ChevronRight size={18} /></button></li>
+              <li key={c.id}><button onMouseDown={(e) => e.preventDefault()} onClick={() => pick(c)}><b>{c.name}</b><em>{c.address || c.phone || ""}</em><ChevronRight size={18} /></button></li>
             ))}
             {shown.length === 0 && <li className="muted small">No clients match. <Link href="/customers?new=1">Add a new client</Link> first.</li>}
           </ul>

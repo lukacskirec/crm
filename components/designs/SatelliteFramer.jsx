@@ -55,7 +55,7 @@ export default function SatelliteFramer({ at, onUse, onClose }) {
         map.touchZoomRotate.disableRotation();
         mapRef.current = map;
         const measure = () => { const v = view(); if (v) setWidthFt(Math.round(v.widthM * 3.28084)); };
-        map.on("load", () => { setReady(true); measure(); });
+        map.on("load", () => { map.resize(); setReady(true); measure(); });
         map.on("move", measure);
       } catch {
         setErr("Couldn't load the map. Check your signal and try again.");

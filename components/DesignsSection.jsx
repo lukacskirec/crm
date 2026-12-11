@@ -11,6 +11,8 @@ import { aerialBase } from "@/lib/aerial";
 import {
   listDesigns, createDesign, blankData, photoBase, geocodeAddress, hasMapbox, baseImageUrl, countDesign,
 } from "@/lib/designs";
+import DesignMenu, { SheetViewer } from "@/components/designs/DesignMenu";
+import { renderUrls } from "@/lib/designs";
 
 // "Designs (n)" on the client's Work tab: sprinkler layouts for their job sites.
 export default function DesignsSection({ account, client, properties, canWrite }) {
@@ -18,6 +20,9 @@ export default function DesignsSection({ account, client, properties, canWrite }
   const [err, setErr] = useState("");
   const [urls, setUrls] = useState({});
   const [adding, setAdding] = useState(false);
+  const [sheets, setSheets] = useState({}); // saved plan sheet links by design
+  const [viewing, setViewing] = useState(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     (async () => {
@@ -27,8 +32,13 @@ export default function DesignsSection({ account, client, properties, canWrite }
       const out = {};
       for (const d of res.slice(0, 12)) out[d.id] = await baseImageUrl(d.base);
       setUrls(out);
+      const withSheet = res.filter((d) => d.sheet_path);
+      if (withSheet.length && account.mode === "cloud") {
+        const u = await renderUrls(withSheet.map((d) => d.sheet_path));
+        setSheets(Object.fromEntries(withSheet.map((d) => [d.id, u[d.sheet_path]]).filter(([, v]) => v)));
+      }
     })();
-  }, [account, client.id]);
+  }, [account, client.id, reload]);
 
   const siteName = (pid) => { const p = properties.find((x) => x.id === pid); return p ? p.label || p.address : ""; };
 
@@ -46,12 +56,20 @@ export default function DesignsSection({ account, client, properties, canWrite }
           {list.map((d) => {
             const c = countDesign(d.data, d.base);
             return (
-              <li key={d.id}>
+              <li key={d.id} className="dz-row-item">
+                {sheets[d.id] && (
+                  // the saved plan sheet: tap to see it full screen
+                  <button type="button" className="dz-thumb dz-sheet-thumb" onClick={() => setViewing({ url: sheets[d.id], title: d.name })} aria-label={`Open the plan sheet for ${d.name}`}>
+                    <img src={sheets[d.id]} alt="" loading="lazy" />
+                  </button>
+                )}
                 <Link href={`/designs/${d.id}`}>
-                  <div className="dz-thumb" style={{ aspectRatio: `${d.base.w} / ${d.base.h}` }}>
-                    {urls[d.id] && <img src={urls[d.id]} alt="" loading="lazy" />}
-                    {d.data && d.data.zones && <DesignSvg data={d.data} base={d.base} k={Math.max(d.base.w, d.base.h) / 260} />}
-                  </div>
+                  {!sheets[d.id] && (
+                    <div className="dz-thumb" style={{ aspectRatio: `${d.base.w} / ${d.base.h}` }}>
+                      {urls[d.id] && <img src={urls[d.id]} alt="" loading="lazy" />}
+                      {d.data && d.data.zones && <DesignSvg data={d.data} base={d.base} k={Math.max(d.base.w, d.base.h) / 260} />}
+                    </div>
+                  )}
                   <div className="grow">
                     <b>{d.name}</b>
                     <span className="muted small">{[siteName(d.property_id), `${c.heads} heads`, `${(d.data.zones || []).length} zones`].filter(Boolean).join(" · ")}</span>
@@ -59,11 +77,13 @@ export default function DesignsSection({ account, client, properties, canWrite }
                   </div>
                   <ChevronRight size={18} className="muted" />
                 </Link>
+                <DesignMenu account={account} design={d} clientName={client.name} canWrite={canWrite} onChanged={() => setReload((n) => n + 1)} />
               </li>
             );
           })}
         </ul>
       )}
+      {viewing && <SheetViewer url={viewing.url} title={viewing.title} onClose={() => setViewing(null)} />}
       {adding && <NewDesignSheet account={account} client={client} properties={properties} onClose={() => setAdding(false)} />}
     </section>
   );

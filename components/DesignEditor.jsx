@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   ArrowLeft, Loader2, Hand, Plus, Minus, Maximize, Undo2, ListChecks, Trash2, Copy, X, Image as ImageIcon, Printer,
-  FileText, Spline, Check, Pencil, Sparkles, Share2, Eye,
+  FileText, Spline, Check, Pencil, Sparkles, Share2, Eye, Wrench,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
@@ -15,10 +15,13 @@ import DesignSvg from "@/components/DesignSvg";
 import { hitTest, project, resolve, toLink } from "@/lib/designGeo";
 import {
   HEAD_TYPES, PART_TYPES, PIPE_KINDS, pipeKind, ZONE_COLORS, uid, blankData, defaultRadius, pxToFt, countDesign, pipeLength,
-  getDesign, saveDesign, deleteDesign, baseImageUrl,
+  getDesign, saveDesign, baseImageUrl,
 } from "@/lib/designs";
 import RenderPanel from "@/components/designs/RenderPanel";
 import ShareDesign from "@/components/designs/ShareDesign";
+import EquipmentSheet from "@/components/designs/EquipmentSheet";
+import DeleteDesign from "@/components/designs/DeleteDesign";
+import DesignTourOffer from "@/components/designs/DesignTourOffer";
 
 const TOOLS = [
   { key: "move", label: "Move", icon: Hand },
@@ -509,12 +512,7 @@ export default function DesignEditor({ id }) {
   useEffect(() => { setFromList(new URLSearchParams(window.location.search).get("from") === "list"); }, []);
   const backHref = fromList ? "/designs" : design && design.customer_id ? `/customers/${design.customer_id}` : "/customers";
 
-  async function removeDesign() {
-    if (busy !== "armed") return setBusy("armed");
-    const err = await deleteDesign(account, design);
-    if (err) { setBusy(""); return setMsg(err); }
-    router.replace(backHref);
-  }
+  const removeDesign = () => setSheet("delete");
 
   if (!account || (!design && !missing)) return <div className="auth"><Loader2 className="spin" /></div>;
   if (!design) return <div className="page"><p className="auth-msg">{missing}</p><Link href="/customers" className="link">Back to clients</Link></div>;
@@ -543,16 +541,17 @@ export default function DesignEditor({ id }) {
         <span className={`dz-save ${saveState}`}>{saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}</span>
       </header>
       {client && <p className="muted small dz-client">{client.name}{client.address ? ` · ${client.address}` : ""}</p>}
+      {canWrite && <DesignTourOffer kind="editor" />}
       {cloud && canWrite && (
         <div className="dz-bigacts">
-          <button className="dz-ai" onClick={() => setSheet("render")} disabled={!imgUrl}><Sparkles size={17} /> AI render</button>
-          <button className="ghost-sm" onClick={() => setSheet("share")}><Share2 size={16} /> {design.share_token ? "Shared with client" : "Share with client"}</button>
+          <button className="dz-ai" data-tour="dz-ai" onClick={() => setSheet("render")} disabled={!imgUrl}><Sparkles size={17} /> AI render</button>
+          <button className="ghost-sm" data-tour="dz-share" onClick={() => setSheet("share")}><Share2 size={16} /> {design.share_token ? "Shared with client" : "Share with client"}</button>
           {design.client_opened_at && <span className="muted small dz-opened"><Eye size={14} /> Opened {new Date(design.client_opened_at).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}</span>}
         </div>
       )}
       {msg && <p className="auth-msg">{msg}</p>}
 
-      <div className="dz-stage" ref={stage} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      <div className="dz-stage" data-tour="dz-stage" ref={stage} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp} onWheel={onWheel} data-mode={mode}>
         <div className="dz-world" style={{ width: design.base.w, height: design.base.h, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` }}>
           {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} crossOrigin={imgUrl.startsWith("data:") ? undefined : "anonymous"} /> : <div className="dz-noimg" />}
@@ -566,7 +565,8 @@ export default function DesignEditor({ id }) {
         {canWrite && (
           <div className="dz-actions dz-overlay-ui">
             <button onClick={undo} disabled={history.current.length === 0} aria-label="Undo"><Undo2 size={18} /></button>
-            <button className="dz-counts-btn" onClick={() => setSheet("counts")}><ListChecks size={17} /> {counts.heads} heads</button>
+            <button className="dz-counts-btn" data-tour="dz-parts" onClick={() => setSheet("counts")}><ListChecks size={17} /> {counts.heads} heads</button>
+            <button className="dz-eq-btn" data-tour="dz-equipment" onClick={() => setSheet("equipment")} aria-label="Equipment"><Wrench size={17} /><span> Equipment</span></button>
           </div>
         )}
         {draft && (
@@ -661,14 +661,14 @@ export default function DesignEditor({ id }) {
             {TOOLS.map((t) => {
               const Icon = t.icon;
               return (
-                <button key={t.key} className={mode === t.key || (mode === "pipe" && t.key === `pipe:${pipeKindNow}`) ? "on" : ""} onClick={() => pickTool(t.key)}>
+                <button key={t.key} data-tour={`dz-tool-${t.key.replace("pipe:", "")}`} className={mode === t.key || (mode === "pipe" && t.key === `pipe:${pipeKindNow}`) ? "on" : ""} onClick={() => pickTool(t.key)}>
                   {Icon ? <Icon size={16} /> : <ToolGlyph type={t.key} color={curZone ? curZone.color : "#3b82f6"} />}
                   {t.label}
                 </button>
               );
             })}
           </div>
-          <div className="dz-zonerow">
+          <div className="dz-zonerow" data-tour="dz-zones">
             {design.data.zones.map((z) => (
               <button key={z.id} className={zoneId === z.id ? "on" : ""} style={{ "--z": z.color }}
                 onClick={() => (zoneId === z.id ? setSheet("zone") : setZoneId(z.id))}>
@@ -722,13 +722,23 @@ export default function DesignEditor({ id }) {
                 <span className="muted small">Sign in to turn this into a quote.</span>
               )}
               <button className="ghost-sm" onClick={saveImage} disabled={!!busy && busy !== "armed"}>{busy === "image" ? <Loader2 size={16} className="spin" /> : <ImageIcon size={16} />} Image</button>
+              {canWrite && <button className="ghost-sm" onClick={() => setSheet("equipment")}><Wrench size={16} /> Equipment</button>}
               <button className="ghost-sm" onClick={printPdf} disabled={!!busy && busy !== "armed"}>{busy === "pdf" ? <Loader2 size={16} className="spin" /> : <Printer size={16} />} PDF</button>
             </div>
-            <button className={`danger-btn wide${busy === "armed" ? " armed" : ""}`} onClick={removeDesign}>
-              <Trash2 size={15} /> {busy === "armed" ? "Tap again to delete this design" : "Delete design"}
+            <button className="danger-btn wide" onClick={removeDesign} data-act="delete-design">
+              <Trash2 size={15} /> Delete design
             </button>
           </div>
         </div>
+      )}
+
+      {sheet === "equipment" && (
+        <EquipmentSheet account={account} design={design} canWrite={canWrite} onClose={() => setSheet(null)}
+          onSave={(equipment) => change((d) => ({ ...d, equipment }))} />
+      )}
+      {sheet === "delete" && (
+        <DeleteDesign account={account} design={design} clientName={client ? client.name : ""} onClose={() => setSheet(null)}
+          onDone={() => router.replace(backHref)} />
       )}
 
       {sheet === "zone" && curZone && (
@@ -750,8 +760,10 @@ export default function DesignEditor({ id }) {
       )}
 
       {sheet === "render" && (
-        <RenderPanel design={design} images={aiImages} onClose={() => setSheet(null)}
-          onChosen={(rid) => setDesign((d) => ({ ...d, chosen_render_id: rid }))} />
+        <RenderPanel account={account} design={design} images={aiImages} onClose={() => setSheet(null)}
+          client={client ? client.name : ""} address={client ? client.address : ""}
+          onChosen={(rid) => setDesign((d) => ({ ...d, chosen_render_id: rid }))}
+          onData={(fn) => change(fn)} onSheet={(path) => setDesign((d) => ({ ...d, sheet_path: path }))} />
       )}
       {sheet === "share" && (
         <ShareDesign design={design} client={client} onClose={() => setSheet(null)}

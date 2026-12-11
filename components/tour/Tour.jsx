@@ -175,6 +175,7 @@ export function TourProvider({ account, canSee, featureOn = () => true, setMenu,
   }, [update]);
 
   // "Reset tours": the welcome offer, the dashboard card and the What's new pills come back
+  const dismiss = useCallback((id) => update((s) => ({ ...s, dismissed: { ...s.dismissed, [id]: Date.now() } })), [update]);
   const reset = useCallback(() => update(() => ({ finished: {}, dismissed: {}, current: null, offer: { at: Date.now() } })), [update]);
   // the "Take the tour" card on the dashboard: closing it hides the card only, it doesn't count as taking the tour
   const hideCard = useCallback(() => update((s) => ({ ...s, cardHidden: Date.now() })), [update]);
@@ -217,7 +218,10 @@ export function TourProvider({ account, canSee, featureOn = () => true, setMenu,
 
   // ---------- the "?" on each page header ----------
   const [head, setHead] = useState(null);
-  const helpSteps = page ? pageSteps(role, page).filter((s) => (!s.page || canSee(s.page)) && (!s.feature || featureOn(s.feature)) && !s.href) : [];
+  // design pages: ? plays the Design Studio tour on the list, the drawing tour inside a design
+  const designTour = page === "designs" ? (/^\/designs\/[^/?#]+/.test(pathname || "") ? "topic-design-editor" : "topic-designs") : null;
+  const helpSteps = designTour ? stepsFor(designTour).filter((s) => s.page === "designs" && s.id !== "d1" && s.id !== "d3e")
+    : page ? pageSteps(role, page).filter((s) => (!s.page || canSee(s.page)) && (!s.feature || featureOn(s.feature)) && !s.href) : [];
   useEffect(() => {
     setHead(null);
     if (!helpSteps.length) return;
@@ -234,7 +238,7 @@ export function TourProvider({ account, canSee, featureOn = () => true, setMenu,
   const cur = state && state.current;
 
   return (
-    <TourContext.Provider value={{ start, state, reset, hideCard, role, stepsFor, ready: cloud && !!state, running: !!run }}>
+    <TourContext.Provider value={{ start, state, reset, hideCard, role, stepsFor, dismiss, ready: cloud && !!state, running: !!run }}>
       {children}
       {head && helpSteps.length > 0 && createPortal(
         <button className="tour-help" data-tour="help" onClick={() => start("page", { steps: helpSteps })} aria-label="Quick tour of this page" title="Quick tour of this page"><HelpCircle size={19} /></button>,

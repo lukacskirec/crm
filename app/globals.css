@@ -4970,3 +4970,6 @@ body:has(.dash-overlay, .cf-overlay, .role-overlay, .pr-rate-overlay, .pl-modal)
   border: 1px solid rgba(255,255,255,.18); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .sf-bottom { position: absolute; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(env(safe-area-inset-bottom) + 16px); display: grid; gap: 8px; justify-items: center; }
 .sf-use { margin-top: 0; width: min(100%, 420px); display: flex; align-items: center; justify-content: center; gap: 8px; }
+/* design editor: joins */
+.dz-joined { margin: -2px 0 8px; }
+.dz-vertex { cursor: grab; }

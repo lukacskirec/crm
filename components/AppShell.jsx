@@ -318,6 +318,8 @@ export default function AppShell({ children }) {
     const jobDetail = /^\/jobs\/[0-9a-f-]{36}/.test(pathname);
     const clientDetail = pathname.match(/^\/customers\/([0-9a-f-]{36})/);
     if (current === "today" || jobDetail) return children;
+    // the Home Screen app opens on the dashboard: with no signal, show this week's saved jobs there
+    if (current === "dashboard") return <OfflineSchedule account={shownAccount} />;
     if (clientDetail) return <OfflineClient account={shownAccount} id={clientDetail[1]} />;
     if (current === "schedule" || current === "jobs" || current === "calendar") return <OfflineSchedule account={shownAccount} />;
     if (current === "customers" && !pathname.startsWith("/customers/import")) return <OfflineClients account={shownAccount} />;

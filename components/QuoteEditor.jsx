@@ -19,6 +19,7 @@ import { canSeePrices } from "@/lib/clients";
 import { isManager } from "@/components/AppShell";
 import { setQuoteFollowup } from "@/lib/followups";
 import { supabase } from "@/lib/supabase";
+import { loadPricing } from "@/lib/pricing";
 import { localList } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 import { SERVICES, SERVICE_BY_KEY } from "@/lib/services";
@@ -139,6 +140,9 @@ export default function QuoteEditor({ id }) {
             if (d && d.customer_id === c.id) fromDesign = d;
           }
           const site = fromDesign && fromDesign.property_id ? fromDesign.property_id : prop ? prop.id : null;
+          // the design's parts get price book prices where a name matches (irrigation service)
+          const book = fromDesign ? await loadPricing(account).catch(() => null) : null;
+          const irrigation = book && book.services ? book.services.irrigation || null : null;
           const { data: siteRow } = fromDesign && fromDesign.property_id
             ? await supabase.from("properties").select("id, address").eq("id", fromDesign.property_id).maybeSingle()
             : { data: null };
@@ -150,9 +154,9 @@ export default function QuoteEditor({ id }) {
             phone: c.phone || "",
             email: c.email || "",
             address: (siteRow && siteRow.address) || (prop && prop.address) || c.address || "",
-            ...(fromDesign ? { title: fromDesign.name, service: "irrigation", items: quoteItemsFromDesign(fromDesign).map(normLine) } : {}),
+            ...(fromDesign ? { title: fromDesign.name, service: "irrigation", items: quoteItemsFromDesign(fromDesign, irrigation).map(normLine), _designId: fromDesign.id } : {}),
           });
-          if (fromDesign) setMsg("Parts list added from the design. Fill in your prices.");
+          if (fromDesign) setMsg(irrigation ? "Parts list added from the design, with your price book prices where they match. Fill in the rest." : "Parts list added from the design. Fill in your prices.");
           return;
         }
       }
@@ -292,6 +296,8 @@ export default function QuoteEditor({ id }) {
       if (needsSql(error)) { ({ data, error } = await ins(oldRow)); note = setupNote("017"); }
       if (error) { setBusy(false); return setMsg(error.message); }
       saved = data;
+      // made from a design: link them, so the client's layout page can show this quote (058)
+      if (q._designId) supabase.from("designs").update({ quote_id: saved.id }).eq("id", q._designId).then(() => {}, () => {});
     } else {
       const upd = (r) => supabase.from("quotes").update(r).eq("id", q.id).select("*").single();
       let { data, error } = await upd(row);

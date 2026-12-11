@@ -3,7 +3,7 @@
 import { scheduleAmounts } from "@/lib/paymentSchedule";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Check, RotateCcw, ShieldCheck, FileText, PenLine, Send } from "lucide-react";
+import { Loader2, Check, RotateCcw, ShieldCheck, FileText, PenLine, Send, Droplets, ChevronRight } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { SERVICE_BY_KEY } from "@/lib/services";
 import { lineTotal, moneyIn, quoteTotalsFull } from "@/lib/quoteMath";
@@ -252,6 +252,7 @@ export default function PublicQuote({ token }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [contract, setContract] = useState(null);
+  const [layout, setLayout] = useState(null); // the sprinkler layout this quote came from, if it's shared (058)
   const [chg, setChg] = useState(null); // null | { text } while writing | "sent"
 
   // ?test=1: a "Send a test to me" link. Same quote, but it never counts as the client opening it,
@@ -268,6 +269,7 @@ export default function PublicQuote({ token }) {
     };
     load();
     supabase.rpc("quote_contract_token", { p_token: token }).then(({ data }) => setContract(data || null));
+    supabase.rpc("design_for_quote", { p_token: token }).then(({ data }) => setLayout(data || null), () => {});
   }, [token]);
 
   async function askChanges() {
@@ -372,6 +374,7 @@ export default function PublicQuote({ token }) {
 
   return (
     <div className="pq">
+      {layout && <a className="pq-layout" href={`/d/${layout}`}><Droplets size={18} /> See your sprinkler layout <ChevronRight size={17} /></a>}
       <QuoteView q={q} picks={picks} onPick={togglePick} footer={footer} />
       <p className="pq-foot">Sent with Crewly</p>
     </div>

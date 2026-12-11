@@ -6,14 +6,14 @@ import CrewlyLogo from "@/components/CrewlyLogo";
 
 const DISMISS_KEY = "crewly_install_dismissed";
 
-// Registers the service worker and offers "Install Crewly" (Android/desktop button, iPhone steps).
+// Offers "Install Crewly" (Android/desktop button, iPhone steps).
 export default function InstallPrompt() {
   const [deferred, setDeferred] = useState(null);
   const [ios, setIos] = useState(false);
   const [show, setShow] = useState(false);
 
   useEffect(() => {
-    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    // the service worker itself is registered by the offline manager (/sw.js?v=<build>)
 
     const standalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone;
     let dismissed = false;

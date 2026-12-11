@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, ScanFace, Smartphone, Trash2, LogOut, ShieldCheck } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { forgetOffline } from "@/lib/offline";
 import { setupMsg } from "@/lib/dbUpdates";
 import { LOCK_MODES, lockMode, setLockMode, lockReady, lockRequired, passkeysSupported, registerPasskey, deviceName, myDevices, removeDevice, thisDeviceId, setFaceHere } from "@/lib/applock";
 
@@ -56,6 +57,7 @@ export default function SecuritySettings({ account }) {
   async function signOutEverywhere() {
     if (!window.confirm("Sign out of Crewly on every phone and computer, including this one?")) return;
     await supabase.auth.signOut({ scope: "global" });
+    await forgetOffline(); // this phone's offline copy goes too
     window.location.href = "/login";
   }
 

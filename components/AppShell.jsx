@@ -10,6 +10,9 @@ import {
   Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat, Tag, ShieldCheck, Lightbulb, Columns3,
 } from "lucide-react";
 import { supabase, getAccount, setCrewPreviewMode } from "@/lib/supabase";
+import OfflineManager from "@/components/offline/OfflineManager";
+import { NeedsSignal, OfflineSchedule, OfflineClients, OfflineClient } from "@/components/offline/OfflineViews";
+import { isOffline, NET_EVENT, signOutSafely } from "@/lib/offline";
 import { WhoPullMount } from "@/components/whos/WhoPanels";
 import AccountingAuto from "@/components/AccountingAuto";
 import { CREW_PAGES, CREW_TABS, loadCrewPerms, readCrewPreview, writeCrewPreview } from "@/lib/crew";
@@ -138,6 +141,16 @@ export default function AppShell({ children }) {
   const [lock, setLock] = useState("checking");
   const [lockReq, setLockReq] = useState(false);
   const [askFace, setAskFace] = useState(false);
+  // offline mode: was there signal when this page was opened? (pages that need signal show "Needs signal"
+  // instead; a page that was already open keeps working if signal drops, so nothing typed is lost)
+  const [offlineHere, setOfflineHere] = useState(false);
+  useEffect(() => { setOfflineHere(isOffline()); }, [pathname]);
+  useEffect(() => {
+    const back = () => { if (!isOffline()) setOfflineHere(false); };
+    window.addEventListener("online", back);
+    window.addEventListener(NET_EVENT, back);
+    return () => { window.removeEventListener("online", back); window.removeEventListener(NET_EVENT, back); };
+  }, []);
 
   useBrowserLayoutEffect(() => {
     setGroups(readGroups());
@@ -296,8 +309,19 @@ export default function AppShell({ children }) {
   const cloud = account && account.mode === "cloud";
 
   async function signOut() {
-    await supabase.auth.signOut();
-    router.replace("/login");
+    if (await signOutSafely()) router.replace("/login");
+  }
+
+  // with no signal: today, a job and the time clock work as normal; schedule, jobs and clients come from the
+  // copy saved on this phone; anything else (texts, payments, reports, settings, imports…) needs signal
+  function offlineView() {
+    const jobDetail = /^\/jobs\/[0-9a-f-]{36}/.test(pathname);
+    const clientDetail = pathname.match(/^\/customers\/([0-9a-f-]{36})/);
+    if (current === "today" || jobDetail) return children;
+    if (clientDetail) return <OfflineClient account={shownAccount} id={clientDetail[1]} />;
+    if (current === "schedule" || current === "jobs" || current === "calendar") return <OfflineSchedule account={shownAccount} />;
+    if (current === "customers" && !pathname.startsWith("/customers/import")) return <OfflineClients account={shownAccount} />;
+    return <NeedsSignal title={current && PAGES[current] ? PAGES[current].label : ""} />;
   }
 
   const pageState = (id) => access.state(id);
@@ -387,7 +411,8 @@ export default function AppShell({ children }) {
               <button onClick={() => { setCrewPreview(null); router.push("/settings?s=crew"); }}>Exit</button>
             </div>
           )}
-          {currentState === "on" ? children : (
+          {cloud && <OfflineManager account={account} />}
+          {currentState === "on" ? (offlineHere && cloud ? offlineView() : children) : (
             <div className="page">
               <header className="page-top"><h1>{PAGES[current].label}</h1></header>
               {currentState === "locked" ? <PlanGate tool={current} /> : (

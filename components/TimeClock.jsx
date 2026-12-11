@@ -6,6 +6,11 @@ import { supabase } from "@/lib/supabase";
 import { todayISO } from "@/lib/dashboard";
 import { clock, flushQueue, loadClockSettings, myEntries, readQueue, applyQueue, where, CLOCK_EVENT } from "@/lib/timeclock";
 import { clockStatus, hm, dayIn } from "@/lib/payrollMath";
+import { readPack } from "@/lib/offline";
+
+// offline mode: the last clock entries loaded with signal, so opening the app in a dead zone still shows "on the clock"
+const ENTRIES = (me) => `clock_entries_v1:${me}`;
+const savedEntries = (me) => { try { return JSON.parse(localStorage.getItem(ENTRIES(me)) || "null"); } catch { return null; } };
 import { hasSeenConsent, markConsentSeen, askPermission, clearMyLocation } from "@/lib/crewLocation";
 
 const time = (ts) => new Date(ts).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -26,7 +31,8 @@ export function useClock(account) {
     setSettings(s);
     if (!s.ready) return;
     const { data, error } = await myEntries(me);
-    if (!error) setEntries(data);
+    if (!error) { setEntries(data); try { localStorage.setItem(ENTRIES(me), JSON.stringify(data)); } catch { /* full */ } }
+    else { const saved = savedEntries(me); if (saved) setEntries(saved); }
     setQueue(readQueue());
   }, [cloud, me]);
 
@@ -67,7 +73,8 @@ function useTodayJobs(account, enabled) {
     const day = todayISO();
     supabase.from("jobs").select("id, customer_name, service, scheduled_on, end_on, crew_ids, status")
       .lte("scheduled_on", day).neq("status", "cancelled").order("start_time", { nullsFirst: false }).limit(200)
-      .then(({ data }) => {
+      .then(async ({ data, error }) => {
+        if (error) { const pack = await readPack(account); data = pack ? pack.jobs.filter((j) => j.scheduled_on <= day) : []; } // no signal: the saved copy
         const today = (data || []).filter((j) => (j.end_on || j.scheduled_on) >= day);
         const mine = today.filter((j) => (j.crew_ids || []).includes(me));
         const crew = account.profile && account.profile.role === "crew";

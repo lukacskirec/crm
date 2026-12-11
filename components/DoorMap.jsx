@@ -14,6 +14,7 @@ import {
   loadLocal, saveLocal, loadCloud, upsertCloud, deleteCloud, fromRow, newId, samplePins,
 } from "@/lib/store";
 import { supabase, getAccount } from "@/lib/supabase";
+import { signOutSafely } from "@/lib/offline";
 import { syncPin } from "@/lib/booking";
 import SuggestText from "@/components/SuggestText";
 import NeighborMode from "@/components/NeighborMode";
@@ -1134,7 +1135,7 @@ export default function DoorMap() {
             {account && account.mode === "cloud" && (
               <button
                 className="link"
-                onClick={async () => { await supabase.auth.signOut(); router.replace("/login"); }}
+                onClick={async () => { if (await signOutSafely()) router.replace("/login"); }}
               >
                 <LogOut size={16} /> Sign out
               </button>

@@ -6,6 +6,7 @@ import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, 
 import { PLANS, FEATURE_SWITCHES } from "@/lib/plans";
 import { SERVICES } from "@/lib/services";
 import { supabase } from "@/lib/supabase";
+import { signOutSafely } from "@/lib/offline";
 import { PAGES, THEMES, MAX_TABS } from "@/lib/settings";
 import { useShell, useAccount, PAGE_ICONS, isManager } from "@/components/AppShell";
 import { ThemeScene } from "@/components/ThemeBackdrop";
@@ -387,7 +388,7 @@ function AccountSettings({ account }) {
             {note && <p className="muted small" style={{ marginTop: 10 }}>{note}</p>}
             <div className="btn-row">
               <button className="primary slim" disabled={!name.trim()}>Save</button>
-              <button type="button" className="ghost" onClick={async () => { await supabase.auth.signOut(); router.replace("/login"); }}>
+              <button type="button" className="ghost" onClick={async () => { if (await signOutSafely()) router.replace("/login"); }}>
                 <LogOut size={16} /> Sign out
               </button>
             </div>

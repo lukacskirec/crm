@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import DesignSvg from "@/components/DesignSvg";
 import { HEAD_TYPES, countDesign, satelliteUrl } from "@/lib/designs";
 import { mediaUrl } from "@/lib/quoteBuilder";
+import RenderOverlay, { ZoneLegend } from "@/components/designs/RenderOverlay";
 
 const money = (n, c = "CAD") => new Intl.NumberFormat("en-CA", { style: "currency", currency: c, maximumFractionDigits: 2 }).format(Number(n) || 0);
 
@@ -14,6 +15,7 @@ export default function DesignClientPage({ token }) {
   const [page, setPage] = useState(undefined);
   const [baseUrl, setBaseUrl] = useState("");
   const [renderUrl, setRenderUrl] = useState("");
+  const [sheetUrl, setSheetUrl] = useState("");
   const [zone, setZone] = useState(null);
 
   useEffect(() => {
@@ -28,6 +30,7 @@ export default function DesignClientPage({ token }) {
       if (b.source === "satellite") setBaseUrl(satelliteUrl(b));
       else if (b.path) { const { data: u } = await supabase.storage.from("property-photos").createSignedUrl(b.path, 60 * 60 * 6); if (u) setBaseUrl(u.signedUrl); }
       if (data.render_path) { const { data: u } = await supabase.storage.from("property-photos").createSignedUrl(data.render_path, 60 * 60 * 6); if (u) setRenderUrl(u.signedUrl); }
+      if (data.sheet_path) { const { data: u } = await supabase.storage.from("property-photos").createSignedUrl(data.sheet_path, 60 * 60 * 6); if (u) setSheetUrl(u.signedUrl); }
     })();
   }, [token]);
 
@@ -56,9 +59,16 @@ export default function DesignClientPage({ token }) {
         <h1>Your sprinkler layout</h1>
         <p className="muted dc-who">{page.client}{page.address ? <><br /><MapPin size={13} /> {page.address}</> : null}</p>
 
-        {renderUrl && (
+        {sheetUrl ? (
+          <figure className="dc-render dc-sheet">
+            <a href={sheetUrl} target="_blank" rel="noreferrer" aria-label="Open the plan sheet full size"><img src={sheetUrl} alt="Your sprinkler plan: the picture, zones and parts" /></a>
+            <figcaption>Tap to open it full size. The AI picture is for illustration; the exact layout is in the drawing below.</figcaption>
+          </figure>
+        ) : renderUrl && (
           <figure className="dc-render">
-            <img src={renderUrl} alt="How your yard will look with the sprinkler system" />
+            <RenderOverlay src={renderUrl} alt="How your yard will look with the sprinkler system" data={data} base={base}
+              labels={!data.renderOpts || data.renderOpts.labels !== false} coverage={!data.renderOpts || data.renderOpts.coverage !== false} />
+            <ZoneLegend data={data} />
             <figcaption>AI picture for illustration. The exact layout is in the drawing below.</figcaption>
           </figure>
         )}

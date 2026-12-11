@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Loader2, Plus, X, Search, ChevronRight, PencilRuler, Share2, Eye, Sparkles, FileText } from "lucide-react";
+import { Loader2, Plus, X, Search, ChevronRight, PencilRuler, Share2, Eye, Sparkles, FileText, FileImage } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
@@ -10,6 +10,8 @@ import { SearchBar, FilterChips } from "@/components/ListTools";
 import DesignSvg from "@/components/DesignSvg";
 import { NewDesignSheet } from "@/components/DesignsSection";
 import useKeyboardFit from "@/lib/useKeyboardFit";
+import DesignMenu from "@/components/designs/DesignMenu";
+import DesignTourOffer from "@/components/designs/DesignTourOffer";
 import { listAllDesigns, baseImageUrl, countDesign } from "@/lib/designs";
 
 const FILTERS = [
@@ -33,6 +35,7 @@ export default function DesignStudioPage() {
   const [term, setTerm] = useState("");
   const [filter, setFilter] = useState("all");
   const [adding, setAdding] = useState(false);
+  const [reload, setReload] = useState(0);
   const canWrite = canWriteWork(account);
 
   useEffect(() => {
@@ -51,7 +54,7 @@ export default function DesignStudioPage() {
       }
     })();
     return () => { live = false; };
-  }, [account]);
+  }, [account, reload]);
 
   const searched = useMemo(() => {
     const t = term.trim().toLowerCase();
@@ -69,6 +72,7 @@ export default function DesignStudioPage() {
         {canWrite && <button className="dash-add" data-tour="designs-new" onClick={() => setAdding(true)}><Plus size={16} /> New design</button>}
       </header>
       {err && <p className="auth-msg">{err}</p>}
+      <DesignTourOffer kind="list" />
 
       {list.length > 0 && (
         <>
@@ -103,17 +107,19 @@ export default function DesignStudioPage() {
                       <span className="ds-client">{d.customer ? d.customer.name : "No client"}</span>
                       {where && <span className="muted small ds-addr">{where}</span>}
                       <span className="muted small">{zones} {zones === 1 ? "zone" : "zones"} · {c.heads} heads · Updated {day(d.updated_at)}</span>
-                      {(d.share_token || d.client_opened_at || d.renders > 0 || d.quote_id) && (
+                      {(d.share_token || d.client_opened_at || d.renders > 0 || d.quote_id || d.sheet_path) && (
                         <span className="ds-badges">
                           {d.share_token && <em className="ds-b share"><Share2 size={11} /> Shared</em>}
                           {d.client_opened_at && <em className="ds-b open"><Eye size={11} /> Opened {day(d.client_opened_at)}</em>}
                           {d.renders > 0 && <em className="ds-b ai"><Sparkles size={11} /> AI render</em>}
                           {d.quote_id && <em className="ds-b quote"><FileText size={11} /> Quote</em>}
+                          {d.sheet_path && <em className="ds-b sheet"><FileImage size={11} /> Plan sheet</em>}
                         </span>
                       )}
                     </div>
                     <ChevronRight size={18} className="muted" />
                   </Link>
+                  <DesignMenu account={account} design={d} clientName={d.customer ? d.customer.name : ""} from="list" canWrite={canWrite} onChanged={() => setReload((n) => n + 1)} />
                 </li>
               );
             })}

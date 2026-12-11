@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info } from "lucide-react";
+import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info, Download, UserCheck, FileImage, Tag, Droplets } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { renderPrompt, renderAspect, renderUrls } from "@/lib/designs";
 import { setupMsg } from "@/lib/dbUpdates";
+import RenderOverlay, { ZoneLegend } from "@/components/designs/RenderOverlay";
+import PlanSheet from "@/components/designs/PlanSheet";
+import { renderWithOverlay, saveFile, saveToClient, toBlob, fileName } from "@/lib/designSheet";
 
 const NOTE = "AI picture for illustration. Exact layout is in the drawing.";
 const PROVIDER_LABEL = { gemini: "Google", openai: "ChatGPT" };
@@ -18,7 +21,9 @@ async function fnError(error) {
 
 // AI render: a realistic picture of the client's house with the system on it, made from the aerial photo
 // and the drawing. `images()` returns { plain, drawn } JPEG data URLs from the editor.
-export default function RenderPanel({ design, images, onChosen, onClose }) {
+// account, client/address: for saving and the plan sheet. onData(fn) changes the design's data (label spots,
+// Labels/Coverage switches). onSheet(path) = a picture was saved for the client.
+export default function RenderPanel({ account, design, client, address, images, onChosen, onData, onSheet, onClose }) {
   const [status, setStatus] = useState(null); // { configured, used, limit }
   const [list, setList] = useState(null);
   const [urls, setUrls] = useState({});
@@ -28,7 +33,12 @@ export default function RenderPanel({ design, images, onChosen, onClose }) {
   const [err, setErr] = useState("");
   const [setup, setSetup] = useState(false);
   const [provider, setProvider] = useState(""); // which AI, when both are set up
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [msg, setMsg] = useState("");
   const tick = useRef(null);
+  const opts = { labels: true, coverage: true, ...((design.data && design.data.renderOpts) || {}) };
+  const setOpt = (k) => onData((d) => ({ ...d, renderOpts: { ...opts, [k]: !opts[k] } }));
+  const moveLabel = (id, xy) => onData((d) => ({ ...d, labels: { ...(d.labels || {}), [id]: xy } }));
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from("design_renders").select("*").eq("design_id", design.id).order("created_at", { ascending: false }).limit(12);
@@ -98,12 +108,30 @@ export default function RenderPanel({ design, images, onChosen, onClose }) {
     setBusy("");
   }
 
+  // the render as shown: with the labels and coverage that are switched on
+  async function shownPicture() { return renderWithOverlay(urls[shown.path], design, opts); }
+  async function download() {
+    setBusy("download"); setErr(""); setMsg("");
+    try { const r = await saveFile(await toBlob(await shownPicture(), "image/jpeg", 0.92), fileName(design, "render", "jpg")); if (r === "downloaded") setMsg("Downloaded."); }
+    catch (e) { setErr(e.message || "Couldn't make the picture."); }
+    setBusy("");
+  }
+  async function toClient() {
+    setBusy("save"); setErr(""); setMsg("");
+    try {
+      const { path, photo } = await saveToClient(account, design, await toBlob(await shownPicture(), "image/jpeg", 0.9));
+      onSheet(path);
+      setMsg(`Saved to ${client || "the client"}: it's on their Designs list${photo ? " and the job site photos" : ""}, and on the shared link.`);
+    } catch (e) { setErr(e.message || "Couldn't save it."); }
+    setBusy("");
+  }
+
   const shown = (list || []).find((r) => r.id === showId) || (list || [])[0] || null;
   const notReady = status && !status.configured;
   const left = status && status.configured ? Math.max(0, (status.limit || 30) - (status.used || 0)) : null;
 
   return createPortal(
-    <div className="dash-overlay" onClick={busy === "render" ? undefined : onClose}>
+    <div className="dash-overlay" onClick={busy === "render" || sheetOpen ? undefined : onClose}>
       <div className="dash-sheet glass dr-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="AI render">
         <div className="grab" />
         <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close" disabled={busy === "render"}><X size={22} /></button>
@@ -137,7 +165,16 @@ export default function RenderPanel({ design, images, onChosen, onClose }) {
           </div>
         ) : shown ? (
           <figure className="dr-main">
-            {urls[shown.path] ? <img src={urls[shown.path]} alt="AI picture of the property with the sprinkler system" /> : <div className="dr-img-wait"><Loader2 className="spin" /></div>}
+            {urls[shown.path]
+              ? <RenderOverlay src={urls[shown.path]} alt="AI picture of the property with the sprinkler system" data={design.data} base={design.base}
+                  labels={opts.labels} coverage={opts.coverage} onMoveLabel={moveLabel} />
+              : <div className="dr-img-wait"><Loader2 className="spin" /></div>}
+            <div className="dr-toggles" role="group" aria-label="Show on the picture">
+              <button className={opts.labels ? "on" : ""} aria-pressed={opts.labels} onClick={() => setOpt("labels")} data-act="labels"><Tag size={14} /> Labels</button>
+              <button className={opts.coverage ? "on" : ""} aria-pressed={opts.coverage} onClick={() => setOpt("coverage")} data-act="coverage"><Droplets size={14} /> Coverage</button>
+              {opts.labels && <span className="muted small">Drag a label to move it.</span>}
+            </div>
+            <ZoneLegend data={design.data} />
             <figcaption>{NOTE}{madeBy(shown.model) ? ` Made with ${madeBy(shown.model)}.` : ""}</figcaption>
             <div className="dr-acts">
               {design.chosen_render_id === shown.id
@@ -146,6 +183,12 @@ export default function RenderPanel({ design, images, onChosen, onClose }) {
               <button className="ghost-sm" onClick={render} disabled={!!busy || notReady || left === 0}><RotateCcw size={15} /> Try again</button>
               <button className="ghost-sm danger" onClick={() => remove(shown)} disabled={!!busy}>{busy === `del-${shown.id}` ? <Loader2 size={15} className="spin" /> : <Trash2 size={15} />} Delete</button>
             </div>
+            <div className="dr-acts dr-out">
+              <button className="ghost-sm" onClick={download} disabled={!!busy || !urls[shown.path]} data-act="download">{busy === "download" ? <Loader2 size={15} className="spin" /> : <Download size={15} />} Download</button>
+              <button className="ghost-sm" onClick={toClient} disabled={!!busy || !urls[shown.path]} data-act="save">{busy === "save" ? <Loader2 size={15} className="spin" /> : <UserCheck size={15} />} Save to client</button>
+              <button className="primary-sm" onClick={() => setSheetOpen(true)} disabled={!!busy || !urls[shown.path]} data-act="sheet"><FileImage size={15} /> Make plan sheet</button>
+            </div>
+            {msg && <p className="auth-msg ok"><Check size={15} /> {msg}</p>}
           </figure>
         ) : list === null ? <Loader2 className="spin" /> : (
           <div className="dr-empty">
@@ -170,6 +213,10 @@ export default function RenderPanel({ design, images, onChosen, onClose }) {
         )}
         {left != null && <p className="muted small dr-left">{left} AI render{left === 1 ? "" : "s"} left today for your company.</p>}
       </div>
+      {sheetOpen && shown && urls[shown.path] && (
+        <PlanSheet account={account} design={design} renderUrl={urls[shown.path]} client={client} address={address} opts={opts}
+          onSaved={(path) => onSheet(path)} onClose={() => setSheetOpen(false)} />
+      )}
     </div>,
     document.body,
   );

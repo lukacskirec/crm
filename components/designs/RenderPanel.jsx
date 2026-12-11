@@ -1,0 +1,176 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { renderPrompt, renderAspect, renderUrls } from "@/lib/designs";
+import { setupMsg } from "@/lib/dbUpdates";
+
+const NOTE = "AI picture for illustration. Exact layout is in the drawing.";
+const PROVIDER_LABEL = { gemini: "Google", openai: "ChatGPT" };
+const madeBy = (model) => (/^gpt|chatgpt|dall/i.test(model || "") ? "ChatGPT" : model ? "Google" : "");
+
+// read the JSON error a function sent back (supabase.functions.invoke hides it in error.context)
+async function fnError(error) {
+  try { const j = await error.context.json(); return j || {}; } catch { return { error: error.message || "Something went wrong." }; }
+}
+
+// AI render: a realistic picture of the client's house with the system on it, made from the aerial photo
+// and the drawing. `images()` returns { plain, drawn } JPEG data URLs from the editor.
+export default function RenderPanel({ design, images, onChosen, onClose }) {
+  const [status, setStatus] = useState(null); // { configured, used, limit }
+  const [list, setList] = useState(null);
+  const [urls, setUrls] = useState({});
+  const [showId, setShowId] = useState(null);
+  const [busy, setBusy] = useState("");
+  const [secs, setSecs] = useState(0);
+  const [err, setErr] = useState("");
+  const [setup, setSetup] = useState(false);
+  const [provider, setProvider] = useState(""); // which AI, when both are set up
+  const tick = useRef(null);
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from("design_renders").select("*").eq("design_id", design.id).order("created_at", { ascending: false }).limit(12);
+    if (error) { setErr(/design_renders|schema cache|does not exist/.test(error.message) ? setupMsg("058") : error.message); setList([]); return; }
+    setList(data || []);
+    setUrls(await renderUrls((data || []).map((r) => r.path)));
+    setShowId((cur) => cur || (design.chosen_render_id && (data || []).some((r) => r.id === design.chosen_render_id) ? design.chosen_render_id : (data && data[0] ? data[0].id : null)));
+  }, [design.id, design.chosen_render_id]);
+
+  useEffect(() => {
+    load();
+    supabase.functions.invoke("design-render", { body: { action: "status" } }).then(({ data, error }) => {
+      if (error) { setStatus({ configured: false, used: 0, limit: 30, unreachable: true }); return; }
+      setStatus(data);
+      if (data && data.default) setProvider(data.default);
+    });
+    return () => clearInterval(tick.current);
+  }, [load]);
+
+  async function render() {
+    setErr(""); setSetup(false); setBusy("render"); setSecs(0);
+    clearInterval(tick.current);
+    tick.current = setInterval(() => setSecs((s) => s + 1), 1000);
+    try {
+      const { plain, drawn } = await images();
+      const { data, error } = await supabase.functions.invoke("design-render", {
+        body: { action: "render", design_id: design.id, plain, drawn, prompt: renderPrompt(design), aspect: renderAspect(design.base), provider: provider || undefined },
+      });
+      if (error) {
+        const j = await fnError(error);
+        if (j.code === "setup") setSetup(true);
+        setErr(j.error || "The AI render didn't work. Your drawing is untouched. Try again in a moment.");
+      } else if (data && data.render) {
+        setList((l) => [data.render, ...(l || [])]);
+        setUrls((u) => ({ ...u, [data.render.path]: data.render.url }));
+        setShowId(data.render.id);
+        setStatus((s) => (s ? { ...s, used: (s.used || 0) + 1 } : s));
+      }
+    } catch (e) {
+      setErr(/taint|cross|cors|security/i.test(e.message || "") ? "Couldn't read the aerial photo to send it. Reload the design and try again." : "The AI render didn't work. Your drawing is untouched. Try again in a moment.");
+    }
+    clearInterval(tick.current);
+    setBusy("");
+  }
+
+  async function choose(r) {
+    setBusy(`choose-${r.id}`); setErr("");
+    const { error } = await supabase.from("designs").update({ chosen_render_id: r.id }).eq("id", design.id);
+    if (!error) {
+      await supabase.from("design_renders").update({ chosen: false }).eq("design_id", design.id).neq("id", r.id);
+      await supabase.from("design_renders").update({ chosen: true }).eq("id", r.id);
+      setList((l) => l.map((x) => ({ ...x, chosen: x.id === r.id })));
+      onChosen(r.id);
+    } else setErr(error.message);
+    setBusy("");
+  }
+
+  async function remove(r) {
+    if (!window.confirm("Delete this AI picture?")) return;
+    setBusy(`del-${r.id}`); setErr("");
+    const { error } = await supabase.from("design_renders").delete().eq("id", r.id);
+    if (error) { setErr(error.message); setBusy(""); return; }
+    await supabase.storage.from("property-photos").remove([r.path]);
+    if (design.chosen_render_id === r.id) { await supabase.from("designs").update({ chosen_render_id: null }).eq("id", design.id); onChosen(null); }
+    setList((l) => l.filter((x) => x.id !== r.id));
+    setShowId((cur) => (cur === r.id ? null : cur));
+    setBusy("");
+  }
+
+  const shown = (list || []).find((r) => r.id === showId) || (list || [])[0] || null;
+  const notReady = status && !status.configured;
+  const left = status && status.configured ? Math.max(0, (status.limit || 30) - (status.used || 0)) : null;
+
+  return createPortal(
+    <div className="dash-overlay" onClick={busy === "render" ? undefined : onClose}>
+      <div className="dash-sheet glass dr-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="AI render">
+        <div className="grab" />
+        <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close" disabled={busy === "render"}><X size={22} /></button>
+        <h2><Sparkles size={20} /> AI render</h2>
+        <p className="muted small">A realistic picture of {design.name ? `“${design.name}”` : "this property"} with the system on it, made from the aerial photo and your drawing.</p>
+
+        {(notReady || setup) && (
+          <div className="dr-setup">
+            <Info size={18} />
+            <div>
+              <b>AI render isn&rsquo;t set up yet</b>
+              <p className="small">The owner adds a Google Gemini key (<code>GEMINI_API_KEY</code>) or an OpenAI key for ChatGPT pictures (<code>OPENAI_API_KEY</code>), or both, in Supabase → Edge Functions → Secrets. The full steps are in <code>docs/DESIGN_AI_SETUP.md</code>. Everything else in the design studio works without it.</p>
+            </div>
+          </div>
+        )}
+        {err && <p className="auth-msg">{err}</p>}
+        {status && (status.providers || []).length > 1 && busy !== "render" && (
+          <div className="dr-which" role="radiogroup" aria-label="Which AI makes the picture">
+            <span className="muted small">Make it with</span>
+            {status.providers.map((p) => (
+              <button key={p} role="radio" aria-checked={provider === p} className={provider === p ? "on" : ""} onClick={() => setProvider(p)}>{PROVIDER_LABEL[p] || p}</button>
+            ))}
+          </div>
+        )}
+
+        {busy === "render" ? (
+          <div className="dr-progress">
+            <Loader2 size={30} className="spin" />
+            <b>Rendering{provider && status && (status.providers || []).length > 1 ? ` with ${PROVIDER_LABEL[provider]}` : ""}&hellip; about 20 seconds</b>
+            <span className="muted small">{secs}s · your drawing stays exactly as it is</span>
+          </div>
+        ) : shown ? (
+          <figure className="dr-main">
+            {urls[shown.path] ? <img src={urls[shown.path]} alt="AI picture of the property with the sprinkler system" /> : <div className="dr-img-wait"><Loader2 className="spin" /></div>}
+            <figcaption>{NOTE}{madeBy(shown.model) ? ` Made with ${madeBy(shown.model)}.` : ""}</figcaption>
+            <div className="dr-acts">
+              {design.chosen_render_id === shown.id
+                ? <span className="dr-chosen"><Check size={15} /> Shown to the client</span>
+                : <button className="primary-sm" onClick={() => choose(shown)} disabled={!!busy}>{busy === `choose-${shown.id}` ? <Loader2 size={15} className="spin" /> : <Check size={15} />} Use this one</button>}
+              <button className="ghost-sm" onClick={render} disabled={!!busy || notReady || left === 0}><RotateCcw size={15} /> Try again</button>
+              <button className="ghost-sm danger" onClick={() => remove(shown)} disabled={!!busy}>{busy === `del-${shown.id}` ? <Loader2 size={15} className="spin" /> : <Trash2 size={15} />} Delete</button>
+            </div>
+          </figure>
+        ) : list === null ? <Loader2 className="spin" /> : (
+          <div className="dr-empty">
+            <p className="small">Draw the heads, pipes and parts first. The AI follows your drawing and keeps the house as it is in the photo.</p>
+            <button className="primary" onClick={render} disabled={!!busy || notReady || left === 0 || !(design.data.heads || []).length}>
+              <Sparkles size={18} /> {(design.data.heads || []).length ? "Make the AI render" : "Add some heads first"}
+            </button>
+          </div>
+        )}
+
+        {(list || []).length > 1 && (
+          <div className="dr-strip" aria-label="Earlier renders">
+            {list.map((r) => (
+              <button key={r.id} className={`${shown && shown.id === r.id ? "on" : ""}${design.chosen_render_id === r.id ? " chosen" : ""}`} onClick={() => setShowId(r.id)}
+                aria-label={`${madeBy(r.model) || "Render"} from ${new Date(r.created_at).toLocaleString()}`}>
+                {urls[r.path] ? <img src={urls[r.path]} alt="" /> : <span />}
+                {madeBy(r.model) && <em>{madeBy(r.model) === "ChatGPT" ? "GPT" : "G"}</em>}
+                {design.chosen_render_id === r.id && <i><Check size={11} /></i>}
+              </button>
+            ))}
+          </div>
+        )}
+        {left != null && <p className="muted small dr-left">{left} AI render{left === 1 ? "" : "s"} left today for your company.</p>}
+      </div>
+    </div>,
+    document.body,
+  );
+}

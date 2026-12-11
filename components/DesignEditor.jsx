@@ -6,26 +6,31 @@ import { useRouter } from "next/navigation";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   ArrowLeft, Loader2, Hand, Plus, Minus, Maximize, Undo2, ListChecks, Trash2, Copy, X, Image as ImageIcon, Printer,
-  FileText, Spline, Check, Pencil,
+  FileText, Spline, Check, Pencil, Sparkles, Share2, Eye,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 import DesignSvg from "@/components/DesignSvg";
 import {
-  HEAD_TYPES, PART_TYPES, ZONE_COLORS, uid, blankData, defaultRadius, pxToFt, countDesign, pipeLength,
+  HEAD_TYPES, PART_TYPES, PIPE_KINDS, pipeKind, ZONE_COLORS, uid, blankData, defaultRadius, pxToFt, countDesign, pipeLength,
   getDesign, saveDesign, deleteDesign, baseImageUrl,
 } from "@/lib/designs";
+import RenderPanel from "@/components/designs/RenderPanel";
+import ShareDesign from "@/components/designs/ShareDesign";
 
 const TOOLS = [
   { key: "move", label: "Move", icon: Hand },
   { key: "spray", label: "Spray" },
   { key: "rotor", label: "Rotor" },
   { key: "drip", label: "Drip" },
-  { key: "pipe", label: "Pipe", icon: Spline },
+  { key: "pipe:main", label: "Main line", icon: Spline },
+  { key: "pipe:lateral", label: "Lateral", icon: Spline },
   { key: "valve", label: "Valve" },
-  { key: "controller", label: "Controller" },
+  { key: "valvebox", label: "Valve box" },
+  { key: "controller", label: "Controller (timer)" },
   { key: "backflow", label: "Backflow" },
+  { key: "water", label: "Water source" },
 ];
 const ARCS = [90, 180, 270, 360];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -44,6 +49,7 @@ export default function DesignEditor({ id }) {
   const [zoneId, setZoneId] = useState(null);
   const [selected, setSelected] = useState(null);
   const [draft, setDraft] = useState(null); // pipe being drawn
+  const [pipeKindNow, setPipeKindNow] = useState("lateral"); // main line or lateral, for the pipe being drawn
   const [view, setView] = useState({ s: 1, tx: 0, ty: 0 });
   const [saveState, setSaveState] = useState("saved");
   const [sheet, setSheet] = useState(null); // "counts" | "zone"
@@ -72,7 +78,7 @@ export default function DesignEditor({ id }) {
       if (d.customer_id) {
         if (!cloud) setClient(localList("customers").find((c) => c.id === d.customer_id) || null);
         else {
-          const { data: c } = await supabase.from("customers").select("id, name, address").eq("id", d.customer_id).maybeSingle();
+          const { data: c } = await supabase.from("customers").select("id, name, address, phone").eq("id", d.customer_id).maybeSingle();
           setClient(c || null);
         }
       }
@@ -143,7 +149,7 @@ export default function DesignEditor({ id }) {
       change((d) => ({ ...d, heads: [...d.heads, h] }));
       setSelected({ kind: "head", id: h.id });
     } else if (PART_TYPES[mode]) {
-      const p = { id: uid(), type: mode, x: wx, y: wy, zone: mode === "valve" ? zone : null };
+      const p = { id: uid(), type: mode, x: wx, y: wy, zone: mode === "valve" ? zone : null, ...(mode === "valvebox" ? { valves: 1 } : {}) };
       change((d) => ({ ...d, parts: [...d.parts, p] }));
       setSelected({ kind: "part", id: p.id });
     } else if (mode === "pipe") {
@@ -154,13 +160,16 @@ export default function DesignEditor({ id }) {
   // switching tools keeps a half-drawn pipe (2+ points) instead of throwing it away
   function pickTool(key) {
     if (draft && draft.length >= 2) finishPipe();
-    setMode(key);
-    setDraft(key === "pipe" ? [] : null);
+    const pipe = key.startsWith("pipe:");
+    if (pipe) setPipeKindNow(key.slice(5));
+    setMode(pipe ? "pipe" : key);
+    setDraft(pipe ? [] : null);
   }
 
   function finishPipe() {
     if (draft && draft.length >= 2) {
-      const p = { id: uid(), zone: zoneId, pts: draft };
+      // main lines run from the water source to the valves, so they don't belong to a zone
+      const p = { id: uid(), kind: pipeKindNow, zone: pipeKindNow === "main" ? null : zoneId, pts: draft };
       change((d) => ({ ...d, pipes: [...d.pipes, p] }));
       setSelected({ kind: "pipe", id: p.id });
     }
@@ -311,8 +320,8 @@ export default function DesignEditor({ id }) {
     ctx.fillStyle = "#cbd5e1";
     const bits = [
       counts.byType.spray && `${counts.byType.spray} spray`, counts.byType.rotor && `${counts.byType.rotor} rotor`,
-      counts.byType.drip && `${counts.byType.drip} drip`, counts.parts.valve && `${counts.parts.valve} valves`,
-      `${design.data.zones.length} zone${design.data.zones.length === 1 ? "" : "s"}`, counts.pipeFt && `~${counts.pipeFt} ft pipe`,
+      counts.byType.drip && `${counts.byType.drip} drip`, counts.valvesTotal && `${counts.valvesTotal} valves`,
+      `${design.data.zones.length} zone${design.data.zones.length === 1 ? "" : "s"}`, counts.mainFt && `~${counts.mainFt} ft main`, counts.lateralFt && `~${counts.lateralFt} ft lateral`,
     ].filter(Boolean).join(" · ");
     ctx.fillText(bits, fs * 0.8, base.h + fs * 2.9);
     ctx.fillText(`${(client && client.address) || ""}  ${new Date().toLocaleDateString()}`.trim(), fs * 0.8, base.h + fs * 4.2);
@@ -329,6 +338,26 @@ export default function DesignEditor({ id }) {
       x -= w + fs * 1.6;
     }
     return new Promise((res) => canvas.toBlob(res, "image/png"));
+  }
+
+  // for the AI render: the aerial photo alone, and with the drawing on it (JPEG, at most 1280 px)
+  async function aiImages() {
+    const base = design.base;
+    const scale = Math.min(1, 1280 / Math.max(base.w, base.h));
+    const W = Math.round(base.w * scale);
+    const H = Math.round(base.h * scale);
+    const load = (src, cors) => new Promise((res, rej) => { const im = new Image(); if (cors) im.crossOrigin = "anonymous"; im.onload = () => res(im); im.onerror = rej; im.src = src; });
+    const photo = await load(imgUrl, !imgUrl.startsWith("data:"));
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(photo, 0, 0, W, H);
+    const plain = canvas.toDataURL("image/jpeg", 0.88);
+    const svg = renderToStaticMarkup(<DesignSvg data={design.data} base={base} k={Math.max(base.w, base.h) / 700} />);
+    const over = await load("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg), false);
+    ctx.drawImage(over, 0, 0, W, H);
+    return { plain, drawn: canvas.toDataURL("image/jpeg", 0.88) };
   }
 
   async function saveImage() {
@@ -388,13 +417,20 @@ export default function DesignEditor({ id }) {
         <span className={`dz-save ${saveState}`}>{saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}</span>
       </header>
       {client && <p className="muted small dz-client">{client.name}{client.address ? ` · ${client.address}` : ""}</p>}
+      {cloud && canWrite && (
+        <div className="dz-bigacts">
+          <button className="dz-ai" onClick={() => setSheet("render")} disabled={!imgUrl}><Sparkles size={17} /> AI render</button>
+          <button className="ghost-sm" onClick={() => setSheet("share")}><Share2 size={16} /> {design.share_token ? "Shared with client" : "Share with client"}</button>
+          {design.client_opened_at && <span className="muted small dz-opened"><Eye size={14} /> Opened {new Date(design.client_opened_at).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}</span>}
+        </div>
+      )}
       {msg && <p className="auth-msg">{msg}</p>}
 
       <div className="dz-stage" ref={stage} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp} onWheel={onWheel} data-mode={mode}>
         <div className="dz-world" style={{ width: design.base.w, height: design.base.h, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` }}>
           {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} crossOrigin={imgUrl.startsWith("data:") ? undefined : "anonymous"} /> : <div className="dz-noimg" />}
-          <DesignSvg data={design.data} base={design.base} k={k} selected={selected} draft={draft} interactive />
+          <DesignSvg data={design.data} base={design.base} k={k} selected={selected} draft={draft} draftKind={pipeKindNow} interactive />
         </div>
         <div className="dz-zoom dz-overlay-ui">
           <button onClick={() => zoomCenter(1.3)} aria-label="Zoom in"><Plus size={18} /></button>
@@ -420,14 +456,34 @@ export default function DesignEditor({ id }) {
       {sel && canWrite && (
         <section className="panel dz-props">
           <div className="dz-props-head">
-            <b>{selected.kind === "head" ? HEAD_TYPES[sel.type].label : selected.kind === "part" ? PART_TYPES[sel.type].label : "Pipe"}</b>
+            <b>{selected.kind === "head" ? HEAD_TYPES[sel.type].label : selected.kind === "part" ? PART_TYPES[sel.type].label : PIPE_KINDS[pipeKind(sel)].label}</b>
             {selected.kind === "pipe" && ft(pipeLength(sel.pts)) != null && <span className="muted small">~{ft(pipeLength(sel.pts))} ft</span>}
             <span className="grow" />
             {selected.kind !== "pipe" && <button className="icon-plain" onClick={duplicateSel} aria-label="Duplicate"><Copy size={17} /></button>}
             <button className="icon-plain del" onClick={deleteSel} aria-label="Delete"><Trash2 size={17} /></button>
             <button className="icon-plain" onClick={() => setSelected(null)} aria-label="Close"><X size={18} /></button>
           </div>
-          {(selected.kind !== "part" || sel.type === "valve") && (
+          {selected.kind === "pipe" && (
+            <div className="dz-row">
+              <span>Pipe type</span>
+              <div className="dz-arcs">
+                {Object.entries(PIPE_KINDS).map(([kk, v]) => (
+                  <button key={kk} className={pipeKind(sel) === kk ? "on" : ""} onClick={() => patchSel(kk === "main" ? { kind: kk, zone: null } : { kind: kk, zone: sel.zone || zoneId })}>{v.label}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {selected.kind === "part" && sel.type === "valvebox" && (
+            <div className="dz-row">
+              <span>Valves in this box</span>
+              <div className="dz-step">
+                <button onClick={() => patchSel({ valves: Math.max(1, (Number(sel.valves) || 1) - 1) })} aria-label="Fewer valves"><Minus size={16} /></button>
+                <b>{Math.max(1, Number(sel.valves) || 1)}</b>
+                <button onClick={() => patchSel({ valves: Math.min(24, (Number(sel.valves) || 1) + 1) })} aria-label="More valves"><Plus size={16} /></button>
+              </div>
+            </div>
+          )}
+          {((selected.kind === "pipe" && pipeKind(sel) !== "main") || selected.kind === "head" || (selected.kind === "part" && sel.type === "valve")) && (
             <div className="dz-zone-pick">
               {design.data.zones.map((z) => (
                 <button key={z.id} className={sel.zone === z.id ? "on" : ""} style={{ "--z": z.color }} onClick={() => patchSel({ zone: z.id })}>{z.name}</button>
@@ -466,7 +522,7 @@ export default function DesignEditor({ id }) {
             {TOOLS.map((t) => {
               const Icon = t.icon;
               return (
-                <button key={t.key} className={mode === t.key ? "on" : ""} onClick={() => pickTool(t.key)}>
+                <button key={t.key} className={mode === t.key || (mode === "pipe" && t.key === `pipe:${pipeKindNow}`) ? "on" : ""} onClick={() => pickTool(t.key)}>
                   {Icon ? <Icon size={16} /> : <ToolGlyph type={t.key} color={curZone ? curZone.color : "#3b82f6"} />}
                   {t.label}
                 </button>
@@ -484,7 +540,7 @@ export default function DesignEditor({ id }) {
           </div>
           <p className="dz-hint muted small">
             {mode === "move" ? "Drag heads to move them. Tap one to change it. One finger moves the picture, two fingers zoom."
-              : mode === "pipe" ? "Tap along the pipe route, then Done."
+              : mode === "pipe" ? (pipeKindNow === "main" ? "Tap from the water source along the main line to the valve box, then Done." : "Tap along the lateral from its valve to the heads, then Done.")
               : `Tap the picture to add a ${(HEAD_TYPES[mode] || PART_TYPES[mode]).label.toLowerCase()} in ${curZone ? curZone.name : "this zone"}.`}
           </p>
         </div>
@@ -501,8 +557,10 @@ export default function DesignEditor({ id }) {
             <h2>Parts list</h2>
             <div className="dz-totals">
               {Object.keys(HEAD_TYPES).map((t) => <div key={t}><b>{counts.byType[t]}</b><span>{HEAD_TYPES[t].plural}</span></div>)}
-              {Object.keys(PART_TYPES).map((t) => <div key={t}><b>{counts.parts[t]}</b><span>{PART_TYPES[t].plural}</span></div>)}
-              {counts.pipeFt != null && <div><b>~{counts.pipeFt}</b><span>Feet of pipe</span></div>}
+              {Object.keys(PART_TYPES).filter((t) => t !== "valve").map((t) => <div key={t}><b>{counts.parts[t]}</b><span>{PART_TYPES[t].plural}</span></div>)}
+              <div><b>{counts.valvesTotal}</b><span>Zone valves{counts.boxValves ? ` (${counts.boxValves} in boxes)` : ""}</span></div>
+              {counts.mainFt != null && <div><b>~{counts.mainFt}</b><span>Feet of main line</span></div>}
+              {counts.lateralFt != null && <div><b>~{counts.lateralFt}</b><span>Feet of lateral</span></div>}
             </div>
             {Object.keys(counts.byZone).length > 0 && (
               <table className="dz-table">
@@ -549,6 +607,15 @@ export default function DesignEditor({ id }) {
           }} />
       )}
 
+      {sheet === "render" && (
+        <RenderPanel design={design} images={aiImages} onClose={() => setSheet(null)}
+          onChosen={(rid) => setDesign((d) => ({ ...d, chosen_render_id: rid }))} />
+      )}
+      {sheet === "share" && (
+        <ShareDesign design={design} client={client} onClose={() => setSheet(null)}
+          onChange={(patch) => setDesign((d) => ({ ...d, ...patch }))} />
+      )}
+
       {printUrl && <div className="dz-print"><img src={printUrl} alt="" /></div>}
     </div>
   );
@@ -563,6 +630,8 @@ function ToolGlyph({ type, color }) {
       {type === "valve" && <><rect x="2" y="2" width="12" height="12" rx="3" fill={color} /><text x="8" y="11.5" textAnchor="middle" fontSize="9" fontWeight="800" fill="#fff">V</text></>}
       {type === "controller" && <><rect x="2" y="2" width="12" height="12" rx="3" fill="#0f172a" stroke="#fff" /><text x="8" y="11.5" textAnchor="middle" fontSize="9" fontWeight="800" fill="#fff">C</text></>}
       {type === "backflow" && <><rect x="2" y="2" width="12" height="12" rx="3" fill="#7c2d12" stroke="#fff" /><text x="8" y="11.5" textAnchor="middle" fontSize="9" fontWeight="800" fill="#fff">B</text></>}
+      {type === "valvebox" && <><rect x="1" y="3" width="14" height="10" rx="2.5" fill="#166534" stroke="#fff" /><text x="8" y="11" textAnchor="middle" fontSize="7" fontWeight="800" fill="#fff">VB</text></>}
+      {type === "water" && <><circle cx="8" cy="8" r="7" fill="#0369a1" stroke="#fff" /><path d="M8 3.5c-1.8 2.5-2.8 4-2.8 5.2a2.8 2.8 0 0 0 5.6 0C10.8 7.5 9.8 6 8 3.5z" fill="#fff" /></>}
     </svg>
   );
 }

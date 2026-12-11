@@ -2,7 +2,7 @@
 //
 // - App pages: network first (so a new deploy shows up right away), with the last copy saved for when there's
 //   no signal. Only the signed-in app is saved: never /api, sign-in, or the public pages clients open
-//   (/review, /ref, /my, /f, /q, /i, /c, /r, /book, /join).
+//   (/review, /ref, /my, /f, /q, /i, /c, /r, /d, /book, /join).
 // - App code (/_next/static, file names change on every deploy): saved the first time it loads, then served from
 //   the phone.
 // - Pictures, icons and theme backgrounds: served from the phone, refreshed in the background.
@@ -18,7 +18,7 @@ const KEEP = [PAGES, STATIC, ASSETS];
 const MAX_STATIC = 600;
 const REFRESH_MS = 6 * 3600 * 1000; // re-save a precached page at most every 6 hours
 
-const NO_SAVE = /^\/(api|auth|login|signup|onboarding|reset-password|review|ref|my|f|q|i|c|r|book|join|admin|settings\/facebook)(\/|$)/;
+const NO_SAVE = /^\/(api|auth|login|signup|onboarding|reset-password|review|ref|my|f|q|i|c|r|d|book|join|admin|settings\/facebook)(\/|$)/;
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(PAGES).then((c) => c.add(OFFLINE)).catch(() => {}));

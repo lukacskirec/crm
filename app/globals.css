@@ -4804,3 +4804,36 @@ html[data-themed] .tour-bubble h3, html[data-themed] .tour-bubble p, html[data-t
   background: transparent; color: var(--muted, #888); border: 0; cursor: pointer; }
 .tour-card-x:hover { background: rgba(127,127,127,.15); }
 @media (max-width: 420px) { .tour-card .tour-card-ico { display: none; } }
+
+/* ---------- Price it: the price book in the quote builder (components/quote/PriceIt.jsx) ---------- */
+.qb-addbtn.pit-btn { border-color: rgba(34,197,94,.55); }
+.pit { display: flex; flex-direction: column; gap: 12px; max-height: 92dvh; overflow-y: auto; }
+.pit h2 { margin: 0; }
+.pit-h { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.pit-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; min-height: 34px; padding: 0 8px 0 2px; font-weight: 700; color: var(--muted); background: none; border: 0; }
+.pit-note { margin: 0; }
+.pit-q { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.pit-label { font-weight: 700; color: var(--ink); }
+.pit-fixed { font-weight: 700; color: var(--ink); }
+.pit-fixed small { margin-left: 6px; color: var(--muted); font-weight: 600; }
+.pit-per { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pit-per button { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; color: var(--ink); background: rgba(255,255,255,.08); border: 1px solid var(--line); }
+.pit-per input { width: 84px; height: 42px; text-align: center; font-size: 17px; font-weight: 700; border-radius: 12px; }
+.pit-choices, .pit-addons { display: flex; flex-wrap: wrap; gap: 8px; }
+.pit-choices button, .pit-addons button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px; border-radius: 12px; font-weight: 700;
+  color: var(--ink); background: rgba(255,255,255,.07); border: 1px solid var(--line); text-align: left; }
+.pit-choices button small, .pit-addons button small { color: var(--muted); font-weight: 600; }
+.pit-choices button.on, .pit-addons button.on { color: #fff; background: var(--blue); border-color: var(--blue); }
+.pit-choices button.on small, .pit-addons button.on small { color: rgba(255,255,255,.85); }
+.pit-box { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 6px; border: 2px solid currentColor; flex: none; }
+.pit-foot { position: sticky; bottom: -1px; display: flex; flex-direction: column; gap: 8px; padding: 12px 0 2px; background: inherit; }
+.pit-min { margin: 0; padding: 8px 12px; border-radius: 10px; font-size: 14px; color: #1c1917; background: #fde68a; text-shadow: none; }
+.pit-total { display: flex; justify-content: space-between; align-items: baseline; font-size: 15px; color: var(--ink); }
+.pit-total b { font-size: 22px; }
+.pit-foot .primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.pit-edit { align-self: center; display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 700; color: var(--muted); text-decoration: none; padding: 6px; }
+.pit-empty { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+/* the "New in Crewly" / "Continue tour" and "Update ready" pills step aside while a sheet or pop-up is open,
+   so they never cover its buttons (they come back when it closes) */
+body:has(.dash-overlay, .cf-overlay, .role-overlay, .pr-rate-overlay, .pl-modal) .tour-pill,
+body:has(.dash-overlay, .cf-overlay, .role-overlay, .pr-rate-overlay, .pl-modal) .off-update { display: none; }

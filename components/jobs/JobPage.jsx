@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Loader2, MapPin, CalendarDays, Users, Camera, FileText, User, ExternalLink } from "lucide-react";
+import { ArrowLeft, Loader2, MapPin, CalendarDays, Users, Camera, FileText, User, ExternalLink, CloudOff } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAccount, isManager } from "@/components/AppShell";
 import { SegTabs } from "@/components/HubTabs";
@@ -17,6 +17,9 @@ import ReviewAsk from "@/components/jobs/ReviewAsk";
 import PlanSuggest from "@/components/jobs/PlanSuggest";
 import JobConfirm from "@/components/jobs/JobConfirm";
 import { loadServices } from "@/lib/quoteBuilder";
+import JobFieldLog from "@/components/jobs/JobFieldLog";
+import { withFallback, must, listOutbox, applyPending, OUTBOX_EVENT } from "@/lib/offline";
+import { useOffline, syncedLabel } from "@/components/offline/OfflineManager";
 
 // One job: details for everyone, and a Profitability tab for owners and managers.
 export default function JobPage({ id }) {
@@ -29,21 +32,41 @@ export default function JobPage({ id }) {
   const [tab, setTab] = useState("details");
   const [receipt, setReceipt] = useState(false);
   const [services, setServices] = useState([]);
+  const [savedAt, setSavedAt] = useState(null); // showing the copy saved on this phone (no signal)
+  const offline = useOffline();
 
+  // with no signal the job comes from the copy saved on this phone, with changes still waiting shown as done
+  async function loadJob() {
+    try {
+      const r = await withFallback(account,
+        async () => ({ job: must(await supabase.from("jobs").select("*").eq("id", id).maybeSingle()), team: must(await supabase.from("profiles").select("id, full_name").eq("company_id", account.company.id)) || [] }),
+        (pack) => ({ job: pack.jobs.find((j) => j.id === id) || null, team: pack.team }));
+      setSavedAt(r.offline ? r.savedAt || 0 : null);
+      const d = r.data || {};
+      setTeam(d.team || []);
+      if (!d.job) { setMsg(r.offline ? "This job isn't saved on this phone. It opens as soon as you're back in signal." : "Couldn't find that job."); return; }
+      const [withPending] = applyPending([d.job], await listOutbox());
+      setJob(withPending);
+    } catch (e) { setMsg(e.message || "Couldn't load this job."); }
+  }
   useEffect(() => {
     if (!account) return;
     if (!cloud) { setMsg("Sign in to see job details."); return; }
-    supabase.from("jobs").select("*").eq("id", id).maybeSingle().then(({ data }) => (data ? setJob(data) : setMsg("Couldn't find that job.")));
-    supabase.from("profiles").select("id, full_name").eq("company_id", account.company.id).then(({ data }) => setTeam(data || []));
+    loadJob();
     if (typeof window !== "undefined" && window.location.hash === "#profit") setTab("profit");
-    loadServices(account).then(setServices);
+    loadServices(account).then(setServices).catch(() => {});
+    const again = () => loadJob();
+    window.addEventListener(OUTBOX_EVENT, again);
+    return () => window.removeEventListener(OUTBOX_EVENT, again);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account, cloud, id]);
 
   if (!account || (!job && !msg)) return <div className="auth"><Loader2 className="spin" /></div>;
   if (!job) return <div className="page"><p className="auth-msg">{msg}</p><Link href="/jobs" className="link">Back to jobs</Link></div>;
   const st = JOB_STATUS_BY_KEY[job.status] || JOB_STATUS_BY_KEY.scheduled;
   const crew = (job.crew_ids || []).map((u) => (team.find((t) => t.id === u) || {}).full_name || "Teammate");
-  const tabs = [{ key: "details", label: "Details" }, ...(manager ? [{ key: "profit", label: "Profitability" }] : [])];
+  const tabs = [{ key: "details", label: "Details" }, ...(manager && !offline ? [{ key: "profit", label: "Profitability" }] : [])];
+  const onJob = manager || (account.profile && ["owner", "manager", "rep"].includes(account.profile.role)) || (job.crew_ids || []).includes(account.user.id);
 
   return (
     <div className="page">
@@ -53,10 +76,11 @@ export default function JobPage({ id }) {
           <h1>{job.customer_name || "Job"}</h1>
           {job.service && <p className="muted" style={{ margin: 0 }}>{job.service}</p>}
           <StatusPill label={st.label} hue={st.hue} />
-          <JobConfirm account={account} job={job} serviceLabel={(services.find((x) => x.key === job.service) || {}).label || job.service}
-            onChange={(patch) => setJob((j) => ({ ...j, ...patch }))} />
+          {savedAt !== null && <p className="ct-saved"><CloudOff size={13} /> {syncedLabel(savedAt)}{job.pending ? " · changes waiting to sync" : ""}</p>}
+          {!offline && <JobConfirm account={account} job={job} serviceLabel={(services.find((x) => x.key === job.service) || {}).label || job.service}
+            onChange={(patch) => setJob((j) => ({ ...j, ...patch }))} />}
         </div>
-        <div className="chead-btns"><button className="ghost-sm" onClick={() => setReceipt(true)}><Camera size={16} /> Receipt</button></div>
+        {!offline && <div className="chead-btns"><button className="ghost-sm" onClick={() => setReceipt(true)}><Camera size={16} /> Receipt</button></div>}
       </header>
 
       <SegTabs tabs={tabs} value={tab} onChange={setTab} label="Job sections" />
@@ -74,13 +98,14 @@ export default function JobPage({ id }) {
             </ul>
           )}
           {job.notes && <p className="muted small" style={{ whiteSpace: "pre-wrap" }}>{job.notes}</p>}
-          <div className="row-actions"><Link className="ghost-sm" href={`/jobs?open=${job.id}`}><ExternalLink size={15} /> Reschedule or change status</Link></div>
+          {!offline && <div className="row-actions"><Link className="ghost-sm" href={`/jobs?open=${job.id}`}><ExternalLink size={15} /> Reschedule or change status</Link></div>}
         </section>
       )}
-      {tab === "details" && <ReviewAsk account={account} job={job} />}
-      {tab === "details" && <PlanSuggest account={account} job={job} />}
+      {tab === "details" && !offline && <ReviewAsk account={account} job={job} />}
+      {tab === "details" && !offline && <PlanSuggest account={account} job={job} />}
       {tab === "details" && <JobChecklist account={account} job={job} />}
       {tab === "details" && <JobPhotos account={account} job={job} services={services} />}
+      {tab === "details" && <JobFieldLog account={account} job={job} canAdd={onJob} />}
 
       {tab === "profit" && manager && <JobProfit account={account} jobId={job.id} />}
       {receipt && <AddExpense account={account} presetJobId={job.id} onClose={() => setReceipt(false)} onSaved={() => setReceipt(false)} />}

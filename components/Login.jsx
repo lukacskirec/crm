@@ -7,7 +7,7 @@ import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
 import CrewlyLogo from "@/components/CrewlyLogo";
 import AuthScene from "@/components/AuthScene";
 import AuthField from "@/components/AuthField";
-import { setRemember as setRememberDevice, markUnlocked } from "@/lib/applock";
+import { setRemember as setRememberDevice, markUnlocked, rememberPassword } from "@/lib/applock";
 
 const WORDS = ["Knock.", "Quote.", "Schedule.", "Get paid."];
 
@@ -101,11 +101,14 @@ export default function Login() {
         if (error) throw error;
         setRememberDevice(remember);
         markUnlocked(); // just typed the password: don't ask again straight away
+        rememberPassword(email, password); // so the app lock can still be opened with no signal
         const acc = await getAccount();
         router.replace(nextPath(acc));
       }
     } catch (err) {
-      setMsg(err.message || "Something went wrong");
+      setMsg(/Failed to fetch|NetworkError|Load failed/i.test(err.message || "") || (typeof navigator !== "undefined" && navigator.onLine === false)
+        ? "No signal. Signing in needs a connection. Once you're signed in, Crewly keeps working offline."
+        : err.message || "Something went wrong");
     } finally {
       setBusy(false);
     }

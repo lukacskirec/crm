@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Loader2, Plus, X, Building2, ChevronRight, ChevronLeft, Trash2, Phone, Pencil, MapPin, Check, Tags, ArrowUpDown, Upload } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { sendOrSave, isNetError } from "@/lib/offline";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
 import HubTabs from "@/components/HubTabs";
 import { useTags, TagPicker, TagChips } from "@/components/Tags";
@@ -133,6 +134,13 @@ export default function CustomersPage() {
       if (error && /company|extra_|lead_source|column/.test(error.message || "")) {
         // 011/012 SQL not run yet: save the basics
         ({ error } = await supabase.from("customers").insert({ ...withoutNewColumns(form), company_id: account.company.id, created_by: account.user.id }));
+      }
+      // signal dropped: keep the basics on this phone and add them when it's back
+      if (error && isNetError(error)) {
+        const r = await sendOrSave(account, "client", { name: form.name, phone: form.phone || "", email: form.email || "", address: form.address || "", notes: form.notes || "" });
+        if (!r.ok) return r.error;
+        setAdding(false);
+        return null;
       }
       if (error) return error.message;
     }

@@ -14,6 +14,7 @@ import CrewToday from "@/components/CrewToday";
 import TimeClock from "@/components/TimeClock";
 import WhosWorking from "@/components/WhosWorking";
 import { setupMsg } from "@/lib/dbUpdates";
+import { useOffline } from "@/components/offline/OfflineManager";
 
 const STATUS = {
   working: { label: "Working", cls: "st-working" },
@@ -79,6 +80,7 @@ export default function TodayPage() {
   const manager = isManager(account);
   const { crewPreview } = useShell();
   const crew = cloud && account.profile && account.profile.role === "crew";
+  const offline = useOffline();
 
   async function load() {
     const since = startOfToday().toISOString();
@@ -91,8 +93,8 @@ export default function TodayPage() {
       supabase.from("profiles").select("id, full_name, role").eq("company_id", account.company.id).order("full_name"),
       supabase.from("time_punches").select("user_id, kind, at").gte("at", since).order("at"),
     ]);
-    if (error) setMsg(setupMsg("005"));
-    setPeople(ppl || []);
+    if (error && !/Failed to fetch|NetworkError|Load failed|network/i.test(error.message || "")) setMsg(setupMsg("005"));
+    setPeople(ppl && ppl.length ? ppl : [{ id: me, full_name: (account.profile && account.profile.full_name) || "You", role: "" }]);
     setPunches(pun || []);
   }
 
@@ -160,9 +162,11 @@ export default function TodayPage() {
       {msg && <p className="auth-msg">{msg}</p>}
       {crew && <CrewToday account={account} preview={!!crewPreview} who={crewPreview ? crewPreview.id : account.user.id}
         whoName={crewPreview ? crewPreview.name : (account.profile && account.profile.full_name) || ""} />}
-      {cloud && !crewPreview && <AlertsCard />}
-      {cloud && manager && <FinanceReminders />}
-      {cloud && !crew && <SalesNudges />}
+      {/* no signal: office roles get today's jobs from the copy saved on this phone */}
+      {cloud && !crew && offline && <CrewToday account={account} who={account.user.id} everyone whoName={(account.profile && account.profile.full_name) || ""} />}
+      {cloud && !crewPreview && !offline && <AlertsCard />}
+      {cloud && manager && !offline && <FinanceReminders />}
+      {cloud && !crew && !offline && <SalesNudges />}
 
       {(() => {
         const oldClock = (
@@ -192,7 +196,7 @@ export default function TodayPage() {
         return cloud ? <TimeClock account={account} fallback={oldClock} /> : oldClock;
       })()}
 
-      {cloud && manager && (
+      {cloud && manager && !offline && (
         <WhosWorking account={account} fallback={(
         <section className="panel">
           <div className="clock-head"><h2>Your team</h2><a className="ghost-sm" href="/team/timesheets">Timesheets</a></div>

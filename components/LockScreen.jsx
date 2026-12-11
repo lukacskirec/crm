@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ScanFace, Loader2, KeyRound, LogOut, Lock } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { ScanFace, Loader2, KeyRound, LogOut, Lock, CloudOff } from "lucide-react";
+import { signOutSafely } from "@/lib/offline";
 import CrewlyLogo from "@/components/CrewlyLogo";
 import { faceOnHere, unlockWithPasskey, unlockWithPassword, registerPasskey, deviceName, markAskedAboutFace } from "@/lib/applock";
 
@@ -42,6 +42,7 @@ export function LockScreen({ account, onUnlock }) {
         <p className="lock-co">{(account.company && account.company.name) || "Crewly"}</p>
         <h1>Welcome back{first ? `, ${first}` : ""}</h1>
         <p className="lock-sub"><Lock size={13} /> Locked to keep your clients and numbers private.</p>
+        {typeof navigator !== "undefined" && navigator.onLine === false && <p className="lock-sub"><CloudOff size={13} /> No signal. Unlocking is checked on this phone.</p>}
         {face && (
           <button className="lock-face" onClick={tryFace} disabled={!!busy}>
             {busy === "face" ? <Loader2 size={22} className="spin" /> : <ScanFace size={22} />} Unlock with Face ID
@@ -57,7 +58,7 @@ export function LockScreen({ account, onUnlock }) {
           <button className="link-btn lock-link" onClick={() => { setPw(true); setErr(""); }}>Use password instead</button>
         )}
         {err && <p className="auth-msg">{err}</p>}
-        <button className="link-btn lock-link" onClick={async () => { await supabase.auth.signOut(); window.location.href = "/login"; }}><LogOut size={14} /> Sign in as someone else</button>
+        <button className="link-btn lock-link" onClick={async () => { if (await signOutSafely()) window.location.href = "/login"; }}><LogOut size={14} /> Sign in as someone else</button>
       </div>
     </div>
   );

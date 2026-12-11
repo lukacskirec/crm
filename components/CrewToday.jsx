@@ -2,11 +2,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Loader2, MapPin, Navigation, Phone, Play, Check, Truck, ChevronLeft, ChevronRight, Users, ChevronDown, KeyRound, PawPrint, Gauge, StickyNote } from "lucide-react";
+import { Loader2, MapPin, Navigation, Phone, Play, Check, Truck, ChevronLeft, ChevronRight, Users, ChevronDown, KeyRound, PawPrint, Gauge, StickyNote, Clock, CloudOff } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { todayISO } from "@/lib/dashboard";
 import { onTheWay } from "@/lib/calendar";
 import { loadChecklistRules, checklistFor, loadJobPhotos } from "@/lib/field";
+import { withFallback, must, sendOrSave, listOutbox, applyPending, isOffline, OUTBOX_EVENT, PACK_EVENT } from "@/lib/offline";
+import { useOffline, syncedLabel } from "@/components/offline/OfflineManager";
+import JobFieldLog from "@/components/jobs/JobFieldLog";
 import { loadCrewPerms } from "@/lib/crew";
 import { JOB_STATUS_BY_KEY } from "@/lib/clients";
 import JobChecklist from "@/components/jobs/JobChecklist";
@@ -20,7 +23,10 @@ const onDay = (j, day) => j.scheduled_on && j.scheduled_on <= day && (j.end_on |
 
 // Crew home: today's jobs they're on, in order, with what they need to do the work. No prices (the
 // database doesn't send them to crew at all). `who` = the crew member (or the one an owner is previewing).
-export default function CrewToday({ account, who, whoName, preview }) {
+// Works with no signal: jobs come from the copy saved on the phone, and starting, finishing, ticks, photos,
+// notes, sign-off and paid on site are saved on the phone and sent in order later. `everyone` = all of today's
+// jobs (an owner or manager on Today with no signal).
+export default function CrewToday({ account, who, whoName, preview, everyone = false }) {
   const today = todayISO();
   const tomorrow = todayISO(new Date(Date.now() + 86400000));
   const [day, setDay] = useState(today);
@@ -36,33 +42,55 @@ export default function CrewToday({ account, who, whoName, preview }) {
   const [nextUp, setNextUp] = useState(null);
   const [askClock, setAskClock] = useState(null); // job to start once they answer "Clock in now?"
   const clk = useClock(preview ? null : account);
+  const offline = useOffline();
+  const [savedAt, setSavedAt] = useState(null); // set when showing the copy saved on this phone
 
   async function load() {
-    const [{ data, error }, p, r] = await Promise.all([
-      supabase.from("jobs").select("*").lte("scheduled_on", tomorrow).gte("scheduled_on", todayISO(new Date(Date.now() - 30 * 86400000))).neq("status", "cancelled").order("scheduled_on").order("start_time", { nullsFirst: false }),
-      loadCrewPerms(account), loadChecklistRules(account),
-    ]);
+    const ofMine = (list) => (everyone ? list : list.filter((j) => (j.crew_ids || []).includes(who)));
+    const [p, r, pending] = await Promise.all([loadCrewPerms(account), loadChecklistRules(account), listOutbox()]);
     setPerms(p); setRules(r);
-    if (error) { setMsg(error.message); setJobs([]); return; }
-    const mine = (data || []).filter((j) => (j.crew_ids || []).includes(who));
-    setJobs(mine);
-    const cids = [...new Set(mine.map((j) => j.customer_id).filter(Boolean))];
-    const pids = [...new Set(mine.map((j) => j.property_id).filter(Boolean))];
-    const crewIds = [...new Set(mine.flatMap((j) => j.crew_ids || []))];
-    const [c, s, t] = await Promise.all([
-      cids.length ? supabase.from("customers").select("id, name, phone, address").in("id", cids) : { data: [] },
-      pids.length ? supabase.from("properties").select("id, label, address, access_notes, pets, controller_location").in("id", pids) : { data: [] },
-      crewIds.length ? supabase.from("profiles").select("id, full_name").in("id", crewIds) : { data: [] },
-    ]);
-    setClients(Object.fromEntries((c.data || []).map((x) => [x.id, x])));
-    setSites(Object.fromEntries((s.data || []).map((x) => [x.id, x])));
-    setTeam(Object.fromEntries((t.data || []).map((x) => [x.id, x.full_name || "Teammate"])));
-    if (!mine.some((j) => onDay(j, today))) {
-      const { data: nx } = await supabase.from("jobs").select("id, customer_name, scheduled_on, start_time, service, crew_ids").gt("scheduled_on", today).neq("status", "cancelled").order("scheduled_on").order("start_time", { nullsFirst: false }).limit(20);
-      setNextUp((nx || []).find((j) => (j.crew_ids || []).includes(who)) || null);
-    }
+    let res;
+    try {
+      res = await withFallback(account, async () => {
+        const all = must(await supabase.from("jobs").select("*").lte("scheduled_on", tomorrow).gte("scheduled_on", todayISO(new Date(Date.now() - 30 * 86400000))).neq("status", "cancelled").order("scheduled_on").order("start_time", { nullsFirst: false }));
+        const mine = ofMine(all || []);
+        const cids = [...new Set(mine.map((j) => j.customer_id).filter(Boolean))];
+        const pids = [...new Set(mine.map((j) => j.property_id).filter(Boolean))];
+        const crewIds = [...new Set(mine.flatMap((j) => j.crew_ids || []))];
+        const [c, s, t] = await Promise.all([
+          cids.length ? supabase.from("customers").select("id, name, phone, address").in("id", cids) : { data: [] },
+          pids.length ? supabase.from("properties").select("id, label, address, access_notes, pets, controller_location").in("id", pids) : { data: [] },
+          crewIds.length ? supabase.from("profiles").select("id, full_name").in("id", crewIds) : { data: [] },
+        ]);
+        let next = null;
+        if (!mine.some((j) => onDay(j, today))) {
+          const { data: nx } = await supabase.from("jobs").select("id, customer_name, scheduled_on, start_time, service, crew_ids").gt("scheduled_on", today).neq("status", "cancelled").order("scheduled_on").order("start_time", { nullsFirst: false }).limit(20);
+          next = (nx || []).find((j) => everyone || (j.crew_ids || []).includes(who)) || null;
+        }
+        return { jobs: mine, customers: must(c) || [], properties: must(s) || [], team: must(t) || [], next };
+      }, (pack) => {
+        const mine = ofMine(pack.jobs.filter((j) => j.scheduled_on <= tomorrow));
+        const next = mine.some((j) => onDay(j, today)) ? null : ofMine(pack.jobs).filter((j) => j.scheduled_on > today)[0] || null;
+        return { jobs: mine, customers: pack.customers, properties: pack.properties, team: pack.team, next };
+      });
+    } catch (e) { setMsg(e.message || "Couldn't load your jobs."); setJobs([]); return; }
+    setSavedAt(res.offline ? res.savedAt || 0 : null);
+    const d = res.data || { jobs: [], customers: [], properties: [], team: [], next: null };
+    setJobs(applyPending(d.jobs, pending));
+    setClients(Object.fromEntries(d.customers.map((x) => [x.id, x])));
+    setSites(Object.fromEntries(d.properties.map((x) => [x.id, x])));
+    setTeam(Object.fromEntries(d.team.map((x) => [x.id, x.full_name || "Teammate"])));
+    setNextUp(d.next);
   }
-  useEffect(() => { if (who) load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [who]);
+  useEffect(() => { if (who) load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [who, everyone]);
+  // re-show when a change waits / syncs, or a fresh copy is saved
+  useEffect(() => {
+    const again = () => load();
+    window.addEventListener(OUTBOX_EVENT, again);
+    window.addEventListener(PACK_EVENT, again);
+    return () => { window.removeEventListener(OUTBOX_EVENT, again); window.removeEventListener(PACK_EVENT, again); };
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [who, everyone]);
 
   const list = useMemo(() => {
     const js = (jobs || []).filter((j) => onDay(j, day));
@@ -76,13 +104,15 @@ export default function CrewToday({ account, who, whoName, preview }) {
     setBusy(j.id + what); setMsg("");
     let error = null;
     if (what === "onway") {
+      if (isOffline()) { setBusy(""); setMsg("On my way sends a text, so it needs signal. Try again once you're back in signal."); return; }
       const r = await onTheWay(j.id);
       if (r && r.error) error = r.error; else setMsg(`On my way sent for ${j.customer_name || "the client"}${r && r.queued === 0 ? " (texting isn't connected yet, so nothing went out)" : ""}.`);
     } else if (what === "start" || what === "start_clock" || what === "start_only") {
       if (what === "start" && clk.ready && clk.status.state !== "in") { setBusy(""); setAskClock(j); return; }
       setAskClock(null);
-      ({ error } = await supabase.rpc("start_job", { p_job: j.id }));
-      if (!error) setJobs((l) => l.map((x) => (x.id === j.id ? { ...x, status: "in_progress" } : x)));
+      const r0 = await sendOrSave(account, "job_start", { job: j.id, name: j.customer_name || "" });
+      if (!r0.ok) error = r0.error;
+      if (!error) setJobs((l) => l.map((x) => (x.id === j.id ? { ...x, status: "in_progress", pending: r0.queued ? (x.pending || 0) + 1 : x.pending } : x)));
       if (!error && clk.ready && what !== "start_only") {
         const r = await clk.act(clk.status.state === "in" ? "job" : clk.status.state === "break" ? "resume" : "in", { job: j.id });
         if (!r.ok) error = r.error; else setMsg(r.queued ? "Job started. Your time is saved on this phone and sends when there's signal." : `Job started. Your time is now on ${j.customer_name || "this job"}.`);
@@ -90,11 +120,15 @@ export default function CrewToday({ account, who, whoName, preview }) {
     } else if (what === "done") {
       const items = checklistFor(j, rules);
       const left = items.filter((i) => !(j.checklist_done || {})[i]);
-      const photos = await loadJobPhotos(j.id);
-      const warn = [left.length ? `${left.length} checklist item${left.length === 1 ? "" : "s"} not ticked` : "", !(photos || []).length ? "no photos yet" : ""].filter(Boolean).join(" and ");
+      // photos: the team's (with signal) plus any still waiting on this phone
+      const photos = isOffline() ? { rows: [] } : await loadJobPhotos(j.id);
+      const waitingPhotos = (await listOutbox()).some((i) => i.type === "photo" && i.jobId === j.id);
+      const noPhotos = !((photos && photos.rows) || []).length && !waitingPhotos && !(isOffline() && j.pending);
+      const warn = [left.length ? `${left.length} checklist item${left.length === 1 ? "" : "s"} not ticked` : "", noPhotos && !isOffline() ? "no photos yet" : ""].filter(Boolean).join(" and ");
       if (warn && !window.confirm(`${warn[0].toUpperCase()}${warn.slice(1)}. Mark the job done anyway?`)) { setBusy(""); setOpen(j.id); return; }
-      ({ error } = await supabase.rpc("mark_job_done", { p_job: j.id }));
-      if (!error) { setJobs((l) => l.map((x) => (x.id === j.id ? { ...x, status: "done" } : x))); setMsg("Nice work! Job marked done."); }
+      const r1 = await sendOrSave(account, "job_done", { job: j.id, name: j.customer_name || "" });
+      if (!r1.ok) error = r1.error;
+      if (!error) { setJobs((l) => l.map((x) => (x.id === j.id ? { ...x, status: "done" } : x))); setMsg(r1.queued ? "Nice work! Marked done on this phone. It syncs by itself when there's signal." : "Nice work! Job marked done."); }
       if (!error && clk.ready && clk.status.state === "in" && clk.status.open && clk.status.open.job_id === j.id) await clk.act("job", { job: null });
     }
     setBusy("");
@@ -124,6 +158,7 @@ export default function CrewToday({ account, who, whoName, preview }) {
             <span>{j.service || "Job"}{items.length ? ` · ✓ ${ticked}/${items.length}` : ""}</span>
           </span>
           {clk.ready && clk.status.state === "in" && clk.status.open && clk.status.open.job_id === j.id && <span className="ct-ontime">⏱ On the clock</span>}
+          {j.pending ? <span className="ct-pend" title="Saved on this phone, waiting to sync" aria-label="Waiting to sync"><Clock size={14} /></span> : null}
           <span className="qpill" style={{ "--h": st.hue }}>{st.label}</span>
           <ChevronDown size={18} className={`ct-chev${isOpen ? " up" : ""}`} />
         </button>
@@ -140,7 +175,7 @@ export default function CrewToday({ account, who, whoName, preview }) {
         {!readOnly && !done && (
           <div className="ct-acts">
             {addr && <a className="ct-btn" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}`} target="_blank" rel="noreferrer"><Navigation size={17} /> Navigate</a>}
-            <button className="ct-btn" disabled={!!busy} onClick={() => act(j, "onway")}>{busy === j.id + "onway" ? <Loader2 size={17} className="spin" /> : <Truck size={17} />} On my way</button>
+            <button className={`ct-btn${offline ? " ct-needs" : ""}`} disabled={!!busy} onClick={() => act(j, "onway")} title={offline ? "Needs signal (sends a text)" : undefined}>{busy === j.id + "onway" ? <Loader2 size={17} className="spin" /> : offline ? <CloudOff size={17} /> : <Truck size={17} />} On my way{offline && <small>Needs signal</small>}</button>
             {(j.status !== "in_progress" || (clk.ready && !(clk.status.state === "in" && clk.status.open && clk.status.open.job_id === j.id))) && <button className="ct-btn go" disabled={!!busy} onClick={() => act(j, "start")}>{busy === j.id + "start" ? <Loader2 size={17} className="spin" /> : <Play size={17} />} {j.status === "in_progress" ? "Work on this" : "Start job"}</button>}
             <button className="ct-btn done" disabled={!!busy} onClick={() => act(j, "done")}>{busy === j.id + "done" ? <Loader2 size={17} className="spin" /> : <Check size={17} />} Done</button>
             {perms.contact && c.phone && <a className="ct-btn" href={`tel:${c.phone.replace(/[^\d+]/g, "")}`}><Phone size={17} /> {perms.phone ? c.phone : "Call client"}</a>}
@@ -151,6 +186,7 @@ export default function CrewToday({ account, who, whoName, preview }) {
           <div className="ct-more">
             <JobChecklist account={account} job={j} onChange={load} />
             <JobPhotos account={account} job={j} />
+            <JobFieldLog account={account} job={j} canAdd={!preview} />
             <Link className="ghost-sm" href={`/jobs/${j.id}`}>Open the full job</Link>
           </div>
         )}
@@ -164,6 +200,7 @@ export default function CrewToday({ account, who, whoName, preview }) {
         <div className="grow">
           <h2>{greeting()}{first ? `, ${first}` : ""}.</h2>
           <p>{isTomorrow ? `Tomorrow: ${count} job${count === 1 ? "" : "s"}` : `${count} job${count === 1 ? "" : "s"} today`} · {longDay(day)}</p>
+          {savedAt !== null && <p className="ct-saved"><CloudOff size={13} /> {syncedLabel(savedAt)}</p>}
         </div>
         {perms.tomorrow && (
           <div className="ct-days">

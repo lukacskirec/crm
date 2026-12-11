@@ -4837,3 +4837,10 @@ html[data-themed] .tour-bubble h3, html[data-themed] .tour-bubble p, html[data-t
    so they never cover its buttons (they come back when it closes) */
 body:has(.dash-overlay, .cf-overlay, .role-overlay, .pr-rate-overlay, .pl-modal) .tour-pill,
 body:has(.dash-overlay, .cf-overlay, .role-overlay, .pr-rate-overlay, .pl-modal) .off-update { display: none; }
+/* the tour's "between steps" moment: after a beat, a small card with a way out (never a dead, dimmed screen) */
+.tour-wait-card { position: fixed; left: 50%; bottom: calc(var(--bottom, 0px) + 24px); transform: translateX(-50%); display: flex; align-items: center; gap: 12px;
+  padding: 10px 10px 10px 16px; border-radius: 999px; font-size: 14px; font-weight: 600; color: #0b1220; background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,.4);
+  opacity: 0; animation: tour-wait-in .2s ease-out 1.2s forwards; text-shadow: none; white-space: nowrap; }
+.tour-wait-card button { min-height: 34px; padding: 0 12px; border-radius: 999px; font-weight: 800; color: #fff; background: #2563eb; border: 0; }
+@keyframes tour-wait-in { to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tour-wait-card { animation-duration: .01s; } }

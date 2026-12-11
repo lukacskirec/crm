@@ -20,6 +20,7 @@ import FollowupsWidget from "@/components/FollowupsWidget";
 import ReviewsWidget from "@/components/ReviewsWidget";
 import ReferralsWidget from "@/components/referrals/ReferralsWidget";
 import PipelineWidget from "@/components/pipeline/PipelineWidget";
+import FinanceSummary from "@/components/FinanceSummary";
 import InboxWidget from "@/components/inbox/InboxWidget";
 import { weatherForCity, weatherForCoords, describe as describeWeather } from "@/lib/weather";
 import { supabase, getAccount } from "@/lib/supabase";
@@ -1054,51 +1055,9 @@ function ExpenseSheet({ onClose, onSave }) {
 }
 
 // ---------------- Financial summary: Paid, Outstanding, Labour, Materials ----------------
-function FinanceWidget({ size, wide, collapsed, stats, onToggle, reduce }) {
-  const year = new Date().getFullYear();
-  const y = stats && stats.profit.years[year];
-  const cat = (k) => (y && y.byCat[k]) || 0;
-  const boxes = stats
-    ? [
-        { key: "paid", label: "Paid", value: stats.revenueYear, hint: `${year} so far` },
-        { key: "out", label: "Outstanding", value: stats.owed, hint: stats.overdueCount ? `${stats.overdueCount} overdue` : "unpaid invoices" },
-        { key: "labour", label: "Labour", value: cat("labour"), hint: `${year} expenses` },
-        { key: "materials", label: "Materials", value: cat("materials"), hint: `${year} expenses` },
-      ]
-    : [];
-  return (
-    <div className={`fw fw-${size} ${wide ? "fw-wide" : ""} ${collapsed ? "fw-collapsed" : ""}`}>
-      <div className="pw-head">
-        <Coins size={16} />
-        <span className="pw-title">Financial summary</span>
-        <span className="grow" />
-        <button
-          className="pw-toggle w-ctl"
-          {...stop}
-          onClick={(e) => { e.stopPropagation(); onToggle(); }}
-          aria-label={collapsed ? "Show financial summary" : "Hide financial summary"}
-          aria-expanded={!collapsed}
-        >
-          <ChevronDown size={20} />
-        </button>
-      </div>
-      {!stats ? (
-        <div className="stat-value">—</div>
-      ) : collapsed ? (
-        <p className="fw-line">Paid <b>{formatMoney(stats.revenueYear)}</b> · Outstanding <b>{formatMoney(stats.owed)}</b></p>
-      ) : (
-        <div className="fw-grid pw-details">
-          {boxes.map((b) => (
-            <div key={b.key} className={`fw-box fw-${b.key}`}>
-              <span className="fw-label">{b.label}</span>
-              <b className="fw-value"><CountUp value={b.value} format={formatMoney} reduce={reduce} /></b>
-              {size === "large" && <span className="fw-hint">{b.hint}</span>}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+function FinanceWidget(props) {
+  const { account } = useShell();
+  return <FinanceSummary {...props} account={account} CountUp={CountUp} formatMoney={formatMoney} stop={stop} />;
 }
 
 // ---------------- Weather ----------------

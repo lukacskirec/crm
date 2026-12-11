@@ -125,7 +125,7 @@ export default function PipelineBoard() {
         <div className="seg pl-mtabs">
           {STAGES.map((s) => <button key={s.key} className={mobileStage === s.key ? "on" : ""} onClick={() => setMobileStage(s.key)}>{s.label} <span>{col(s.key).length}</span></button>)}
         </div>
-        <div className="pl-board">
+        <div className="pl-board" data-tour="pipeline-board">
           {STAGES.map((s) => (
             <section key={s.key} className={`pl-col${mobileStage === s.key ? " m-on" : ""}${over === s.key ? " over" : ""}`} style={{ "--h": s.hue }}
               onDragOver={(e) => { if (drag) { e.preventDefault(); setOver(s.key); } }} onDragLeave={() => setOver("")}

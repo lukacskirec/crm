@@ -141,7 +141,7 @@ export default function TimeClock({ account, compact = false, fallback = null })
   const label = st.state === "in" ? "On the clock" : st.state === "break" ? "On break" : "Not clocked in";
 
   return (
-    <section className={`panel tclock st-${st.state}${compact ? " compact" : ""}`}>
+    <section data-tour={compact ? undefined : "clock"} className={`panel tclock st-${st.state}${compact ? " compact" : ""}`}>
       <div className="tc-head">
         <span className={`tc-dot ${st.state}`} aria-hidden />
         <div className="grow">

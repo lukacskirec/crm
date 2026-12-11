@@ -69,7 +69,7 @@ export default function QuotesPage() {
       <header className="page-top">
         <h1 className="grow">Quotes</h1>
         {canWriteWork(account) && (
-          <Link href="/quotes/new" className="dash-add"><Plus size={16} /> New quote</Link>
+          <Link href="/quotes/new" className="dash-add" data-tour="quotes-new"><Plus size={16} /> New quote</Link>
         )}
       </header>
       <SalesNudges only="quotes" />

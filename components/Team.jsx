@@ -10,6 +10,7 @@ import PayRateSheet from "@/components/payroll/PayRateSheet";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
 import { accessFor, readPreview } from "@/lib/plans";
 import { copyText, canShare, shareText } from "@/lib/copy";
+import { teamTours } from "@/lib/tours";
 
 const ROLES = [
   { key: "owner", label: "Owner", hint: "Everything, including billing" },
@@ -27,6 +28,7 @@ export default function Team() {
   const [confirmId, setConfirmId] = useState(null);
   const [payFor, setPayFor] = useState(null);
   const [rolePick, setRolePick] = useState(null);
+  const [toured, setToured] = useState({}); // who has finished their guided tour (owners/managers, 057)
 
   async function load() {
     const a = await getAccount();
@@ -42,6 +44,7 @@ export default function Team() {
   useEffect(() => {
     if (!hasSupabase) return router.replace("/dashboard");
     load();
+    teamTours().then(setToured); // empty (and nothing shown) for crew, or before 057
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -141,6 +144,7 @@ export default function Team() {
               <div className="grow">
                 <b>{m.full_name || "No name"}{m.id === me.id ? " (you)" : ""}</b>
                 <span className="muted small">{ROLES.find((r) => r.key === m.role)?.hint}</span>
+                {canManage && toured[m.id] && <span className="tour-done-chip"><Check size={11} /> Took the tour</span>}
               </div>
               {canManage && m.id !== me.id ? (
                 <div className="member-actions">

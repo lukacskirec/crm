@@ -13,6 +13,7 @@ import { supabase, getAccount, setCrewPreviewMode } from "@/lib/supabase";
 import OfflineManager from "@/components/offline/OfflineManager";
 import { NeedsSignal, OfflineSchedule, OfflineClients, OfflineClient } from "@/components/offline/OfflineViews";
 import { isOffline, NET_EVENT, signOutSafely } from "@/lib/offline";
+import { TourProvider } from "@/components/tour/Tour";
 import { WhoPullMount } from "@/components/whos/WhoPanels";
 import AccountingAuto from "@/components/AccountingAuto";
 import { CREW_PAGES, CREW_TABS, loadCrewPerms, readCrewPreview, writeCrewPreview } from "@/lib/crew";
@@ -325,6 +326,9 @@ export default function AppShell({ children }) {
   }
 
   const pageState = (id) => access.state(id);
+  // can this person open that page? (the guided tour skips steps for pages they can't use)
+  const canSee = (id) => !!PAGES[id] && pageState(id) === "on" && (!crewView || crewAllowed(id))
+    && !(id === "finances" && !isManager(account)) && !(id === "calendar" && !isManager(account) && !crewCalendar && !crewView);
   const currentState = current ? pageState(current) : "on";
 
   const NavLink = ({ id, nested }) => {
@@ -335,7 +339,7 @@ export default function AppShell({ children }) {
     if (id === "finances" && !isManager(account)) return null;
     if (id === "calendar" && !isManager(account) && !crewCalendar && !crewView) return null;
     return (
-      <Link href={PAGES[id].href} className={`side-link ${nested ? "nested" : ""} ${current === id ? "on" : ""} ${st === "locked" ? "locked" : ""}`}
+      <Link href={PAGES[id].href} data-tour={`nav-${id}`} className={`side-link ${nested ? "nested" : ""} ${current === id ? "on" : ""} ${st === "locked" ? "locked" : ""}`}
         aria-current={current === id ? "page" : undefined}>
         <Icon size={19} /> <span>{id === "map" ? "Door-to-door map" : id === "team" ? "Team & invites" : id === "chat" ? "Team chat" : PAGES[id].label}</span>
         {st === "locked" ? (
@@ -353,6 +357,7 @@ export default function AppShell({ children }) {
 
   return (
     <ShellContext.Provider value={{ account: shownAccount, realAccount: account, settings, updateSettings, access, setPreview, refreshAccount, crewPreview: previewing ? crewPreview : null, setCrewPreview }}>
+      <TourProvider account={shownAccount} canSee={canSee} setMenu={setOpen} page={current} pathname={pathname}>
       <div className="shell">
 
         <button className="side-burger" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>
@@ -375,7 +380,7 @@ export default function AppShell({ children }) {
             <button className="icon-plain side-close" onClick={() => setOpen(false)} aria-label="Close menu"><X size={20} /></button>
           </div>
 
-          <nav className="side-nav">
+          <nav className="side-nav" data-tour="menu">
             {!crewView && <NavLink id="dashboard" />}
             {GROUPS.map((g) => {
               if (g.items.every((id) => pageState(id) === "hidden")) return null;
@@ -446,7 +451,7 @@ export default function AppShell({ children }) {
             : settings.bottomTabs).filter((id) => pageState(id) === "on").map((id) => {
             const Icon = PAGE_ICONS[id];
             return (
-              <Link key={id} href={PAGES[id].href} className={`tab ${current === id ? "on" : ""}`}
+              <Link key={id} href={PAGES[id].href} data-tour={`tab-${id}`} className={`tab ${current === id ? "on" : ""}`}
                 aria-current={current === id ? "page" : undefined}>
                 <Icon size={23} strokeWidth={current === id ? 2.6 : 2} />
                 {(id === "chat" || id === "inbox") && counts[id] > 0 && current !== id && <em className="tab-badge" aria-label={`${counts[id]} unread`}>{counts[id] > 99 ? "99+" : counts[id]}</em>}
@@ -456,6 +461,7 @@ export default function AppShell({ children }) {
           })}
         </nav>
       </div>
+      </TourProvider>
     </ShellContext.Provider>
   );
 }

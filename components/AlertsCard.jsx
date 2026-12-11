@@ -23,7 +23,7 @@ export default function AlertsCard() {
   if (!rows.length) return null;
   const open = async (a) => { await markAlertsRead([a.id]); router.push(a.link || "/quotes"); };
   return (
-    <section className="panel al">
+    <section className="panel al" data-tour="alerts">
       <div className="sec-head"><h2 className="card-label"><Bell size={15} style={{ verticalAlign: -2, marginRight: 4 }} />New for you</h2>
         <button className="qb-mini" onClick={async () => { await markAlertsRead(rows.map((r) => r.id)); setRows([]); }}><X size={13} /> Clear</button></div>
       <ul className="al-list">

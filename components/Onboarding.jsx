@@ -11,6 +11,7 @@ import AuthScene from "@/components/AuthScene";
 import AuthField from "@/components/AuthField";
 import { fireConfetti } from "@/lib/confetti";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
+import { markNewAccount } from "@/lib/tours";
 import CrewlyLogo from "@/components/CrewlyLogo";
 
 const SERVICES = [
@@ -105,6 +106,7 @@ export default function Onboarding() {
     setBuilt(0);
     [1, 2, 3, 4].forEach((n, i) => setTimeout(() => setBuilt(n), 450 * (i + 1)));
     setTimeout(() => fireConfetti({ count: 180 }), 1900);
+    markNewAccount(); // offer the guided tour on the dashboard
     setTimeout(() => router.replace("/dashboard"), 3400);
   }
 

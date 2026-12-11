@@ -207,7 +207,7 @@ export default function CustomersPage() {
       <header className="page-top">
         <h1 className="grow">Clients</h1>
         {canWrite && cloud && <Link href="/customers/import" className="imp-link" aria-label="Import clients"><Upload size={17} /> <span>Import</span></Link>}
-        {canWrite && <button className="hub-plus" onClick={() => setAdding(true)} aria-label="Add client"><Plus size={22} /></button>}
+        {canWrite && <button className="hub-plus" data-tour="clients-add" onClick={() => setAdding(true)} aria-label="Add client"><Plus size={22} /></button>}
       </header>
       <HubTabs />
       {msg && <p className="auth-msg">{msg}</p>}

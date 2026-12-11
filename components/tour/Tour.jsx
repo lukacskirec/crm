@@ -1,0 +1,338 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { useRouter } from "next/navigation";
+import { Compass, X, ChevronLeft, ChevronRight, Sparkles, HelpCircle, PlayCircle } from "lucide-react";
+import { PAGES } from "@/lib/settings";
+import { isOffline } from "@/lib/offline";
+import {
+  TOURS, roleOf, mainTourId, stepAllowed, newToursFor, pageSteps,
+  loadTours, saveTours, takeNewAccountFlag,
+} from "@/lib/tours";
+
+const TourContext = createContext({ start: () => {}, state: null, reset: () => {}, role: "owner" });
+export const useTour = () => useContext(TourContext);
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const reduced = () => typeof window !== "undefined" && window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+const busyScreen = () => !!document.querySelector(".dash-overlay, .sheet.open, .lock-screen, .tour-layer");
+function visible(el) {
+  if (!el) return false;
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return false;
+  const st = getComputedStyle(el);
+  return st.visibility !== "hidden" && st.display !== "none";
+}
+function findTarget(selectors) {
+  for (const sel of selectors || []) {
+    for (const el of document.querySelectorAll(sel)) if (visible(el)) return el;
+  }
+  return null;
+}
+async function waitFor(selectors, ms = 3500) {
+  const end = Date.now() + ms;
+  for (;;) {
+    const el = findTarget(selectors);
+    if (el || Date.now() > end) return el;
+    await sleep(120);
+  }
+}
+let safe = null;
+function safeAreas() {
+  if (safe) return safe;
+  const p = document.createElement("div");
+  p.style.cssText = "position:fixed;visibility:hidden;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)";
+  document.body.appendChild(p);
+  const cs = getComputedStyle(p);
+  safe = { top: parseFloat(cs.paddingTop) || 0, bottom: parseFloat(cs.paddingBottom) || 0 };
+  p.remove();
+  return safe;
+}
+
+// Each page has its own app shell, so the shell (and this provider) is rebuilt on every page change. A tour
+// that moves between pages keeps going because its state lives here, outside React, not in the component.
+const store = { run: null, offer: "", state: null, uid: null, token: 0, setMenu: () => {}, subs: new Set() };
+const emit = () => store.subs.forEach((f) => f());
+const here = () => (typeof window !== "undefined" ? window.location.pathname : "");
+
+// Mounted once in the app shell. canSee(pageKey) = this person can open that page; setMenu(open) opens the
+// side menu on a phone; page = the current page key.
+export function TourProvider({ account, canSee, setMenu, page, pathname, children }) {
+  const router = useRouter();
+  const role = roleOf(account);
+  const [, rerender] = useReducer((x) => x + 1, 0);
+  useEffect(() => { store.subs.add(rerender); return () => { store.subs.delete(rerender); }; }, []);
+  useEffect(() => { store.setMenu = setMenu; }, [setMenu]);
+  const cloud = !!(account && account.mode === "cloud" && account.user);
+  const uid = account && account.user ? account.user.id : null;
+  if (store.uid !== uid) { store.uid = uid; store.state = null; store.run = null; store.offer = ""; }
+  const state = store.state;
+  const run = store.run;
+  const offer = store.offer;
+  const setRun = (r) => { store.run = typeof r === "function" ? r(store.run) : r; emit(); };
+  const setOffer = (o) => { store.offer = o; emit(); };
+  const runRef = { get current() { return store.run; } };
+  const active = { get current() { return store.token; }, set current(v) { store.token = v; } }; // bumps on start / close
+  const menu = (open) => store.setMenu(open);
+
+  const update = useCallback((fn) => {
+    const next = fn(store.state || { finished: {}, dismissed: {}, current: null, offer: null });
+    store.state = saveTours(account, next);
+    emit();
+  }, [account]);
+
+  useEffect(() => {
+    if (cloud && !store.state) loadTours(account).then((t) => { if (store.uid === uid && !store.state) { store.state = t; emit(); } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloud, uid]);
+
+  // the steps this person will actually see (their role, pages they can open)
+  const stepsFor = useCallback((tourId) => {
+    const t = TOURS[tourId];
+    if (!t) return [];
+    return t.steps.filter((s) => stepAllowed(s, role) && (!s.page || canSee(s.page)) && !(s.unless && canSee(s.unless)));
+  }, [role, canSee]);
+
+  // ---------- running ----------
+  const goTo = useCallback(async (tour, steps, i, dir = 1) => {
+    const token = active.current;
+    const track = tour !== "page"; // the ? mini-tours aren't saved as progress
+    for (;;) {
+      if (i < 0) i = 0;
+      if (i >= steps.length) { // finished
+        setRun(null); menu(false);
+        if (track) update((s) => ({ ...s, finished: { ...s.finished, [tour]: Date.now() }, current: null }));
+        return;
+      }
+      const step = steps[i];
+      if (track) update((s) => ({ ...s, current: { tour, step: i, total: steps.length } }));
+      setRun((r) => (r ? { ...r, i, loading: true } : { tour, steps, i, el: null, loading: true }));
+      if (step.page) {
+        const href = (PAGES[step.page] || {}).href || "/";
+        if (!here().startsWith(href)) {
+          menu(false);
+          router.push(href);
+          const end = Date.now() + 6000;
+          while (!here().startsWith(href) && Date.now() < end) await sleep(100);
+          await sleep(150); // let the new page's shell mount
+        }
+      }
+      if (token !== active.current) return; // closed while moving
+      let el = null;
+      if (step.target) {
+        if (step.menu) {
+          const side = document.querySelector(".side");
+          const hidden = side && side.getBoundingClientRect().right <= 4;
+          if (hidden) { menu(true); await sleep(reduced() ? 50 : 320); }
+        } else menu(false);
+        el = await waitFor(step.target);
+        if (token !== active.current) return;
+        if (!el) { i += dir; if (i < 0) { dir = 1; i = 0; } continue; } // not on screen for them: skip it
+        el.scrollIntoView({ block: "center", inline: "nearest", behavior: reduced() ? "auto" : "smooth" });
+        await sleep(reduced() ? 60 : 380);
+        if (token !== active.current) return;
+      } else menu(false);
+      setRun({ tour, steps, i, el, loading: false });
+      return;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router, update]);
+
+  const start = useCallback((tourId, { at = 0, steps: only } = {}) => {
+    const steps = only || stepsFor(tourId);
+    if (!steps.length) return;
+    setOffer("");
+    if (TOURS[tourId] && !TOURS[tourId].whatsNew) { try { localStorage.setItem("crewly_tips_off", "1"); } catch { /* private mode */ } }
+    document.querySelectorAll(".ptip").forEach((el) => { el.style.display = "none"; });
+    active.current++;
+    goTo(tourId, steps, Math.min(at, steps.length - 1), 1);
+  }, [goTo, stepsFor]);
+
+  const close = useCallback((how) => {
+    const r = runRef.current;
+    active.current++;
+    setRun(null); menu(false);
+    if (!r) return;
+    if (r.tour === "page") return;
+    update((s) => ({ ...s, current: how === "skip" ? null : s.current, dismissed: how === "skip" ? { ...s.dismissed, [r.tour]: Date.now() } : s.dismissed }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [update]);
+
+  // "Reset tours": the welcome offer and the What's new pills come back
+  const reset = useCallback(() => update(() => ({ finished: {}, dismissed: {}, current: null, offer: { at: Date.now() } })), [update]);
+
+  // ---------- offers: welcome card, continue pill, What's new pill ----------
+  useEffect(() => {
+    if (!state || !cloud || run) return;
+    const main = mainTourId(role);
+    const done = (id) => !!(state.finished[id] || state.dismissed[id]);
+    const t = setTimeout(() => {
+      if (isOffline() || busyScreen() || runRef.current) return;
+      if (state.current && TOURS[state.current.tour] && !done(state.current.tour)) { setOffer("continue"); return; }
+      if (!done(main)) {
+        const fresh = takeNewAccountFlag() || (account.company && account.company.created_at && Date.now() - new Date(account.company.created_at).getTime() < 3 * 86400000 && role !== "crew" && role !== "rep");
+        if (!state.offer && fresh) {
+          // brand new: the welcome tour covers what's new, so those pills never show
+          update((s) => ({ ...s, offer: { at: Date.now() }, dismissed: { ...s.dismissed, ...Object.fromEntries(newToursFor(role).map((n) => [n.id, Date.now()])) } }));
+          setOffer("welcome");
+          return;
+        }
+        if (state.offer && !state.offer.reminded && state.offer.remindAt && Date.now() >= state.offer.remindAt) {
+          update((s) => ({ ...s, offer: { ...s.offer, reminded: true } }));
+          setOffer("welcome");
+          return;
+        }
+        if (state.offer && !state.offer.remindAt) { setOffer("welcome"); return; } // closed the app without choosing
+      }
+      const next = newToursFor(role).find((n) => !done(n.id));
+      setOffer(next ? `new:${next.id}` : "");
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [state, cloud, run, role, account, update, pathname]);
+
+  const later = () => {
+    setOffer("");
+    update((s) => (s.offer && s.offer.reminded
+      ? { ...s, dismissed: { ...s.dismissed, [mainTourId(role)]: Date.now() } }
+      : { ...s, offer: { ...(s.offer || { at: Date.now() }), remindAt: Date.now() + 86400000 } }));
+  };
+
+  // ---------- the "?" on each page header ----------
+  const [head, setHead] = useState(null);
+  const helpSteps = page ? pageSteps(role, page).filter((s) => !s.page || canSee(s.page)) : [];
+  useEffect(() => {
+    setHead(null);
+    if (!helpSteps.length) return;
+    let n = 0;
+    const t = setInterval(() => {
+      const h = document.querySelector("main .page-top, main .dash-top");
+      if (h || ++n > 40) { clearInterval(t); if (h) setHead(h); }
+    }, 150);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pathname, helpSteps.length]);
+
+  const newTour = offer.startsWith("new:") ? TOURS[offer.slice(4)] : null;
+  const cur = state && state.current;
+
+  return (
+    <TourContext.Provider value={{ start, state, reset, role, stepsFor }}>
+      {children}
+      {head && helpSteps.length > 0 && createPortal(
+        <button className="tour-help" data-tour="help" onClick={() => start("page", { steps: helpSteps })} aria-label="Quick tour of this page" title="Quick tour of this page"><HelpCircle size={19} /></button>,
+        head,
+      )}
+      {run && !run.loading && <Spotlight run={run} onNext={() => goTo(run.tour, run.steps, run.i + 1, 1)} onBack={() => goTo(run.tour, run.steps, run.i - 1, -1)} onClose={close} />}
+      {run && run.loading && <div className="tour-layer tour-wait" aria-hidden="true" />}
+      {!run && offer === "welcome" && createPortal(
+        <div className="dash-overlay tour-offer-wrap">
+          <div className="dash-sheet glass tour-offer" role="dialog" aria-labelledby="tour-offer-h">
+            <div className="tour-offer-ico"><Compass size={30} /></div>
+            <h2 id="tour-offer-h">Want a {role === "crew" ? "1-minute" : "2-minute"} tour of Crewly?</h2>
+            <p className="muted">We&rsquo;ll show you where everything is. Skip any time.</p>
+            <button className="primary" autoFocus onClick={() => start(mainTourId(role))}><PlayCircle size={18} /> Start the tour</button>
+            <button className="ghost" onClick={later}>Maybe later</button>
+          </div>
+        </div>, document.body)}
+      {!run && offer === "continue" && cur && (
+        <div className="tour-pill" role="status">
+          <Compass size={16} />
+          <button className="tour-pill-go" onClick={() => start(cur.tour, { at: cur.step })}>Continue tour (step {cur.step + 1} of {cur.total})</button>
+          <button className="tour-pill-x" aria-label="Stop the tour" onClick={() => { setOffer(""); update((s) => ({ ...s, current: null, dismissed: { ...s.dismissed, [cur.tour]: Date.now() } })); }}><X size={15} /></button>
+        </div>
+      )}
+      {!run && newTour && (
+        <div className="tour-pill new" role="status">
+          <Sparkles size={16} />
+          <button className="tour-pill-go" onClick={() => { update((s) => ({ ...s, finished: { ...s.finished, [newTour.id]: Date.now() } })); start(newTour.id); }}>
+            New in Crewly: <b>{newTour.label}</b> <span>Show me ({newTour.secs} sec)</span>
+          </button>
+          <button className="tour-pill-x" aria-label="Dismiss" onClick={() => { setOffer(""); update((s) => ({ ...s, dismissed: { ...s.dismissed, [newTour.id]: Date.now() } })); }}><X size={15} /></button>
+        </div>
+      )}
+    </TourContext.Provider>
+  );
+}
+
+// The dimmed page with the element cut out, and the bubble beside it.
+function Spotlight({ run, onNext, onBack, onClose }) {
+  const step = run.steps[run.i];
+  const [rect, setRect] = useState(null);
+  const [pos, setPos] = useState(null);
+  const bubble = useRef(null);
+
+  const measure = useCallback(() => {
+    if (!run.el || !run.el.isConnected) { setRect(null); return; }
+    const r = run.el.getBoundingClientRect();
+    setRect({ top: r.top, left: r.left, width: r.width, height: r.height, bottom: r.bottom, right: r.right });
+  }, [run.el]);
+  useEffect(() => {
+    measure();
+    const on = () => measure();
+    window.addEventListener("resize", on);
+    window.addEventListener("scroll", on, true);
+    const t = setInterval(on, 400);
+    return () => { window.removeEventListener("resize", on); window.removeEventListener("scroll", on, true); clearInterval(t); };
+  }, [measure]);
+
+  // place the bubble: below the element if it fits, else above, never off-screen or under the bottom bar
+  useLayoutEffect(() => {
+    const b = bubble.current;
+    if (!b) return;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const sa = safeAreas();
+    const w = Math.min(360, vw - 24);
+    const h = b.offsetHeight;
+    let bottomLimit = vh - sa.bottom - 10;
+    const bar = document.querySelector(".tabbar");
+    if (bar && visible(bar) && !(run.el && bar.contains(run.el))) bottomLimit = Math.min(bottomLimit, bar.getBoundingClientRect().top - 10);
+    const topLimit = sa.top + 10;
+    if (!rect) { setPos({ left: (vw - w) / 2, top: Math.max(topLimit, (vh - h) / 2), w, arrow: "" }); return; }
+    const left = Math.max(12, Math.min(vw - w - 12, rect.left + rect.width / 2 - w / 2));
+    let top;
+    let arrow;
+    if (rect.bottom + 14 + h <= bottomLimit) { top = rect.bottom + 14; arrow = "up"; }
+    else if (rect.top - 14 - h >= topLimit) { top = rect.top - 14 - h; arrow = "down"; }
+    else { top = Math.max(topLimit, bottomLimit - h); arrow = ""; }
+    const ax = Math.max(18, Math.min(w - 18, rect.left + rect.width / 2 - left));
+    setPos({ left, top, w, arrow, ax });
+  }, [rect, run.i, run.el]);
+
+  // keyboard, and focus into the bubble for screen readers
+  useEffect(() => {
+    const k = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); onClose("skip"); }
+      else if (e.key === "ArrowRight" || (e.key === "Enter" && !(e.target && e.target.tagName === "BUTTON"))) { e.preventDefault(); onNext(); }
+      else if (e.key === "ArrowLeft" && run.i > 0) { e.preventDefault(); onBack(); }
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onNext, onBack, onClose, run.i]);
+  const placed = !!pos;
+  useEffect(() => { const b = bubble.current; if (b && placed) b.focus({ preventScroll: true }); }, [run.i, placed]); // once it's visible
+
+  const pad = 6;
+  const hole = rect ? { top: rect.top - pad, left: rect.left - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 } : null;
+  const last = run.i === run.steps.length - 1;
+  return createPortal(
+    <div className="tour-layer" onClick={(e) => e.stopPropagation()}>
+      {hole ? <div className="tour-hole" style={hole} /> : <div className="tour-dim" />}
+      <div ref={bubble} className={`tour-bubble glass${pos && pos.arrow ? ` arrow-${pos.arrow}` : ""}`} role="dialog" aria-modal="true"
+        aria-labelledby="tour-title" aria-describedby="tour-text" tabIndex={-1}
+        style={pos ? { left: pos.left, top: pos.top, width: pos.w, "--ax": `${pos.ax || 0}px` } : { visibility: "hidden" }}>
+        <div className="tour-count">{run.i + 1} of {run.steps.length}</div>
+        <h3 id="tour-title">{step.title}</h3>
+        <p id="tour-text">{step.text}</p>
+        <div className="tour-btns">
+          <button className="tour-skip" onClick={() => onClose("skip")}>{last ? "Close" : "Skip tour"}</button>
+          <span className="grow" />
+          {run.i > 0 && <button className="tour-back" onClick={onBack} aria-label="Back"><ChevronLeft size={17} /> Back</button>}
+          <button className="tour-next" onClick={onNext}>{last ? "Done" : <>Next <ChevronRight size={17} /></>}</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}

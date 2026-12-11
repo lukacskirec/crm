@@ -359,7 +359,7 @@ export default function AppShell({ children }) {
 
   return (
     <ShellContext.Provider value={{ account: shownAccount, realAccount: account, settings, updateSettings, access, setPreview, refreshAccount, crewPreview: previewing ? crewPreview : null, setCrewPreview }}>
-      <TourProvider account={shownAccount} canSee={canSee} setMenu={setOpen} page={current} pathname={pathname}>
+      <TourProvider account={shownAccount} canSee={canSee} featureOn={(t) => access.state(t) === "on"} setMenu={setOpen} page={current} pathname={pathname}>
       <div className="shell">
 
         <button className="side-burger" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open}>

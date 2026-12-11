@@ -1,6 +1,7 @@
 "use client";
 
 import GettingStarted from "@/components/GettingStarted";
+import { TourCard } from "@/components/tour/Tour";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -558,6 +559,8 @@ export default function Dashboard() {
           )}
         </div>
       </header>
+
+      {!editing && account.mode === "cloud" && <TourCard />}
 
       {!editing && account.mode === "cloud" && <div className="dash-clock"><TimeClock account={account} compact /></div>}
       {!editing && account.mode === "cloud" && (role === "owner" || role === "manager") && <div className="dash-clock"><WhosWorking account={account} compact /></div>}

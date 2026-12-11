@@ -11,7 +11,7 @@ import {
   loadTours, saveTours, takeNewAccountFlag,
 } from "@/lib/tours";
 
-const TourContext = createContext({ start: () => {}, state: null, reset: () => {}, role: "owner" });
+const TourContext = createContext({ start: () => {}, state: null, reset: () => {}, hideCard: () => {}, role: "owner", ready: false });
 export const useTour = () => useContext(TourContext);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -54,11 +54,11 @@ function safeAreas() {
 // that moves between pages keeps going because its state lives here, outside React, not in the component.
 const store = { run: null, offer: "", state: null, uid: null, token: 0, setMenu: () => {}, subs: new Set() };
 const emit = () => store.subs.forEach((f) => f());
-const here = () => (typeof window !== "undefined" ? window.location.pathname : "");
+const here = () => (typeof window !== "undefined" ? window.location.pathname + window.location.search : "");
 
 // Mounted once in the app shell. canSee(pageKey) = this person can open that page; setMenu(open) opens the
-// side menu on a phone; page = the current page key.
-export function TourProvider({ account, canSee, setMenu, page, pathname, children }) {
+// side menu on a phone; page = the current page key; featureOn(tool) = a plan tool (e.g. "designs") is switched on.
+export function TourProvider({ account, canSee, featureOn = () => true, setMenu, page, pathname, children }) {
   const router = useRouter();
   const role = roleOf(account);
   const [, rerender] = useReducer((x) => x + 1, 0);
@@ -91,8 +91,8 @@ export function TourProvider({ account, canSee, setMenu, page, pathname, childre
   const stepsFor = useCallback((tourId) => {
     const t = TOURS[tourId];
     if (!t) return [];
-    return t.steps.filter((s) => stepAllowed(s, role) && (!s.page || canSee(s.page)) && !(s.unless && canSee(s.unless)));
-  }, [role, canSee]);
+    return t.steps.filter((s) => stepAllowed(s, role) && (!s.page || canSee(s.page)) && (!s.feature || featureOn(s.feature)) && !(s.unless && canSee(s.unless)));
+  }, [role, canSee, featureOn]);
 
   // ---------- running ----------
   const goTo = useCallback(async (tour, steps, i, dir = 1) => {
@@ -109,7 +109,7 @@ export function TourProvider({ account, canSee, setMenu, page, pathname, childre
       if (track) update((s) => ({ ...s, current: { tour, step: i, total: steps.length } }));
       setRun((r) => (r ? { ...r, i, loading: true } : { tour, steps, i, el: null, loading: true }));
       if (step.page) {
-        const href = (PAGES[step.page] || {}).href || "/";
+        const href = step.href || (PAGES[step.page] || {}).href || "/";
         if (!here().startsWith(href)) {
           menu(false);
           router.push(href);
@@ -159,8 +159,10 @@ export function TourProvider({ account, canSee, setMenu, page, pathname, childre
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [update]);
 
-  // "Reset tours": the welcome offer and the What's new pills come back
+  // "Reset tours": the welcome offer, the dashboard card and the What's new pills come back
   const reset = useCallback(() => update(() => ({ finished: {}, dismissed: {}, current: null, offer: { at: Date.now() } })), [update]);
+  // the "Take the tour" card on the dashboard: closing it hides the card only, it doesn't count as taking the tour
+  const hideCard = useCallback(() => update((s) => ({ ...s, cardHidden: Date.now() })), [update]);
 
   // ---------- offers: welcome card, continue pill, What's new pill ----------
   useEffect(() => {
@@ -200,7 +202,7 @@ export function TourProvider({ account, canSee, setMenu, page, pathname, childre
 
   // ---------- the "?" on each page header ----------
   const [head, setHead] = useState(null);
-  const helpSteps = page ? pageSteps(role, page).filter((s) => !s.page || canSee(s.page)) : [];
+  const helpSteps = page ? pageSteps(role, page).filter((s) => (!s.page || canSee(s.page)) && (!s.feature || featureOn(s.feature)) && !s.href) : [];
   useEffect(() => {
     setHead(null);
     if (!helpSteps.length) return;
@@ -217,7 +219,7 @@ export function TourProvider({ account, canSee, setMenu, page, pathname, childre
   const cur = state && state.current;
 
   return (
-    <TourContext.Provider value={{ start, state, reset, role, stepsFor }}>
+    <TourContext.Provider value={{ start, state, reset, hideCard, role, stepsFor, ready: cloud && !!state, running: !!run }}>
       {children}
       {head && helpSteps.length > 0 && createPortal(
         <button className="tour-help" data-tour="help" onClick={() => start("page", { steps: helpSteps })} aria-label="Quick tour of this page" title="Quick tour of this page"><HelpCircle size={19} /></button>,
@@ -290,6 +292,13 @@ function Spotlight({ run, onNext, onBack, onClose }) {
     if (bar && visible(bar) && !(run.el && bar.contains(run.el))) bottomLimit = Math.min(bottomLimit, bar.getBoundingClientRect().top - 10);
     const topLimit = sa.top + 10;
     if (!rect) { setPos({ left: (vw - w) / 2, top: Math.max(topLimit, (vh - h) / 2), w, arrow: "" }); return; }
+    // phones: the card sits at the bottom of the screen, or at the top when the highlighted item is down there
+    if (vw < 700) {
+      const low = bottomLimit - h;
+      const top = rect.bottom + 8 <= low ? low : rect.top - 8 - h >= topLimit ? topLimit : Math.max(topLimit, low);
+      setPos({ left: (vw - w) / 2, top, w, arrow: "" });
+      return;
+    }
     const left = Math.max(12, Math.min(vw - w - 12, rect.left + rect.width / 2 - w / 2));
     let top;
     let arrow;
@@ -334,5 +343,27 @@ function Spotlight({ run, onNext, onBack, onClose }) {
       </div>
     </div>,
     document.body,
+  );
+}
+
+// The "Take the tour" card at the top of the dashboard. Starts the main tour from step 1 (even if it's been
+// done before). The X hides the card without marking the tour as done. "Reset tours" brings it back.
+export function TourCard() {
+  const { start, state, hideCard, role, stepsFor, ready, running } = useTour();
+  if (!ready || running || !state || state.cardHidden) return null;
+  const main = mainTourId(role);
+  const n = stepsFor ? stepsFor(main).length : 0;
+  if (!n) return null;
+  const done = state.finished && state.finished[main];
+  return (
+    <div className="panel tour-card" data-tour="tour-card">
+      <div className="tour-card-ico"><Compass size={22} /></div>
+      <div className="grow">
+        <b>{done ? "Take the tour again" : "New here? Take the tour"}</b>
+        <p className="muted small">{role === "crew" ? "About a minute" : "About 2 minutes"} to see where everything is.</p>
+      </div>
+      <button className="primary slim" onClick={() => start(main)}><PlayCircle size={16} /> Start</button>
+      <button className="tour-card-x" aria-label="Hide this card" onClick={hideCard}><X size={16} /></button>
+    </div>
   );
 }

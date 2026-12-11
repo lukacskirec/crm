@@ -4793,3 +4793,14 @@ html.lf-embed body::before, html.lf-embed body::after { display: none !important
 /* picture themes add text shadows to headings and muted text; the tour bubble is solid white, so none */
 html .tour-bubble h3, html .tour-bubble p, html .tour-bubble .tour-count, html .tour-bubble button,
 html[data-themed] .tour-bubble h3, html[data-themed] .tour-bubble p, html[data-themed] .tour-bubble .tour-count { text-shadow: none !important; }
+
+/* "Take the tour" card at the top of the dashboard */
+.tour-card { position: relative; display: flex; align-items: center; gap: 12px; margin: 0 0 14px; padding: 12px 40px 12px 14px; }
+.tour-card .grow { min-width: 0; }
+.tour-card b { display: block; }
+.tour-card p { margin: 2px 0 0; }
+.tour-card-ico { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; color: #fff; background: #0f766e; }
+.tour-card-x { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: transparent; color: var(--muted, #888); border: 0; cursor: pointer; }
+.tour-card-x:hover { background: rgba(127,127,127,.15); }
+@media (max-width: 420px) { .tour-card .tour-card-ico { display: none; } }

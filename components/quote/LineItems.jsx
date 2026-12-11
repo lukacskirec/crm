@@ -1,11 +1,14 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Plus, Trash2, Copy, GripVertical, Link2, Camera, Loader2, X, Sparkles, Star, TrendingUp, Library, LayoutTemplate, Calculator, ChevronDown, Check, Search, Wallet } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Plus, Trash2, Copy, GripVertical, Link2, Camera, Loader2, X, Sparkles, Star, TrendingUp, Library, LayoutTemplate, Calculator, ChevronDown, Check, Search, Wallet, Tag } from "lucide-react";
 import StepHead from "@/components/quote/StepHead";
 import { COST_TYPES, lineCost } from "@/lib/quoteCosts";
 import { suggestUpsells } from "@/lib/upsells";
 import MaterialCalc from "@/components/quote/MaterialCalc";
+import PriceIt from "@/components/quote/PriceIt";
+import { loadPricing, serviceLabel, isEstimate } from "@/lib/pricing";
+import { fromPrice } from "@/lib/priceBookLines";
 import { lineTotal, moneyIn } from "@/lib/quoteMath";
 import { UNITS, suggestItems, uploadQuotePhoto, mediaUrl, writeColumns } from "@/lib/quoteBuilder";
 
@@ -27,6 +30,18 @@ export default function LineItems({ q, set, canEdit, account, memory, services, 
   const [libTerm, setLibTerm] = useState("");
   const [added, setAdded] = useState([]);
   const [costOpen, setCostOpen] = useState({});
+  const [priceFor, setPriceFor] = useState(""); // service to open "Price it" on
+  const [book, setBook] = useState(null); // the price book, for "From your price book" in the library
+  useEffect(() => {
+    if (sheet !== "library" || book || !account || !account.company) return;
+    loadPricing(account).then((p) => setBook((p && p.services) || {})).catch(() => setBook({}));
+  }, [sheet, book, account]);
+  // price book lines onto the quote (editable like any other line); the quote takes the service if it has none
+  function addPriced(lines, key) {
+    set({ items: [...items, ...lines.map(({ fromPriceBook, ...l }) => ({ ...blankLine(key), ...l }))], ...(q.service ? {} : { service: key }) });
+    setSheet(null);
+    setPriceFor("");
+  }
   const refs = useRef({});
   const fileFor = useRef(null);
   const fileInput = useRef(null);
@@ -128,6 +143,7 @@ export default function LineItems({ q, set, canEdit, account, memory, services, 
       {canEdit && (
         <div className="qb-addbar">
           <button type="button" className="qb-addbtn main" onClick={() => { setLibTerm(""); setAdded([]); setSheet("library"); }}><Library size={17} /> Add from library</button>
+          <button type="button" className="qb-addbtn pit-btn" onClick={() => { setPriceFor(""); setSheet("price"); }}><Tag size={17} /> Price it</button>
           <button type="button" className="qb-addbtn" onClick={() => setItems((all) => [...all, blankLine(q.service || "")])}><Plus size={17} /> Custom item</button>
           <button type="button" className="qb-addbtn plain" onClick={() => setSheet("template")}><LayoutTemplate size={17} /> Template</button>
           <button type="button" className="qb-addbtn plain" onClick={() => setSheet("calc")}><Calculator size={17} /> Calculator</button>
@@ -299,6 +315,8 @@ export default function LineItems({ q, set, canEdit, account, memory, services, 
         </>
       )}
 
+      {sheet === "price" && <PriceIt account={account} startWith={priceFor} currency={cur} onAdd={addPriced} onClose={() => { setSheet(null); setPriceFor(""); }} />}
+
       {sheet === "calc" && (
         <MaterialCalc memory={memory} onClose={() => setSheet(null)}
           onAdd={(lines) => { setItems((all) => [...all, ...lines.map((l) => ({ ...blankLine(q.service || ""), ...l }))]); setSheet(null); }} />
@@ -312,6 +330,34 @@ export default function LineItems({ q, set, canEdit, account, memory, services, 
             <h2>Add from library</h2>
             <p className="muted small">Everything you&rsquo;ve quoted before. Tap to add, as many as you like.</p>
             <label className="search-box"><Search size={18} /><input value={libTerm} onChange={(e) => setLibTerm(e.target.value)} placeholder="Search items" autoFocus /></label>
+            {(() => {
+              // the price book first: tap a service to price it with your set prices
+              const t = libTerm.trim().toLowerCase();
+              const pb = Object.entries(book || {}).filter(([k, sv]) => sv && sv.on && (!t || serviceLabel(k, sv).toLowerCase().includes(t)))
+                .sort((a, b) => (b[0] === q.service) - (a[0] === q.service));
+              if (!pb.length) return null;
+              return (
+                <>
+                  <h3 className="pit-h">From your price book</h3>
+                  <ul className="qb-lib">
+                    {pb.map(([k, sv]) => {
+                      const from = fromPrice(sv);
+                      return (
+                        <li key={`pb-${k}`}>
+                          <button type="button" onClick={() => { setPriceFor(k); setSheet("price"); }}>
+                            <span className="grow"><b>{serviceLabel(k, sv)}</b>
+                              <span className="muted small">{isEstimate(sv) ? "Estimate: price by hand" : from ? `From ${moneyIn(from, cur)}` : "Your set prices"} · answer a few questions</span>
+                            </span>
+                            <Tag size={17} />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <h3 className="pit-h">Quoted before</h3>
+                </>
+              );
+            })()}
             {library.length === 0 ? <p className="muted small" style={{ padding: "12px 2px" }}>{memory.items.length ? "No match." : "Your library fills up as you save quotes. Use Custom item for now."}</p> : (
               <ul className="qb-lib">
                 {library.map((s) => (

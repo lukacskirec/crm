@@ -4953,7 +4953,9 @@ body:has(.dash-overlay, .cf-overlay, .role-overlay, .pr-rate-overlay, .pl-modal)
 
 /* New design → Satellite view: frame the whole property (components/designs/SatelliteFramer.jsx) */
 .sf { position: fixed; inset: 0; z-index: 90; background: #05080f; }
-.sf-map { position: absolute; inset: 0; }
+/* .sf > .sf-map beats mapbox-gl.css's ".mapboxgl-map { position: relative }", which loads after this file in the
+   built site and would otherwise leave the map 0 px tall (black) */
+.sf > .sf-map, .sf > .sf-map.mapboxgl-map { position: absolute; inset: 0; width: 100%; height: 100%; }
 .sf-mask { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
 .sf-frame { position: relative; width: min(82vw, 82dvh - 150px, 560px); aspect-ratio: 1; border: 2px solid rgba(255,255,255,.95); border-radius: 6px;
   box-shadow: 0 0 0 200vmax rgba(5,8,15,.55); }

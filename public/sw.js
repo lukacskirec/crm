@@ -22,8 +22,10 @@ const NO_SAVE = /^\/(api|auth|login|signup|onboarding|reset-password|review|ref|
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(PAGES).then((c) => c.add(OFFLINE)).catch(() => {}));
-  // first install takes over straight away; an update waits until the app says "refresh"
-  if (!self.registration.active) self.skipWaiting();
+  // take over straight away, including from the old network-only worker (pages still load from the network
+  // first and app code files never change, so swapping workers mid-visit is safe). "Update ready" in the app
+  // is driven by /api/build instead.
+  self.skipWaiting();
 });
 
 self.addEventListener("activate", (e) => {

@@ -68,7 +68,8 @@ export function registerServiceWorker(onUpdate) {
   navigator.serviceWorker.register(`/sw.js?v=${encodeURIComponent(BUILD)}`).then((reg) => {
     swReg = reg;
     const watch = (w) => w && w.addEventListener("statechange", () => { if (w.state === "installed" && navigator.serviceWorker.controller) onUpdate && onUpdate(); });
-    if (reg.waiting && navigator.serviceWorker.controller) onUpdate && onUpdate();
+    if (reg.waiting) reg.waiting.postMessage({ type: "skip-waiting" }); // an older worker stuck waiting
+    reg.update().catch(() => {});
     reg.addEventListener("updatefound", () => watch(reg.installing));
   }).catch(() => {});
 }

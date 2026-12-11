@@ -577,6 +577,7 @@ export default function DesignEditor({ id }) {
           </div>
         )}
       </div>
+      {design.base.attribution && <p className="muted dz-attr">{design.base.attribution}</p>}
 
       {/* selected item */}
       {sel && canWrite && (

@@ -4973,3 +4973,5 @@ body:has(.dash-overlay, .cf-overlay, .role-overlay, .pr-rate-overlay, .pl-modal)
 /* design editor: joins */
 .dz-joined { margin: -2px 0 8px; }
 .dz-vertex { cursor: grab; }
+.sf-attr { font-size: 10.5px; color: rgba(255,255,255,.75); text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+.dz-attr { margin: 4px 2px 0; font-size: 10.5px; text-align: right; }

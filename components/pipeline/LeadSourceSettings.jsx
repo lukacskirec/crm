@@ -111,7 +111,9 @@ export default function LeadSourceSettings({ account }) {
         </ol>
         <CopyBox value={hook} label="Webhook URL" />
         <CopyBox value={d.keys.key} label="Key" />
-        <p className="muted small">Ads that send people to your website or booking page are tracked too: Crewly remembers the Google or Facebook click for 30 days, so a booking or form sent later is still marked with the ad and campaign.</p>
+        <p className="muted small">Ads that send people to your website or booking page are tracked too: Crewly remembers the click for 30 days, so a booking or form sent later is still marked with the ad and campaign. Google ads are recognised on their own.</p>
+        <p className="muted small"><b>Facebook and Instagram ads that link to your site:</b> in Ads Manager, under the ad&rsquo;s <b>URL parameters</b>, add <code>utm_source=facebook&amp;utm_medium=paid&amp;utm_campaign={"{{campaign.name}}"}</code> so they show as ads, not free posts.</p>
+        <p className="muted small"><b>Your Instagram bio or story link:</b> add <code>?utm_source=instagram</code> to the end of your booking or form link, and those leads show as &ldquo;Instagram&rdquo;.</p>
       </section>
 
       <section className="panel rv ls">

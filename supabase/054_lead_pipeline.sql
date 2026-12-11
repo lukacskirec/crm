@@ -64,11 +64,22 @@ alter table public.message_queue add constraint message_queue_kind_check
                   'appt_reminder', 'review_request', 'referral_ask', 'referral_thanks', 'lead_reply'));
 
 -- ---------- where a lead came from ----------
--- ad tracking wins over everything else: gclid/gbraid/wbraid or utm_source=google → Google Ads; fbclid or utm_source=facebook/instagram → Meta Ads
+-- ad tracking wins over everything else. A Google click id (gclid/gbraid/wbraid) or a paid utm_medium means an ad;
+-- utm_source alone (a link in an Instagram bio, a Facebook post, Google Business Profile) means free traffic from there.
 create or replace function public.lead_source_from(p_source text, t jsonb) returns text language sql immutable as $$
   select case
-    when coalesce(t->>'gclid', t->>'gbraid', t->>'wbraid', '') <> '' or lower(coalesce(t->>'utm_source', '')) in ('google', 'adwords', 'googleads', 'google_ads') then 'google_ads'
-    when coalesce(t->>'fbclid', '') <> '' or lower(coalesce(t->>'utm_source', '')) in ('facebook', 'fb', 'instagram', 'ig', 'meta') then 'meta_ads'
+    when coalesce(t->>'gclid', t->>'gbraid', t->>'wbraid', '') <> '' then 'google_ads'
+    when lower(coalesce(t->>'utm_source', '')) in ('google', 'adwords', 'googleads', 'google_ads')
+         and lower(coalesce(t->>'utm_medium', '')) in ('cpc', 'ppc', 'paid', 'paidsearch', 'paid_search', 'ads', 'display', 'pmax') then 'google_ads'
+    when lower(coalesce(t->>'utm_source', '')) in ('adwords', 'googleads', 'google_ads') then 'google_ads'
+    when lower(coalesce(t->>'utm_source', '')) in ('facebook', 'fb', 'instagram', 'ig', 'meta')
+         and lower(coalesce(t->>'utm_medium', '')) in ('cpc', 'ppc', 'paid', 'paid_social', 'paidsocial', 'ads', 'ad') then 'meta_ads'
+    when lower(coalesce(t->>'utm_source', '')) = 'meta' then 'meta_ads'
+    when lower(coalesce(t->>'utm_source', '')) in ('instagram', 'ig') then 'instagram'
+    when lower(coalesce(t->>'utm_source', '')) in ('facebook', 'fb') then 'facebook'
+    -- Facebook adds fbclid to every link clicked on Facebook or Instagram, ads or not
+    when coalesce(t->>'fbclid', '') <> '' then 'facebook'
+    when lower(coalesce(t->>'utm_source', '')) in ('google', 'gbp', 'google_business', 'gmb') then 'organic'
     else coalesce(nullif(p_source, ''), 'other') end
 $$;
 
@@ -91,7 +102,7 @@ declare t jsonb := public.lead_tracking_now(); src text;
 begin
   if (to_jsonb(new)->>'import_id') is not null or coalesce((to_jsonb(new)->>'is_sample')::boolean, false) then return null; end if;
   src := public.lead_source_from(new.lead_source, t);
-  if src <> coalesce(new.lead_source, '') and src in ('google_ads', 'meta_ads') then
+  if src <> coalesce(new.lead_source, '') and src in ('google_ads', 'meta_ads', 'instagram', 'facebook', 'organic') then
     update customers set lead_source = src, lead_source_detail = coalesce(nullif(t->>'utm_campaign', ''), lead_source_detail) where id = new.id;
   end if;
   insert into opportunities (company_id, customer_id, stage, source, source_detail, tracking, title, owner_id)
@@ -289,7 +300,7 @@ begin
   select name into cname from companies where id = p_company;
   insert into app_alerts (company_id, user_id, kind, title, body, link)
   select p_company, pr.id, 'lead', 'New lead: ' || coalesce(nullif(nm, ''), 'someone'),
-         concat_ws(' · ', case src when 'google_ads' then 'Google ad' when 'meta_ads' then 'Facebook ad' else 'Website' end, nullif(svc, ''), nullif(left(msg, 80), '')), '/pipeline'
+         concat_ws(' · ', case src when 'google_ads' then 'Google ad' when 'meta_ads' then 'Facebook / Instagram ad' when 'instagram' then 'Instagram' when 'facebook' then 'Facebook' else 'Website' end, nullif(svc, ''), nullif(left(msg, 80), '')), '/pipeline'
   from profiles pr where pr.company_id = p_company and pr.role in ('owner', 'manager');
   -- "thanks, we got it" (a direct reply to their request)
   if coalesce((s->>'reply_on')::boolean, false) and st = 'created' then

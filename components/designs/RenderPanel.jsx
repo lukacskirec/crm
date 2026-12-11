@@ -8,6 +8,8 @@ import { renderPrompt, renderAspect, renderUrls } from "@/lib/designs";
 import { setupMsg } from "@/lib/dbUpdates";
 
 const NOTE = "AI picture for illustration. Exact layout is in the drawing.";
+const PROVIDER_LABEL = { gemini: "Google", openai: "ChatGPT" };
+const madeBy = (model) => (/^gpt|chatgpt|dall/i.test(model || "") ? "ChatGPT" : model ? "Google" : "");
 
 // read the JSON error a function sent back (supabase.functions.invoke hides it in error.context)
 async function fnError(error) {
@@ -25,6 +27,7 @@ export default function RenderPanel({ design, images, onChosen, onClose }) {
   const [secs, setSecs] = useState(0);
   const [err, setErr] = useState("");
   const [setup, setSetup] = useState(false);
+  const [provider, setProvider] = useState(""); // which AI, when both are set up
   const tick = useRef(null);
 
   const load = useCallback(async () => {
@@ -40,6 +43,7 @@ export default function RenderPanel({ design, images, onChosen, onClose }) {
     supabase.functions.invoke("design-render", { body: { action: "status" } }).then(({ data, error }) => {
       if (error) { setStatus({ configured: false, used: 0, limit: 30, unreachable: true }); return; }
       setStatus(data);
+      if (data && data.default) setProvider(data.default);
     });
     return () => clearInterval(tick.current);
   }, [load]);
@@ -51,7 +55,7 @@ export default function RenderPanel({ design, images, onChosen, onClose }) {
     try {
       const { plain, drawn } = await images();
       const { data, error } = await supabase.functions.invoke("design-render", {
-        body: { action: "render", design_id: design.id, plain, drawn, prompt: renderPrompt(design), aspect: renderAspect(design.base) },
+        body: { action: "render", design_id: design.id, plain, drawn, prompt: renderPrompt(design), aspect: renderAspect(design.base), provider: provider || undefined },
       });
       if (error) {
         const j = await fnError(error);
@@ -111,22 +115,30 @@ export default function RenderPanel({ design, images, onChosen, onClose }) {
             <Info size={18} />
             <div>
               <b>AI render isn&rsquo;t set up yet</b>
-              <p className="small">The owner adds a Google Gemini key once: Google AI Studio → Get API key, then Supabase → Edge Functions → Secrets → <code>GEMINI_API_KEY</code>. The full steps are in <code>docs/DESIGN_AI_SETUP.md</code>. Everything else in the design studio works without it.</p>
+              <p className="small">The owner adds a Google Gemini key (<code>GEMINI_API_KEY</code>) or an OpenAI key for ChatGPT pictures (<code>OPENAI_API_KEY</code>), or both, in Supabase → Edge Functions → Secrets. The full steps are in <code>docs/DESIGN_AI_SETUP.md</code>. Everything else in the design studio works without it.</p>
             </div>
           </div>
         )}
         {err && <p className="auth-msg">{err}</p>}
+        {status && (status.providers || []).length > 1 && busy !== "render" && (
+          <div className="dr-which" role="radiogroup" aria-label="Which AI makes the picture">
+            <span className="muted small">Make it with</span>
+            {status.providers.map((p) => (
+              <button key={p} role="radio" aria-checked={provider === p} className={provider === p ? "on" : ""} onClick={() => setProvider(p)}>{PROVIDER_LABEL[p] || p}</button>
+            ))}
+          </div>
+        )}
 
         {busy === "render" ? (
           <div className="dr-progress">
             <Loader2 size={30} className="spin" />
-            <b>Rendering&hellip; about 20 seconds</b>
+            <b>Rendering{provider && status && (status.providers || []).length > 1 ? ` with ${PROVIDER_LABEL[provider]}` : ""}&hellip; about 20 seconds</b>
             <span className="muted small">{secs}s · your drawing stays exactly as it is</span>
           </div>
         ) : shown ? (
           <figure className="dr-main">
             {urls[shown.path] ? <img src={urls[shown.path]} alt="AI picture of the property with the sprinkler system" /> : <div className="dr-img-wait"><Loader2 className="spin" /></div>}
-            <figcaption>{NOTE}</figcaption>
+            <figcaption>{NOTE}{madeBy(shown.model) ? ` Made with ${madeBy(shown.model)}.` : ""}</figcaption>
             <div className="dr-acts">
               {design.chosen_render_id === shown.id
                 ? <span className="dr-chosen"><Check size={15} /> Shown to the client</span>
@@ -148,8 +160,9 @@ export default function RenderPanel({ design, images, onChosen, onClose }) {
           <div className="dr-strip" aria-label="Earlier renders">
             {list.map((r) => (
               <button key={r.id} className={`${shown && shown.id === r.id ? "on" : ""}${design.chosen_render_id === r.id ? " chosen" : ""}`} onClick={() => setShowId(r.id)}
-                aria-label={`Render from ${new Date(r.created_at).toLocaleString()}`}>
+                aria-label={`${madeBy(r.model) || "Render"} from ${new Date(r.created_at).toLocaleString()}`}>
                 {urls[r.path] ? <img src={urls[r.path]} alt="" /> : <span />}
+                {madeBy(r.model) && <em>{madeBy(r.model) === "ChatGPT" ? "GPT" : "G"}</em>}
                 {design.chosen_render_id === r.id && <i><Check size={11} /></i>}
               </button>
             ))}

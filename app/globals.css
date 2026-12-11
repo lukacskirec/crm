@@ -4919,3 +4919,7 @@ body:has(.dash-overlay, .cf-overlay, .role-overlay, .pr-rate-overlay, .pl-modal)
 .pq-layout { display: flex; align-items: center; gap: 8px; max-width: 720px; margin: 0 auto 12px; padding: 12px 16px; border-radius: 14px; font-weight: 800;
   color: #0c4a6e; background: #e0f2fe; text-decoration: none; text-shadow: none; }
 .pq-layout svg:last-child { margin-left: auto; }
+.dr-which { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.dr-which button { min-height: 36px; padding: 0 14px; border-radius: 999px; font-weight: 800; font-size: 13.5px; color: var(--ink); background: rgba(255,255,255,.07); border: 1px solid var(--line); }
+.dr-which button.on { color: #fff; background: var(--blue); border-color: var(--blue); }
+.dr-strip em { position: absolute; left: 3px; top: 3px; padding: 0 5px; border-radius: 6px; font-style: normal; font-size: 10px; font-weight: 800; color: #fff; background: rgba(0,0,0,.65); }

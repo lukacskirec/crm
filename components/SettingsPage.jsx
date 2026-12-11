@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat, BookOpen, PhoneMissed, BellRing, Upload, Star, Gift, Inbox as InboxIcon } from "lucide-react";
+import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat, BookOpen, PhoneMissed, BellRing, Upload, Star, Gift, Inbox as InboxIcon, Compass } from "lucide-react";
 import { PLANS, FEATURE_SWITCHES } from "@/lib/plans";
 import { SERVICES } from "@/lib/services";
 import { supabase } from "@/lib/supabase";
@@ -36,6 +36,7 @@ import CalendarSettings from "@/components/CalendarSettings";
 import SalesSettings from "@/components/SalesSettings";
 import TemplateSettings from "@/components/TemplateSettings";
 import { setupMsg } from "@/lib/dbUpdates";
+import TourHelp from "@/components/tour/TourHelp";
 
 // iPhone-style Settings: a search bar, grouped rows with coloured icons, each row opens its own page
 // (/settings?s=<key>) with a "‹ Settings" back button. Old /settings#… links open the matching page.
@@ -45,6 +46,7 @@ const SECTIONS = [
   { key: "bottombar", group: "You", label: "Bottom bar", icon: PanelBottom, color: "#0ea5e9", words: "pin tabs menu bottom navigation favourite pages" },
   { key: "celebrations", group: "You", label: "Sounds & celebrations", icon: PartyPopper, color: "#f43f5e", words: "confetti party horn sound approve celebrate" },
   { key: "weather", group: "You", label: "Weather", icon: CloudSun, color: "#38bdf8", words: "weather city location forecast" },
+  { key: "help", group: "You", label: "Help & tour", icon: Compass, color: "#0891b2", words: "help tour guide walkthrough tutorial what's new whats new how to learn show me around start over", cloud: true },
   { key: "location", group: "You", label: "Location sharing", icon: MapPin, color: "#22c55e", words: "location gps live map punch in sharing privacy", cloud: true },
   { key: "plan", group: "Business", label: "Plan & services", icon: Sparkles, color: "#6366f1", words: "plan services tools upgrade developer mode features" },
   { key: "crew", group: "Business", label: "Crew permissions", icon: HardHat, color: "#ea580c", words: "crew permissions preview employees workers team today prices hide", manager: true },
@@ -178,6 +180,7 @@ export default function SettingsPage() {
       tags: <TagSettings account={account} />,
       templates: <TemplateSettings account={account} />,
       setup: <SetupStatus account={account} />,
+      help: <TourHelp />,
     }[section.key];
     return (
       <div className="page set-sub">

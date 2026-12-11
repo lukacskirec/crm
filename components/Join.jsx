@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
+import { markNewAccount } from "@/lib/tours";
 import CrewlyLogo from "@/components/CrewlyLogo";
 
 export const PENDING_KEY = "pending_join_code";
@@ -47,6 +48,7 @@ export default function Join() {
     setBusy(false);
     if (error) return setMsg(error.message);
     try { localStorage.removeItem(PENDING_KEY); } catch {}
+    markNewAccount(); // offer the guided tour on the first screen
     router.replace("/dashboard");
   }
 

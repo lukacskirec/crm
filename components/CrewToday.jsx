@@ -150,7 +150,7 @@ export default function CrewToday({ account, who, whoName, preview, everyone = f
     const done = j.status === "done";
     const readOnly = isTomorrow || preview;
     return (
-      <li className={`ct-job st-${j.status}${isOpen ? " open" : ""}`}>
+      <li className={`ct-job st-${j.status}${isOpen ? " open" : ""}`} data-tour="job-card">
         <button className="ct-top" onClick={() => setOpen(isOpen ? "" : j.id)} aria-expanded={isOpen}>
           <span className="ct-time">{j.start_time ? clock(j.start_time) : "Anytime"}{j.end_on && j.end_on > j.scheduled_on ? <small>Multi-day</small> : null}</span>
           <span className="ct-main">
@@ -173,7 +173,7 @@ export default function CrewToday({ account, who, whoName, preview, everyone = f
         )}
         {others.length > 0 && <p className="ct-crew"><Users size={13} /> With {others.join(", ")}</p>}
         {!readOnly && !done && (
-          <div className="ct-acts">
+          <div className="ct-acts" data-tour="job-actions">
             {addr && <a className="ct-btn" href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addr)}`} target="_blank" rel="noreferrer"><Navigation size={17} /> Navigate</a>}
             <button className={`ct-btn${offline ? " ct-needs" : ""}`} disabled={!!busy} onClick={() => act(j, "onway")} title={offline ? "Needs signal (sends a text)" : undefined}>{busy === j.id + "onway" ? <Loader2 size={17} className="spin" /> : offline ? <CloudOff size={17} /> : <Truck size={17} />} On my way{offline && <small>Needs signal</small>}</button>
             {(j.status !== "in_progress" || (clk.ready && !(clk.status.state === "in" && clk.status.open && clk.status.open.job_id === j.id))) && <button className="ct-btn go" disabled={!!busy} onClick={() => act(j, "start")}>{busy === j.id + "start" ? <Loader2 size={17} className="spin" /> : <Play size={17} />} {j.status === "in_progress" ? "Work on this" : "Start job"}</button>}
@@ -195,7 +195,7 @@ export default function CrewToday({ account, who, whoName, preview, everyone = f
   };
 
   return (
-    <section className="crew-today">
+    <section className="crew-today" data-tour="crew-today">
       <div className="ct-head">
         <div className="grow">
           <h2>{greeting()}{first ? `, ${first}` : ""}.</h2>

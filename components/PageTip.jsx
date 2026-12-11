@@ -30,7 +30,10 @@ export default function PageTip({ page }) {
       seen = localStorage.getItem(`crewly_tip_${page}`) === "1";
     } catch {}
     if (seen) return;
-    const t = setTimeout(() => setShow(true), 700);
+    // the guided tour covers the same ground: once someone has taken it, these one-time tips stay away,
+    // and they never sit on top of a tour that's running
+    try { if (localStorage.getItem("crewly_tips_off") === "1") return; } catch {}
+    const t = setTimeout(() => { if (!document.querySelector(".tour-layer, .tour-offer")) setShow(true); }, 700);
     return () => clearTimeout(t);
   }, [page, tip]);
 

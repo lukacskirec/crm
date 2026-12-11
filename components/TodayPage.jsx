@@ -170,7 +170,7 @@ export default function TodayPage() {
 
       {(() => {
         const oldClock = (
-        <section className="panel clock">
+        <section className="panel clock" data-tour="clock">
           <div className="clock-head">
             <h2>You</h2>
             <span className={`st-chip ${STATUS[mine.status].cls}`}>{STATUS[mine.status].label}</span>

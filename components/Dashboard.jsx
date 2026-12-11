@@ -553,7 +553,7 @@ export default function Dashboard() {
           ) : (
             <>
               <button className="dash-icon" onClick={() => router.push("/doors")} aria-label="Door-to-door map"><MapIcon size={20} /></button>
-              <button className="dash-icon" onClick={startEditing} aria-label="Edit dashboard"><Pencil size={18} /></button>
+              <button className="dash-icon" data-tour="dash-edit" onClick={startEditing} aria-label="Edit dashboard"><Pencil size={18} /></button>
             </>
           )}
         </div>
@@ -586,7 +586,7 @@ export default function Dashboard() {
       ) : (
         <div className={`dash-body${sideActive ? " with-side" : ""}`}>
           <div className="dash-main">
-            <div ref={gridRef} className={`dash-grid ${editing ? "editing" : ""}`}>
+            <div ref={gridRef} data-tour="dash-grid" className={`dash-grid ${editing ? "editing" : ""}`}>
               {mainItems.map((item, idx) => cell(item, idx))}
             </div>
           </div>

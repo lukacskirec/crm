@@ -7,6 +7,7 @@ import { SERVICE_BY_KEY } from "@/lib/services";
 import { priceService, money, serviceLabel, isEstimate, ESTIMATE_PROMPT } from "@/lib/pricing";
 import { celebrate } from "@/lib/celebrate";
 import { loadPrefill } from "@/lib/missedCalls";
+import { captureTracking, getTracking } from "@/lib/adTracking";
 
 // A service's little icon (same drawings as the door-map pins).
 export function ServiceIcon({ k, size = 22 }) {
@@ -130,6 +131,8 @@ export default function BookingPage({ slug, token }) {
   const [err, setErr] = useState("");
   const [done, setDone] = useState(null);
   const [slots, setSlots] = useState(null); // "date|window" -> full
+  // remember which ad (if any) brought them here, for the pipeline board
+  useEffect(() => { captureTracking(); }, []);
 
   useEffect(() => {
     if (!supabase) return setPage(null);
@@ -206,10 +209,13 @@ export default function BookingPage({ slug, token }) {
   async function submit() {
     setBusy(true);
     setErr("");
-    const { data, error } = await supabase.rpc("submit_booking_checked", {
-      p_slug: slug,
-      p: { ...me, date, window: win, services: chosen.map((k) => ({ key: k, answers: picks[k].answers || {}, addons: picks[k].addons || [], details: picks[k].details || "" })) },
-    });
+    const bookingP = { ...me, date, window: win, services: chosen.map((k) => ({ key: k, answers: picks[k].answers || {}, addons: picks[k].addons || [], details: picks[k].details || "" })) };
+    const tracking = getTracking();
+    let { data, error } = Object.keys(tracking).length
+      ? await supabase.rpc("submit_booking_tracked", { p_slug: slug, p: bookingP, p_tracking: tracking })
+      : await supabase.rpc("submit_booking_checked", { p_slug: slug, p: bookingP });
+    // database update 054 not run yet: book without the tracking
+    if (error && /submit_booking_tracked/.test(error.message || "")) ({ data, error } = await supabase.rpc("submit_booking_checked", { p_slug: slug, p: bookingP }));
     setBusy(false);
     if (error) {
       const m = error.message || "";

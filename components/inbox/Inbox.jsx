@@ -11,6 +11,7 @@ import { useAccount, isManager } from "@/components/AppShell";
 import ClientMessages from "@/components/ClientMessages";
 import { AiBar } from "@/components/inbox/AiBar";
 import ReviewAlertCard from "@/components/inbox/ReviewAlertCard";
+import NewLeadsCard from "@/components/inbox/NewLeadsCard";
 import { textingReady } from "@/lib/sms";
 import { ACTIVE_JOB } from "@/lib/clients";
 import { copyText } from "@/lib/copy";
@@ -97,6 +98,7 @@ export default function Inbox() {
         {counts.unread > 0 && <span className="ib-unread-pill">{counts.unread} unread</span>}
       </header>
       {ready === false && <SetupCard account={account} />}
+      <NewLeadsCard account={account} />
       <ReviewAlertCard account={account} />
       <label className="search-box ib-search">
         <Search size={17} />

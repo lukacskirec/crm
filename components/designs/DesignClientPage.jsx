@@ -74,6 +74,7 @@ export default function DesignClientPage({ token }) {
           {baseUrl ? <img src={baseUrl} alt="Aerial view of your property" width={base.w} height={base.h} draggable={false} /> : <div className="dz-noimg" />}
           <DesignSvg data={data} base={base} k={Math.max(base.w, base.h) / 700} focusZone={zone} />
         </Zoomable>
+        {base.attribution && <p className="muted dz-attr">{base.attribution}</p>}
         <Legend />
 
         {parts.length > 0 && (

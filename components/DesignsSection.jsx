@@ -7,8 +7,9 @@ import { Loader2, Plus, X, Camera, Satellite, Droplets, ChevronRight } from "luc
 import DesignSvg from "@/components/DesignSvg";
 import useKeyboardFit from "@/lib/useKeyboardFit";
 import SatelliteFramer from "@/components/designs/SatelliteFramer";
+import { aerialBase } from "@/lib/aerial";
 import {
-  listDesigns, createDesign, blankData, photoBase, satelliteBase, geocodeAddress, hasMapbox, baseImageUrl, countDesign,
+  listDesigns, createDesign, blankData, photoBase, geocodeAddress, hasMapbox, baseImageUrl, countDesign,
 } from "@/lib/designs";
 
 // "Designs (n)" on the client's Work tab: sprinkler layouts for their job sites.
@@ -138,7 +139,7 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
         <input ref={file} type="file" accept="image/*" hidden onChange={fromPhoto} />
         {err && <p className="auth-msg">{err}</p>}
       </div>
-      {framing && <SatelliteFramer at={framing} onClose={() => setFraming(null)} onUse={(v) => make(satelliteBase(v.lng, v.lat, v.zoom))} />}
+      {framing && <SatelliteFramer at={framing} onClose={() => setFraming(null)} onUse={async (v) => make(await aerialBase(account, v))} />}
     </div>
   );
 }

@@ -50,7 +50,7 @@ export default function RenderPanel({ account, design, client, address, images, 
   const tick = useRef(null);
   const { settings } = useShell() || {};
   const keepInside = !settings || settings.designKeepInside !== false; // Settings → Design Studio (on unless turned off)
-  const hasDry = ((design.data && design.data.dry) || []).length > 0 || ((design.data && design.data.lawn) || []).length > 0; // any areas
+  const hasDry = ["dry", "lawn", "beds", "fences"].some((k) => ((design.data && design.data[k]) || []).length > 0); // any outlines
   const opts = { labels: true, coverage: true, dry: false, ...((design.data && design.data.renderOpts) || {}) };
   const setOpt = (k) => onData((d) => ({ ...d, renderOpts: { ...opts, [k]: !opts[k] } }));
   const moveLabel = (id, xy) => onData((d) => ({ ...d, labels: { ...(d.labels || {}), [id]: xy } }));
@@ -79,7 +79,7 @@ export default function RenderPanel({ account, design, client, address, images, 
   // first render of a design with no dry or lawn areas: offer to find them first (once; "Render without" is remembered)
   function render() {
     const d = design.data || {};
-    if (onFindAreas && !(d.dry || []).length && !(d.lawn || []).length && !d.skipFindOffer) { setOfferFind(true); return; }
+    if (onFindAreas && !["dry", "lawn", "beds", "fences"].some((k) => (d[k] || []).length) && !d.skipFindOffer) { setOfferFind(true); return; }
     renderNow();
   }
   async function renderNow() {

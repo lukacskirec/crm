@@ -15,7 +15,7 @@
 //      plain / drawn: base64 JPEGs (the aerial photo alone, and the guide: the photo with the layout and numbered heads)
 //      mask: optional base64 PNG the size of `plain`, see-through where the AI may paint (used with OpenAI)
 //   { action: "find_areas", design_id, plain, provider? }   -> { text, model }
-//      asks the AI to outline the driveway, road, walkways, patio, pool, deck and lawn on the photo. `text` is the AI's
+//      asks the AI to outline the driveway, road, walkways, patio, pool, deck, house, garden beds, lawn and fences. `text` is the AI's
 //      JSON reply as it came back (the app reads and checks it). Counts toward the daily limit (database update 061).
 //      Optional secrets: GEMINI_VISION_MODEL (default "gemini-2.5-flash"), OPENAI_VISION_MODEL (default "gpt-4.1-mini")
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -118,14 +118,18 @@ async function openai(prompt: string, plain: string, drawn: string, aspect: stri
 // ---------- outlining the property (Find driveway & lawn) ----------
 const AREAS_PROMPT = [
   "This is an aerial (top-down) photo of a house lot, for planning a lawn sprinkler system.",
-  "Outline these areas as polygons:",
+  "Outline these as polygons:",
   "- Hard surfaces that must stay dry: driveway, road (the street), sidewalk, walkway (paths, stepping stones), patio, pool (the water and the pool deck around it), deck.",
+  "- The house: the main building's roof outline (label house). Not sheds or neighbours' houses.",
+  "- Garden beds: planted or mulched beds (label garden_bed).",
   "- Lawn: the grass areas that would be watered (front lawn, back lawn, side strips). Roughly is fine.",
-  "Don't outline roofs, buildings, trees, garden beds or cars. Leave out anything you can't see clearly (for example hidden under trees) and anything very small.",
-  "Each polygon: 4 to 20 points around its edge, in order. Coordinates are 0 to 1000 across the picture's width (x, left to right) and height (y, top to bottom).",
+  "And as lines (not closed shapes):",
+  "- Fences along the property's edges (label fence): the points along the fence, in order.",
+  "Don't outline trees, cars or neighbours' yards. Leave out anything you can't see clearly (for example hidden under trees) and anything very small.",
+  "Each polygon: 4 to 20 points around its edge, in order. Each fence: 2 to 20 points along it. Coordinates are 0 to 1000 across the picture's width (x, left to right) and height (y, top to bottom).",
   "Reply with JSON only, exactly this shape:",
-  '{"areas":[{"label":"driveway","name":"Driveway","points":[{"x":512,"y":40},{"x":600,"y":40},{"x":600,"y":380},{"x":512,"y":380}]}]}',
-  "label is one of: driveway, road, sidewalk, walkway, patio, pool, deck, lawn. name is a short description such as \"Front lawn\" or \"Side walkway\".",
+  '{"areas":[{"label":"driveway","name":"Driveway","points":[{"x":512,"y":40},{"x":600,"y":40},{"x":600,"y":380},{"x":512,"y":380}]},{"label":"fence","name":"Back fence","points":[{"x":0,"y":980},{"x":1000,"y":980}]}]}',
+  "label is one of: driveway, road, sidewalk, walkway, patio, pool, deck, house, garden_bed, lawn, fence. name is a short description such as \"Front lawn\", \"Front bed\" or \"Back fence\".",
 ].join("\n");
 
 async function geminiAreas(plain: string) {

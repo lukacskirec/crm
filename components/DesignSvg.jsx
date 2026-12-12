@@ -17,14 +17,18 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${base.w} ${base.h}`} width={base.w} height={base.h} className="dz-svg">
       {showDry && <LawnShapes data={data} k={k} selected={selected && selected.kind === "lawn" ? selected.id : null} interactive={interactive} />}
+      {showDry && <BedShapes data={data} k={k} selected={selected && selected.kind === "bed" ? selected.id : null} interactive={interactive} />}
       {showDry && <DryShapes data={data} k={k} selected={selected && selected.kind === "dry" ? selected.id : null} interactive={interactive} />}
       {/* what Find driveway & lawn found, before Keep */}
       {preview && (
         <g className="dz-preview" style={{ pointerEvents: "none" }}>
           <LawnShapes data={{ lawn: preview.lawn }} k={k} preview />
+          <BedShapes data={{ beds: preview.beds || [] }} k={k} preview />
           <DryShapes data={{ dry: preview.dry }} k={k} preview />
+          <FenceLines data={{ fences: preview.fences || [] }} k={k} preview />
         </g>
       )}
+      {showDry && <FenceLines data={data} k={k} selected={selected && selected.kind === "fence" ? selected.id : null} interactive={interactive} />}
       {dryDraft && dryDraft.length > 0 && (
         <g style={{ pointerEvents: "none" }} className="dz-drydraft">
           <polyline points={dryDraft.map((q) => q.join(",")).join(" ")} fill="rgba(148,163,184,.25)" stroke="#e2e8f0" strokeWidth={2.5 * k} strokeDasharray={`${8 * k} ${6 * k}`} />
@@ -136,7 +140,7 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
       }))}
 
       {/* the selected dry or lawn area's points: drag to move them */}
-      {editing && selected && (selected.kind === "dry" || selected.kind === "lawn") && (data[selected.kind] || []).filter((a) => a.id === selected.id).map((a) => a.pts.map((q, i) => (
+      {editing && selected && ["dry", "lawn", "bed", "fence"].includes(selected.kind) && (data[{ dry: "dry", lawn: "lawn", bed: "beds", fence: "fences" }[selected.kind]] || []).filter((a) => a.id === selected.id).map((a) => a.pts.map((q, i) => (
         <circle key={`dv${i}`} cx={q[0]} cy={q[1]} r={7 * k} fill="#fff" stroke="#0f172a" strokeWidth={2.5 * k} className="dz-vertex" />
       )))}
       {/* a dry spot jumped to from the coverage list */}
@@ -174,6 +178,14 @@ export function DryShapes({ data, k = 1, selected = null, interactive = false, p
         const pts = a.pts.map((q) => q.join(",")).join(" ");
         const [cx, cy] = polyCenter(a.pts);
         const on = selected === a.id;
+        if (a.label === "House") return ( // the house: a solid dark outline, no hatching
+          <g key={a.id} data-kind="dry" data-id={a.id} style={interactive ? {} : { pointerEvents: "none" }} className="dz-house">
+            <polygon points={pts} fill="rgba(15,23,42,.25)" stroke={preview ? "#fbbf24" : on ? "#fff" : "#0f172a"} strokeWidth={(on ? 4 : 3.5) * k} strokeLinejoin="round" />
+            {!preview && !on && <polygon points={pts} fill="none" stroke="rgba(255,255,255,.55)" strokeWidth={1.2 * k} strokeLinejoin="round" />}
+            <text x={cx} y={cy + 4.5 * k} textAnchor="middle" fontSize={12.5 * k} fontWeight="800" fill="#fff" stroke="rgba(15,23,42,.85)" strokeWidth={3.5 * k}
+              paintOrder="stroke" fontFamily="system-ui, sans-serif" style={{ pointerEvents: "none" }}>House</text>
+          </g>
+        );
         return (
           <g key={a.id} data-kind="dry" data-id={a.id} style={interactive ? {} : { pointerEvents: "none" }}>
             <polygon points={pts} fill="rgba(15,23,42,.35)" />
@@ -207,6 +219,57 @@ export function LawnShapes({ data, k = 1, selected = null, interactive = false, 
               <text x={cx} y={cy + 4.5 * k} textAnchor="middle" fontSize={12 * k} fontWeight="800" fill="#dcfce7" stroke="rgba(15,23,42,.85)" strokeWidth={3.5 * k}
                 paintOrder="stroke" fontFamily="system-ui, sans-serif" style={{ pointerEvents: "none" }}>{a.label}</text>
             )}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+// Garden beds: light brown fill and a dotted brown outline, with the name
+export function BedShapes({ data, k = 1, selected = null, interactive = false, preview = false }) {
+  const list = (data.beds || []).filter((a) => a.pts && a.pts.length >= 3);
+  if (!list.length) return null;
+  return (
+    <g className="dz-beds">
+      {list.map((a) => {
+        const pts = a.pts.map((q) => q.join(",")).join(" ");
+        const [cx, cy] = polyCenter(a.pts);
+        const on = selected === a.id;
+        return (
+          <g key={a.id} data-kind="bed" data-id={a.id} style={interactive ? {} : { pointerEvents: "none" }}>
+            <polygon points={pts} fill={preview ? "rgba(251,191,36,.12)" : "rgba(180,83,9,.2)"} stroke={preview ? "#fbbf24" : on ? "#fff" : "#d97706"}
+              strokeWidth={(on ? 4 : 3.4) * k} strokeDasharray={`${0.1 * k} ${6 * k}`} strokeLinecap="round" strokeLinejoin="round" />
+            <text x={cx} y={cy + 4.5 * k} textAnchor="middle" fontSize={12 * k} fontWeight="800" fill="#fed7aa" stroke="rgba(15,23,42,.85)" strokeWidth={3.5 * k}
+              paintOrder="stroke" fontFamily="system-ui, sans-serif" style={{ pointerEvents: "none" }}>{a.name || "Garden bed"}</text>
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+// Fence lines: a brown line with small post marks
+export function FenceLines({ data, k = 1, selected = null, interactive = false, preview = false }) {
+  const list = (data.fences || []).filter((f) => f.pts && f.pts.length >= 2);
+  if (!list.length) return null;
+  return (
+    <g className="dz-fences">
+      {list.map((f) => {
+        const pts = f.pts.map((q) => q.join(",")).join(" ");
+        const on = selected === f.id;
+        const posts = [];
+        const gap = 22 * k;
+        for (let i = 1; i < f.pts.length; i++) {
+          const [ax, ay] = f.pts[i - 1], [bx, by] = f.pts[i], L = Math.hypot(bx - ax, by - ay) || 1;
+          for (let d = 0; d <= L; d += gap) posts.push([ax + ((bx - ax) * d) / L, ay + ((by - ay) * d) / L]);
+        }
+        return (
+          <g key={f.id} data-kind="fence" data-id={f.id} style={interactive ? {} : { pointerEvents: "none" }}>
+            {interactive && <polyline points={pts} fill="none" stroke="transparent" strokeWidth={22 * k} />}
+            <polyline points={pts} fill="none" stroke="rgba(15,23,42,.6)" strokeWidth={7 * k} strokeLinecap="round" strokeLinejoin="round" />
+            <polyline points={pts} fill="none" stroke={preview ? "#fbbf24" : on ? "#fff" : "#b45309"} strokeWidth={4 * k} strokeLinecap="round" strokeLinejoin="round" />
+            {posts.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={2.8 * k} fill="#fde68a" stroke="#78350f" strokeWidth={1 * k} />)}
           </g>
         );
       })}

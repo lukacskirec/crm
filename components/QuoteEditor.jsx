@@ -28,6 +28,7 @@ import { quoteTotalsFull, lineTotal, money, moneyIn, QUOTE_STATUS } from "@/lib/
 import ClientPicker from "@/components/quote/ClientPicker";
 import QuoteDetails from "@/components/quote/QuoteDetails";
 import LineItems, { blankLine, linksOf } from "@/components/quote/LineItems";
+import QuoteLayouts from "@/components/quote/QuoteLayouts";
 import ClientView from "@/components/quote/ClientView";
 import TextTools from "@/components/quote/TextTools";
 import QuoteContract from "@/components/quote/QuoteContract";
@@ -63,6 +64,7 @@ const normLine = (it) => ({ unit: "each", details: "", photos: [], link: "", opt
 // added by 022_quote_costs_templates.sql (left out of the save if that SQL hasn't been run yet)
 const COST_COLS = ["costs", "markup"];
 const SCHED_COLS = ["payment_schedule"]; // 029
+const LAYOUT_COLS = ["design_photos"]; // 060: sprinkler layout pictures
 // new fields added by 017_quote_builder.sql (left out of the save if that SQL hasn't been run yet)
 const NEW_QUOTE_COLS = ["service", "description", "salesperson_id", "salesperson_name", "valid_until", "currency", "discount_type",
   "discount_value", "discount", "deposit_type", "deposit_amount", "deposit", "balance", "start_date", "approve_within_days", "columns",
@@ -123,7 +125,20 @@ export default function QuoteEditor({ id }) {
       if (!isNew) {
         const { data, error } = await supabase.from("quotes").select("*").eq("id", id).maybeSingle();
         if (error || !data) return setMsg("Couldn't find that quote.");
-        setQ({ ...BLANK, ...data, items: (Array.isArray(data.items) ? data.items : []).map(normLine) });
+        let items = (Array.isArray(data.items) ? data.items : []).map(normLine);
+        let extra = {};
+        // ?addDesign=<id>: "Add to quote" from Design Studio with the parts: append them (Save to keep)
+        if (params.get("addDesign")) {
+          const { data: d } = await supabase.from("designs").select("*").eq("id", params.get("addDesign")).maybeSingle();
+          if (d && (!data.customer_id || d.customer_id === data.customer_id)) {
+            const book = await loadPricing(account).catch(() => null);
+            const lines = quoteItemsFromDesign(d, book && book.services ? book.services.irrigation || null : null).map(normLine);
+            items = [...items, ...lines];
+            extra = { _designId: d.id };
+            setMsg(`Added ${lines.length} line${lines.length === 1 ? "" : "s"} from “${d.name}” and its layout picture. Check the prices, then Save.`);
+          }
+        }
+        setQ({ ...BLANK, ...data, items, ...extra });
         if (params.get("shared")) setShare(true);
         return;
       }
@@ -154,9 +169,11 @@ export default function QuoteEditor({ id }) {
             phone: c.phone || "",
             email: c.email || "",
             address: (siteRow && siteRow.address) || (prop && prop.address) || c.address || "",
-            ...(fromDesign ? { title: fromDesign.name, service: "irrigation", items: quoteItemsFromDesign(fromDesign, irrigation).map(normLine), _designId: fromDesign.id } : {}),
+            ...(fromDesign ? { title: fromDesign.name, service: "irrigation", items: params.get("nolines") ? [] : quoteItemsFromDesign(fromDesign, irrigation).map(normLine), _designId: fromDesign.id } : {}),
+            // "Add to quote" → New quote: the layout picture it uploaded
+            ...(fromDesign && params.get("dphoto") ? { design_photos: [{ path: params.get("dphoto"), caption: params.get("dcaption") || `Sprinkler layout – ${fromDesign.name}`, design_id: fromDesign.id }] } : {}),
           });
-          if (fromDesign) setMsg(irrigation ? "Parts list added from the design, with your price book prices where they match. Fill in the rest." : "Parts list added from the design. Fill in your prices.");
+          if (fromDesign) setMsg(params.get("nolines") ? "The layout picture is on this quote. Add your lines, then Save." : irrigation ? "Parts list added from the design, with your price book prices where they match. Fill in the rest." : "Parts list added from the design. Fill in your prices.");
           return;
         }
       }
@@ -278,11 +295,14 @@ export default function QuoteEditor({ id }) {
       template_id: q.template_id || null,
       costs: cleanCosts,
       payment_schedule: cleanSchedule(q.payment_schedule),
+      design_photos: Array.isArray(q.design_photos) ? q.design_photos : [],
       markup: q.markup === "" || q.markup == null ? null : Number(q.markup),
     };
     const needsCostSql = (e) => e && /column|schema cache/.test(e.message || "") && COST_COLS.some((c) => (e.message || "").includes(`'${c}'`) || (e.message || "").includes(`"${c}"`) || (e.message || "").includes(` ${c} `));
     const needsSchedSql = (e) => e && /column|schema cache/.test(e.message || "") && (e.message || "").includes("payment_schedule");
     if (!row.payment_schedule.length) delete row.payment_schedule;
+    if (!row.design_photos.length && !(q.id && Array.isArray(q.design_photos))) delete row.design_photos;
+    const needsLayoutSql = (e) => e && /column|schema cache/.test(e.message || "") && (e.message || "").includes("design_photos");
     const noCosts = Object.fromEntries(Object.entries(row).filter(([k]) => !COST_COLS.includes(k) && !SCHED_COLS.includes(k)));
     const oldRow = Object.fromEntries(Object.entries(noCosts).filter(([k]) => !NEW_QUOTE_COLS.includes(k)));
     const needsSql = (e) => e && /column|schema cache/.test(e.message || "") && NEW_QUOTE_COLS.some((c) => (e.message || "").includes(c));
@@ -291,6 +311,7 @@ export default function QuoteEditor({ id }) {
     if (isNew || !q.id) {
       const ins = (r) => supabase.from("quotes").insert({ ...r, company_id: account.company.id, created_by: account.user.id, pin_id: q.pin_id || null }).select("*").single();
       let { data, error } = await ins(row);
+      if (needsLayoutSql(error)) { const { design_photos: _d, ...r } = row; ({ data, error } = await ins(r)); note = setupNote("060"); }
       if (needsSchedSql(error)) { const { payment_schedule: _p, ...r } = row; ({ data, error } = await ins(r)); note = setupNote("029"); }
       if (needsCostSql(error)) { ({ data, error } = await ins(noCosts)); note = setupNote("022"); }
       if (needsSql(error)) { ({ data, error } = await ins(oldRow)); note = setupNote("017"); }
@@ -301,11 +322,13 @@ export default function QuoteEditor({ id }) {
     } else {
       const upd = (r) => supabase.from("quotes").update(r).eq("id", q.id).select("*").single();
       let { data, error } = await upd(row);
+      if (needsLayoutSql(error)) { const { design_photos: _d, ...r } = row; ({ data, error } = await upd(r)); note = setupNote("060"); }
       if (needsSchedSql(error)) { const { payment_schedule: _p, ...r } = row; ({ data, error } = await upd(r)); note = setupNote("029"); }
       if (needsCostSql(error)) { ({ data, error } = await upd(noCosts)); note = setupNote("022"); }
       if (needsSql(error)) { ({ data, error } = await upd(oldRow)); note = setupNote("017"); }
       if (error) { setBusy(false); return setMsg(error.message); }
       saved = data;
+      if (q._designId) supabase.from("designs").update({ quote_id: saved.id }).eq("id", q._designId).then(() => {}, () => {});
     }
     // a salesperson typed in by hand is remembered for next time (owners/managers save it to settings)
     if (q._newSalesperson && !(settings.salespeople || []).includes(q._newSalesperson)) {
@@ -509,6 +532,12 @@ export default function QuoteEditor({ id }) {
       <LineItems q={q} set={set} canEdit={canEdit} account={account} memory={memory} services={services} TextTools={TextTools}
         starters={starters} onApplyStarter={applyStarter} onDeleteStarter={deleteStarter} canSeeCosts={showCosts}
         upsellRules={Array.isArray(settings.upsells) ? settings.upsells : STARTER_UPSELLS} />
+      <QuoteLayouts q={q} set={set} account={account} canEdit={canEdit && cloud} onLines={async (d) => {
+        const book = await loadPricing(account).catch(() => null);
+        const lines = quoteItemsFromDesign(d, book && book.services ? book.services.irrigation || null : null).map(normLine);
+        setQ((cur) => ({ ...cur, items: [...(cur.items || []), ...lines] }));
+        setMsg(`Added the layout picture and ${lines.length} line${lines.length === 1 ? "" : "s"} from “${d.name}”. Check the prices, then Save.`);
+      }} />
 
       <section className="panel qtotals qb-totals">
         <StepHead n={4} title="Totals, Taxes & Deposit" sub="Discounts, HST and the deposit you collect." />

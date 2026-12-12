@@ -1560,7 +1560,13 @@ html[data-themed] .mini-select, html[data-themed] .qfilters button:not(.on) { ba
 .dz-pipe-bar { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 14px;
   background: rgba(11,18,32,.85); border: 1px solid rgba(255,255,255,.18); color: #fff; font-size: 14px; font-weight: 600; }
 .dz-pipe-bar span { flex: 1; }
-.dz-props { margin-top: 10px; display: flex; flex-direction: column; gap: 10px; }
+/* the edit panel for a head, part or pipe: a card docked inside the picture, so its X is always in view next to what
+   you're changing and it never covers the tools under the picture */
+.dz-props { position: absolute; z-index: 6; left: 8px; right: 8px; bottom: 8px; max-height: 52%; overflow-y: auto; overscroll-behavior: contain;
+  margin: 0; display: flex; flex-direction: column; gap: 10px; padding-top: 0; cursor: default; touch-action: pan-y;
+  background: rgba(12, 18, 32, .94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.dz-props .dz-props-head { position: sticky; top: 0; z-index: 1; padding: 10px 0 6px; margin: 0 -2px; background: inherit; }
+@media (min-width: 900px) { .dz-props { right: auto; width: 360px; max-height: calc(100% - 70px); } }
 .dz-props-head { display: flex; align-items: center; gap: 6px; }
 .dz-props-head .icon-plain { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); }
 .dz-props-head .del { color: #f87171; }
@@ -5042,3 +5048,54 @@ html[data-themed] .eq-picks button:not(.on), html[data-themed] .dr-toggles butto
 .dto .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .dto .grow b { font-size: 14.5px; }
 .dc-sheet img { background: #fff; }
+html[data-themed] .dz-stage .dz-props { background-color: rgba(12, 18, 32, .94); }
+/* AI render: minimize to a chip */
+.dash-sheet .sheet-min { position: absolute; top: 12px; right: 58px; }
+.dr-sheet h2 { margin-right: 96px; }
+.dr-chip { position: fixed; z-index: 45; right: 12px; bottom: calc(var(--bottom, 0px) + 14px + var(--lift, 0px)); display: flex; align-items: center; gap: 10px;
+  max-width: min(300px, calc(100vw - 24px)); height: 52px; padding: 0 16px 0 6px; border-radius: 26px; font-weight: 700; font-size: 14px; color: var(--ink);
+  box-shadow: 0 10px 28px rgba(0,0,0,.5); border: 1px solid var(--line); }
+.dr-chip img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex: none; }
+.dr-chip > svg { margin-left: 10px; flex: none; color: var(--blue); }
+.dr-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dr-chip.ready { border-color: #22c55e; animation: chipBounce .7s ease-out 2; }
+@keyframes chipBounce { 0%, 100% { translate: 0 0; } 35% { translate: 0 -10px; } 65% { translate: 0 -3px; } }
+@media (max-width: 899px) { .dr-chip { bottom: calc(var(--tabbar-h) + var(--bottom) + 12px + var(--lift, 0px)); } }
+@media (prefers-reduced-motion: reduce) { .dr-chip.ready { animation: none; } }
+/* client Designs: pictures, tabs, viewer; Add to quote; quote layouts */
+.dz-list li.dz-row-pics { align-items: flex-start; flex-wrap: wrap; }
+.dz-pic-col { display: flex; flex-direction: column; gap: 6px; flex: none; width: 112px; }
+.dz-pic-thumb { width: 112px; padding: 0; border: 0; cursor: zoom-in; display: block; }
+.dz-pic-thumb.img { aspect-ratio: 4 / 3; }
+.dz-pic-thumb.img img { object-fit: cover; }
+.dz-pic-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.dz-pic-tabs button { height: 24px; padding: 0 8px; border-radius: 12px; font-size: 11px; font-weight: 700; color: var(--muted); background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+.dz-pic-tabs button.on { color: var(--ink); border-color: var(--blue); background: color-mix(in srgb, var(--blue) 22%, transparent); }
+.dz-row-pics > a { padding-top: 2px; }
+.dz-onquote { display: inline-flex; align-items: center; gap: 4px; margin-left: 124px; margin-top: -2px; text-decoration: none; font-style: normal; font-size: 11.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; width: max-content; max-width: calc(100% - 124px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; order: 5; }
+.sv-body { max-width: 100%; max-height: 100%; display: grid; place-items: center; width: 100%; }
+.sv-body > img { max-width: 100%; max-height: calc(100dvh - 140px); border-radius: 10px; background: #fff; }
+.sv-drawing { position: relative; width: min(100%, calc((100dvh - 140px) * 1.4)); max-height: calc(100dvh - 140px); }
+.sv-drawing img, .sv-drawing svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sv-drawing img { object-fit: fill; border-radius: 10px; }
+.sv-render { width: min(100%, 1100px); }
+.sv-nav { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 14px); display: flex; align-items: center; justify-content: center; gap: 14px; color: #fff; font-weight: 700; font-size: 14px; }
+.atq-sheet { max-width: 560px; }
+.atq-list, .ql-pick { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.atq-list button, .ql-pick button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; text-align: left; background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.atq-list .grow, .ql-pick .grow { display: flex; flex-direction: column; min-width: 0; }
+.atq-list em, .ql-pick em { font-style: normal; font-size: 13px; color: var(--muted); }
+.atq-amt { font-weight: 700; }
+.atq-new { border-style: dashed !important; }
+.atq-for { margin: 6px 0; }
+.atq-for .link { background: none; border: 0; padding: 0; color: #7dd3fc; text-decoration: underline; font: inherit; }
+.atq-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+html[data-themed] .atq-list button, html[data-themed] .ql-pick button, html[data-themed] .dz-pic-tabs button:not(.on) { background-color: var(--card-tint); border-color: var(--card-border); }
+.ql-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.ql-list li { display: flex; align-items: center; gap: 12px; }
+.ql-list img { width: 120px; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px; background: #fff; }
+.ql-thumb { width: 84px; flex: none; }
+.ql-thumb img { object-fit: cover; }
+.pq-layout-pic { margin: 14px 0 6px; }
+.pq-layout-pic img { width: 100%; height: auto; display: block; border-radius: 12px; background: #fff; }
+.pq-layout-pic figcaption { margin-top: 6px; font-size: 14px; font-weight: 600; opacity: .8; }

@@ -147,7 +147,18 @@ export function QuoteView({ q, picks = [], onPick, footer }) {
   };
 
   const blocks = {
-    description: q.description ? <p key="description" className="pq-notes pq-descr">{q.description}</p> : null,
+    // the description, then any sprinkler layout pictures from Design Studio (060), full width with their caption
+    description: q.description || (q.design_photos || []).length ? (
+      <div key="description">
+        {q.description && <p className="pq-notes pq-descr">{q.description}</p>}
+        {(q.design_photos || []).map((p) => (
+          <figure key={p.path} className="pq-layout-pic">
+            <a href={mediaUrl(p.path)} target="_blank" rel="noreferrer"><img src={mediaUrl(p.path)} alt={p.caption || "Sprinkler layout"} loading="lazy" /></a>
+            {p.caption && <figcaption>{p.caption}</figcaption>}
+          </figure>
+        ))}
+      </div>
+    ) : null,
     items: (
       <div key="items">
         <ul className="pq-items">{mainItems.map((it, i) => <Line key={it.id || i} it={it} i={i} />)}</ul>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, X, Camera, Satellite, Droplets, ChevronRight } from "lucide-react";
+import { Loader2, Plus, X, Camera, Satellite, Droplets, ChevronRight, ChevronLeft, FileText } from "lucide-react";
 import DesignSvg from "@/components/DesignSvg";
 import useKeyboardFit from "@/lib/useKeyboardFit";
 import SatelliteFramer from "@/components/designs/SatelliteFramer";
@@ -11,18 +11,26 @@ import { aerialBase } from "@/lib/aerial";
 import {
   listDesigns, createDesign, blankData, photoBase, geocodeAddress, hasMapbox, baseImageUrl, countDesign,
 } from "@/lib/designs";
-import DesignMenu, { SheetViewer } from "@/components/designs/DesignMenu";
+import DesignMenu from "@/components/designs/DesignMenu";
+import RenderOverlay from "@/components/designs/RenderOverlay";
+import { loadRenders, picturesOf } from "@/components/designs/designPictures";
+import { supabase } from "@/lib/supabase";
+import { createPortal } from "react-dom";
 import { renderUrls } from "@/lib/designs";
 
-// "Designs (n)" on the client's Work tab: sprinkler layouts for their job sites.
+// "Designs (n)" on the client's Work tab: sprinkler layouts for their job sites. Each one shows its best picture
+// (plan sheet → the render picked → newest render → the drawing), with tabs for the others and a full-screen view.
 export default function DesignsSection({ account, client, properties, canWrite }) {
   const [list, setList] = useState(null);
   const [err, setErr] = useState("");
-  const [urls, setUrls] = useState({});
+  const [bases, setBases] = useState({}); // photo links for the drawings
+  const [signed, setSigned] = useState({}); // plan sheet / render links by storage path
+  const [renders, setRenders] = useState({});
+  const [quotes, setQuotes] = useState({}); // quote titles by id
   const [adding, setAdding] = useState(false);
-  const [sheets, setSheets] = useState({}); // saved plan sheet links by design
   const [viewing, setViewing] = useState(null);
   const [reload, setReload] = useState(0);
+  const cloud = account.mode === "cloud";
 
   useEffect(() => {
     (async () => {
@@ -31,14 +39,19 @@ export default function DesignsSection({ account, client, properties, canWrite }
       setList(res);
       const out = {};
       for (const d of res.slice(0, 12)) out[d.id] = await baseImageUrl(d.base);
-      setUrls(out);
-      const withSheet = res.filter((d) => d.sheet_path);
-      if (withSheet.length && account.mode === "cloud") {
-        const u = await renderUrls(withSheet.map((d) => d.sheet_path));
-        setSheets(Object.fromEntries(withSheet.map((d) => [d.id, u[d.sheet_path]]).filter(([, v]) => v)));
+      setBases(out);
+      if (!cloud || !res.length) return;
+      const rs = await loadRenders(res.map((d) => d.id));
+      setRenders(rs);
+      const paths = res.flatMap((d) => picturesOf(d, rs[d.id] || []).filter((x) => x.path).map((x) => x.path));
+      if (paths.length) setSigned(await renderUrls(paths));
+      const qids = [...new Set(res.map((d) => d.quote_id).filter(Boolean))];
+      if (qids.length) {
+        const { data: qs } = await supabase.from("quotes").select("id, title").in("id", qids);
+        setQuotes(Object.fromEntries((qs || []).map((q) => [q.id, q.title || "Quote"])));
       }
     })();
-  }, [account, client.id, reload]);
+  }, [account, client.id, reload, cloud]);
 
   const siteName = (pid) => { const p = properties.find((x) => x.id === pid); return p ? p.label || p.address : ""; };
 
@@ -53,39 +66,100 @@ export default function DesignsSection({ account, client, properties, canWrite }
         !err && <p className="muted small dz-empty">No designs yet. Draw a sprinkler layout on a photo of the lawn or a satellite view.</p>
       ) : (
         <ul className="dz-list">
-          {list.map((d) => {
-            const c = countDesign(d.data, d.base);
-            return (
-              <li key={d.id} className="dz-row-item">
-                {sheets[d.id] && (
-                  // the saved plan sheet: tap to see it full screen
-                  <button type="button" className="dz-thumb dz-sheet-thumb" onClick={() => setViewing({ url: sheets[d.id], title: d.name })} aria-label={`Open the plan sheet for ${d.name}`}>
-                    <img src={sheets[d.id]} alt="" loading="lazy" />
-                  </button>
-                )}
-                <Link href={`/designs/${d.id}`}>
-                  {!sheets[d.id] && (
-                    <div className="dz-thumb" style={{ aspectRatio: `${d.base.w} / ${d.base.h}` }}>
-                      {urls[d.id] && <img src={urls[d.id]} alt="" loading="lazy" />}
-                      {d.data && d.data.zones && <DesignSvg data={d.data} base={d.base} k={Math.max(d.base.w, d.base.h) / 260} />}
-                    </div>
-                  )}
-                  <div className="grow">
-                    <b>{d.name}</b>
-                    <span className="muted small">{[siteName(d.property_id), `${c.heads} heads`, `${(d.data.zones || []).length} zones`].filter(Boolean).join(" · ")}</span>
-                    <span className="muted small">Updated {new Date(d.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
-                  </div>
-                  <ChevronRight size={18} className="muted" />
-                </Link>
-                <DesignMenu account={account} design={d} clientName={client.name} canWrite={canWrite} onChanged={() => setReload((n) => n + 1)} />
-              </li>
-            );
-          })}
+          {list.map((d) => (
+            <DesignRow key={d.id} account={account} d={d} client={client} canWrite={canWrite} site={siteName(d.property_id)}
+              pics={picturesOf(d, renders[d.id] || [])} signed={signed} baseUrl={bases[d.id]} quoteTitle={d.quote_id ? quotes[d.quote_id] : null}
+              onView={(items, at) => setViewing({ items, at, title: d.name })} onChanged={() => setReload((n) => n + 1)} />
+          ))}
         </ul>
       )}
-      {viewing && <SheetViewer url={viewing.url} title={viewing.title} onClose={() => setViewing(null)} />}
+      {viewing && <PictureViewer items={viewing.items} start={viewing.at} title={viewing.title} onClose={() => setViewing(null)} />}
       {adding && <NewDesignSheet account={account} client={client} properties={properties} onClose={() => setAdding(false)} />}
     </section>
+  );
+}
+
+function DesignRow({ account, d, client, canWrite, site, pics, signed, baseUrl, quoteTitle, onView, onChanged }) {
+  const [tab, setTab] = useState(0); // which picture the thumbnail shows (0 = the best one)
+  const c = countDesign(d.data, d.base);
+  const items = pics.map((p) => (p.kind === "drawing" ? { ...p, design: d, baseUrl } : { ...p, design: d, url: signed[p.path] }));
+  const cur = items[Math.min(tab, items.length - 1)];
+  const hasRender = pics.some((p) => p.kind === "render");
+  const hasSheet = pics.some((p) => p.kind === "sheet");
+  return (
+    <li className="dz-row-item dz-row-pics">
+      <div className="dz-pic-col">
+        <button type="button" className={`dz-thumb dz-pic-thumb${cur.kind === "drawing" ? "" : " img"}`} onClick={() => onView(items, Math.min(tab, items.length - 1))}
+          style={cur.kind === "drawing" ? { aspectRatio: `${d.base.w} / ${d.base.h}` } : undefined} aria-label={`Open the ${cur.label.toLowerCase()} for ${d.name} full screen`} data-act="open-picture">
+          {cur.kind === "drawing"
+            ? <>{baseUrl && <img src={baseUrl} alt="" loading="lazy" />}{d.data && d.data.zones && <DesignSvg data={d.data} base={d.base} k={Math.max(d.base.w, d.base.h) / 260} />}</>
+            : cur.url ? <img src={cur.url} alt="" loading="lazy" /> : <Loader2 className="spin" size={16} />}
+        </button>
+        {items.length > 1 && (
+          <div className="dz-pic-tabs" role="tablist" aria-label="Pictures">
+            {[...items].sort((a, b) => ["drawing", "render", "sheet"].indexOf(a.kind) - ["drawing", "render", "sheet"].indexOf(b.kind)).map((it) => {
+              const i = items.indexOf(it);
+              return <button key={it.kind} role="tab" aria-selected={i === tab} className={i === tab ? "on" : ""} onClick={() => setTab(i)} data-tab={it.kind}>{it.label}</button>;
+            })}
+          </div>
+        )}
+      </div>
+      <Link href={`/designs/${d.id}`}>
+        <div className="grow">
+          <b>{d.name}</b>
+          <span className="muted small">{[site, `${c.heads} heads`, `${(d.data.zones || []).length} zones`].filter(Boolean).join(" · ")}</span>
+          <span className="muted small">Updated {new Date(d.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
+          {(hasRender || hasSheet || quoteTitle) && (
+            <span className="ds-badges">
+              {hasRender && <em className="ds-b ai">AI render</em>}
+              {hasSheet && <em className="ds-b sheet">Plan sheet</em>}
+            </span>
+          )}
+        </div>
+        <ChevronRight size={18} className="muted" />
+      </Link>
+      {quoteTitle && <Link className="ds-b quote dz-onquote" href={`/quotes/${d.quote_id}`} data-act="on-quote"><FileText size={11} /> On quote: {quoteTitle}</Link>}
+      <DesignMenu account={account} design={d} clientName={client.name} canWrite={canWrite} onChanged={onChanged} />
+    </li>
+  );
+}
+
+// Full screen: the drawing, the AI render (with its labels and coverage) and the plan sheet. Swipe or use the arrows.
+function PictureViewer({ items, start = 0, title, onClose }) {
+  const [i, setI] = useState(start);
+  const touch = useRef(null);
+  const go = (n) => setI((cur) => (cur + n + items.length) % items.length);
+  useEffect(() => {
+    const k = (e) => { if (e.key === "Escape") onClose(); if (e.key === "ArrowRight") go(1); if (e.key === "ArrowLeft") go(-1); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const it = items[i];
+  const d = it.design;
+  return createPortal(
+    <div className="sv" role="dialog" aria-label={`${title}: ${it.label}`} onClick={onClose}
+      onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
+      onTouchEnd={(e) => { if (touch.current == null) return; const dx = e.changedTouches[0].clientX - touch.current; touch.current = null; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); }}>
+      <button className="sf-round sv-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
+      <div className="sv-body" onClick={(e) => e.stopPropagation()}>
+        {it.kind === "drawing"
+          ? <div className="sv-drawing" style={{ aspectRatio: `${d.base.w} / ${d.base.h}` }}>{it.baseUrl && <img src={it.baseUrl} alt="" />}<DesignSvg data={d.data} base={d.base} k={Math.max(d.base.w, d.base.h) / 520} /></div>
+          : it.kind === "render" && it.url ? (
+            <div className="sv-render"><RenderOverlay src={it.url} alt="AI render" data={d.data} base={d.base}
+              labels={!(d.data.renderOpts && d.data.renderOpts.labels === false)} coverage={!(d.data.renderOpts && d.data.renderOpts.coverage === false)} /></div>
+          )
+          : it.url ? <img src={it.url} alt={it.label} /> : <Loader2 className="spin" />}
+      </div>
+      {items.length > 1 && (
+        <div className="sv-nav" onClick={(e) => e.stopPropagation()}>
+          <button className="sf-round" onClick={() => go(-1)} aria-label="Previous picture"><ChevronLeft size={20} /></button>
+          <span>{it.label} · {i + 1} of {items.length}</span>
+          <button className="sf-round" onClick={() => go(1)} aria-label="Next picture" data-act="next-picture"><ChevronRight size={20} /></button>
+        </div>
+      )}
+    </div>,
+    document.body,
   );
 }
 

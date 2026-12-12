@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info, Download, UserCheck, FileImage, Tag, Droplets } from "lucide-react";
+import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info, Download, UserCheck, FileImage, Tag, Droplets, Minus, FileText } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { renderPrompt, renderAspect, renderUrls } from "@/lib/designs";
 import { setupMsg } from "@/lib/dbUpdates";
 import RenderOverlay, { ZoneLegend } from "@/components/designs/RenderOverlay";
 import PlanSheet from "@/components/designs/PlanSheet";
+import AddToQuote from "@/components/designs/AddToQuote";
 import { renderWithOverlay, saveFile, saveToClient, toBlob, fileName } from "@/lib/designSheet";
 
 const NOTE = "AI picture for illustration. Exact layout is in the drawing.";
@@ -23,7 +24,8 @@ async function fnError(error) {
 // and the drawing. `images()` returns { plain, drawn } JPEG data URLs from the editor.
 // account, client/address: for saving and the plan sheet. onData(fn) changes the design's data (label spots,
 // Labels/Coverage switches). onSheet(path) = a picture was saved for the client.
-export default function RenderPanel({ account, design, client, address, images, onChosen, onData, onSheet, onClose }) {
+// minimized: shown as a small chip at the bottom (onMinimize(true/false)); a render keeps going while minimized.
+export default function RenderPanel({ account, design, client, address, images, onChosen, onData, onSheet, onClose, minimized = false, onMinimize = () => {} }) {
   const [status, setStatus] = useState(null); // { configured, used, limit }
   const [list, setList] = useState(null);
   const [urls, setUrls] = useState({});
@@ -34,7 +36,14 @@ export default function RenderPanel({ account, design, client, address, images, 
   const [setup, setSetup] = useState(false);
   const [provider, setProvider] = useState(""); // which AI, when both are set up
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  const [onClient, setOnClient] = useState(false); // added to the client's designs this time
   const [msg, setMsg] = useState("");
+  const [readyFlag, setReadyFlag] = useState(false); // finished while minimized: "Ready – tap to see"
+  const minRef = useRef(minimized);
+  minRef.current = minimized;
+  const chip = useRef(null);
+  const [lift, setLift] = useState(0);
   const tick = useRef(null);
   const opts = { labels: true, coverage: true, ...((design.data && design.data.renderOpts) || {}) };
   const setOpt = (k) => onData((d) => ({ ...d, renderOpts: { ...opts, [k]: !opts[k] } }));
@@ -76,6 +85,7 @@ export default function RenderPanel({ account, design, client, address, images, 
         setUrls((u) => ({ ...u, [data.render.path]: data.render.url }));
         setShowId(data.render.id);
         setStatus((s) => (s ? { ...s, used: (s.used || 0) + 1 } : s));
+        if (minRef.current) setReadyFlag(true);
       }
     } catch (e) {
       setErr(/taint|cross|cors|security/i.test(e.message || "") ? "Couldn't read the aerial photo to send it. Reload the design and try again." : "The AI render didn't work. Your drawing is untouched. Try again in a moment.");
@@ -121,20 +131,65 @@ export default function RenderPanel({ account, design, client, address, images, 
     try {
       const { path, photo } = await saveToClient(account, design, await toBlob(await shownPicture(), "image/jpeg", 0.9));
       onSheet(path);
-      setMsg(`Saved to ${client || "the client"}: it's on their Designs list${photo ? " and the job site photos" : ""}, and on the shared link.`);
+      setOnClient(true);
+      setMsg(`It's on ${client ? `${client}'s` : "the client's"} Designs list${photo ? " and the job site photos" : ""}, and on the shared link.`);
     } catch (e) { setErr(e.message || "Couldn't save it."); }
     setBusy("");
   }
 
   const shown = (list || []).find((r) => r.id === showId) || (list || [])[0] || null;
+  // closing while a render is running: it keeps going on the server and shows up in the list next time
+  const close = () => {
+    if (busy === "render" && !window.confirm("Stop waiting? The render keeps going and will be in the list next time you open AI render.")) return;
+    onClose();
+  };
+  const minimize = () => onMinimize(true);
+  const restore = () => { setReadyFlag(false); onMinimize(false); };
+  // the chip moves up out of the way of the Done / Cancel bar and the tool row
+  useEffect(() => {
+    if (!minimized) return;
+    const fit = () => {
+      const c = chip.current;
+      if (!c) return;
+      const cr = c.getBoundingClientRect();
+      const baseTop = cr.top + lift; // where the chip sits before lifting
+      const els = [...document.querySelectorAll(".dz-pipe-bar, .dz-toolrow, .dz-zonerow")].map((el) => el.getBoundingClientRect()).filter((r) => r.right > cr.left && r.left < cr.right);
+      let top = baseTop;
+      for (let pass = 0; pass < 6; pass++) { // step up past each bar it would cover, until it's clear
+        const hit = els.find((r) => r.bottom > top && r.top < top + cr.height);
+        if (!hit) break;
+        top = hit.top - cr.height - 8;
+      }
+      if (top < 64) top = baseTop; // no clear spot above: stay at the bottom
+      const up = Math.round(baseTop - top);
+      if (up !== lift) setLift(up);
+    };
+    fit();
+    const t = setInterval(fit, 400);
+    window.addEventListener("scroll", fit, true);
+    return () => { clearInterval(t); window.removeEventListener("scroll", fit, true); };
+  }, [minimized, lift]);
   const notReady = status && !status.configured;
   const left = status && status.configured ? Math.max(0, (status.limit || 30) - (status.used || 0)) : null;
 
+  if (minimized) {
+    const thumb = shown && urls[shown.path];
+    return createPortal(
+      <button ref={chip} type="button" className={`dr-chip glass${readyFlag ? " ready" : ""}`} style={lift ? { "--lift": `${lift}px` } : undefined}
+        onClick={restore} aria-label="Open the AI render again" data-act="ai-chip">
+        {busy === "render" ? <Loader2 size={18} className="spin" /> : thumb ? <img src={thumb} alt="" /> : <Sparkles size={18} />}
+        <span>{busy === "render" ? `AI render · Rendering ${secs}s…` : readyFlag ? "Ready – tap to see" : shown ? "AI render · ready" : "AI render"}</span>
+      </button>,
+      document.body,
+    );
+  }
+
   return createPortal(
-    <div className="dash-overlay" onClick={busy === "render" || sheetOpen ? undefined : onClose}>
+    <div className="dash-overlay" onClick={sheetOpen || quoteOpen ? undefined : busy === "render" ? minimize : onClose}>
       <div className="dash-sheet glass dr-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="AI render">
         <div className="grab" />
-        <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close" disabled={busy === "render"}><X size={22} /></button>
+        <button type="button" className="icon-plain sheet-min" onClick={minimize} aria-label="Minimize" title="Minimize: keep editing while it works" data-act="ai-min"><Minus size={22} /></button>
+        <button type="button" className="icon-plain sheet-x" onClick={close} aria-label="Close" data-act="ai-close"><X size={22} /></button>
         <h2><Sparkles size={20} /> AI render</h2>
         <p className="muted small">A realistic picture of {design.name ? `“${design.name}”` : "this property"} with the system on it, made from the aerial photo and your drawing.</p>
 
@@ -185,7 +240,10 @@ export default function RenderPanel({ account, design, client, address, images, 
             </div>
             <div className="dr-acts dr-out">
               <button className="ghost-sm" onClick={download} disabled={!!busy || !urls[shown.path]} data-act="download">{busy === "download" ? <Loader2 size={15} className="spin" /> : <Download size={15} />} Download</button>
-              <button className="ghost-sm" onClick={toClient} disabled={!!busy || !urls[shown.path]} data-act="save">{busy === "save" ? <Loader2 size={15} className="spin" /> : <UserCheck size={15} />} Save to client</button>
+              {onClient
+                ? <span className="dr-chosen" data-act="on-client"><Check size={15} /> On {client ? `${client.split(" ")[0]}'s` : "the client's"} designs</span>
+                : <button className="ghost-sm" onClick={toClient} disabled={!!busy || !urls[shown.path]} data-act="save">{busy === "save" ? <Loader2 size={15} className="spin" /> : <UserCheck size={15} />} Add to client&rsquo;s designs</button>}
+              {design.customer_id && <button className="ghost-sm" onClick={() => setQuoteOpen(true)} disabled={!!busy || !urls[shown.path]} data-act="quote"><FileText size={15} /> Add to quote</button>}
               <button className="primary-sm" onClick={() => setSheetOpen(true)} disabled={!!busy || !urls[shown.path]} data-act="sheet"><FileImage size={15} /> Make plan sheet</button>
             </div>
             {msg && <p className="auth-msg ok"><Check size={15} /> {msg}</p>}
@@ -213,6 +271,10 @@ export default function RenderPanel({ account, design, client, address, images, 
         )}
         {left != null && <p className="muted small dr-left">{left} AI render{left === 1 ? "" : "s"} left today for your company.</p>}
       </div>
+      {quoteOpen && shown && urls[shown.path] && (
+        <AddToQuote account={account} design={design} clientName={client} onClose={() => setQuoteOpen(false)}
+          getBlob={async () => toBlob(await shownPicture(), "image/jpeg", 0.9)} />
+      )}
       {sheetOpen && shown && urls[shown.path] && (
         <PlanSheet account={account} design={design} renderUrl={urls[shown.path]} client={client} address={address} opts={opts}
           onSaved={(path) => onSheet(path)} onClose={() => setSheetOpen(false)} />

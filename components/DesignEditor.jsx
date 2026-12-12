@@ -68,6 +68,8 @@ export default function DesignEditor({ id }) {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [printUrl, setPrintUrl] = useState(null);
+  const [aiOpen, setAiOpen] = useState(false); // the AI render panel (kept open while minimized)
+  const [aiMin, setAiMin] = useState(false);
 
   const stage = useRef(null);
   const pointers = useRef(new Map());
@@ -170,12 +172,10 @@ export default function DesignEditor({ id }) {
       const line = on && design.data.pipes.find((p) => p.id === on.id);
       const h = { id: uid(), type: mode, x: on ? on.x : wx, y: on ? on.y : wy, r: defaultRadius(mode, base), arc: mode === "drip" ? 360 : 180, rot: 0,
         zone: line && line.kind !== "main" && line.zone ? line.zone : zone, ...(on ? { on: { id: on.id, t: on.t } } : {}) };
-      change((d) => ({ ...d, heads: [...d.heads, h] }));
-      setSelected({ kind: "head", id: h.id });
+      change((d) => ({ ...d, heads: [...d.heads, h] })); // added; tap it to change it (so heads go in tap, tap, tap)
     } else if (PART_TYPES[mode]) {
       const p = { id: uid(), type: mode, x: wx, y: wy, zone: mode === "valve" ? zone : null, ...(mode === "valvebox" ? { valves: 1 } : {}) };
       change((d) => ({ ...d, parts: [...d.parts, p] }));
-      setSelected({ kind: "part", id: p.id });
     } else if (mode === "pipe") {
       // snaps onto a head, part, main line or lateral nearby, and remembers it so the ends stay joined
       const hit = snapAt(wx, wy);
@@ -191,7 +191,7 @@ export default function DesignEditor({ id }) {
     if (pipe) setPipeKindNow(key.slice(5));
     setMode(pipe ? "pipe" : key);
     setDraft(pipe ? [] : null);
-    if (pipe) setSelected(null); // drawing a pipe: the last thing's settings get out of the way
+    setSelected(null); // a new tool: the last thing's settings get out of the way
     setDraftSnaps([]);
     setSnap(null);
   }
@@ -205,8 +205,7 @@ export default function DesignEditor({ id }) {
       const parent = from && from.kind === "pipe" ? design.data.pipes.find((x) => x.id === from.id) : null;
       const zone = pipeKindNow === "main" ? null : parent && parent.kind !== "main" && parent.zone ? parent.zone : zoneId;
       const p = { id: uid(), kind: pipeKindNow, zone, pts: draft, ...(from ? { from } : {}), ...(to ? { to } : {}) };
-      change((d) => ({ ...d, pipes: [...d.pipes, p] }));
-      setSelected({ kind: "pipe", id: p.id });
+      change((d) => ({ ...d, pipes: [...d.pipes, p] })); // drawn; tap it later to change it
     }
     setDraft(mode === "pipe" ? [] : null);
     setDraftSnaps([]);
@@ -348,7 +347,7 @@ export default function DesignEditor({ id }) {
     if (g.type === "vertex" && !g.moved) history.current.pop();
     if (g.type === "drag" && !g.moved) { history.current.pop(); setSelected(g.target); } // a tap on it: edit it
     if (g.type === "drag" && g.moved) {
-      setSelected(g.target);
+      // moved: no panel (tap it to change it)
       // a head dropped right on a line (and not already on one) joins it
       if (g.target.kind === "head") {
         setDesign((dd) => {
@@ -364,23 +363,60 @@ export default function DesignEditor({ id }) {
     if (e.pointerType !== "mouse") setSnap(null);
     if (g.type === "tap" && !g.moved) {
       if (g.target) setSelected(g.target);
-      else if (mode === "move" || !canWrite) setSelected(null);
-      else { const [wx, wy] = toWorld(e.clientX, e.clientY); place(wx, wy); }
+      else {
+        const [wx, wy] = toWorld(e.clientX, e.clientY);
+        const onLine = HEAD_TYPES[mode] && snapAt(wx, wy); // a head tool on a line puts a head on it: not an empty tap
+        if (selected && !onLine) setSelected(null); // a tap on empty picture closes the open panel
+        else if (mode === "move" || !canWrite) setSelected(null);
+        else { setSelected(null); place(wx, wy); }
+      }
     }
     gesture.current = null;
   }
 
   function onWheel(e) {
+    if (e.target.closest && e.target.closest(".dz-overlay-ui")) return; // scrolling the edit panel, not zooming
     const r = stage.current.getBoundingClientRect();
     zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top);
   }
   useEffect(() => {
     const el = stage.current;
     if (!el) return;
-    const stop = (e) => e.preventDefault();
+    const stop = (e) => { if (!(e.target.closest && e.target.closest(".dz-overlay-ui"))) e.preventDefault(); };
     el.addEventListener("wheel", stop, { passive: false });
     return () => el.removeEventListener("wheel", stop);
   }, [design]);
+
+  // the panel opened over what was tapped (it's docked over the picture): slide the picture so it stays in view
+  useEffect(() => {
+    if (!selected || !design || !stage.current) return;
+    const t = setTimeout(() => {
+      const panel = stage.current && stage.current.querySelector(".dz-props");
+      if (!panel) return;
+      const item = selected.kind === "head" ? design.data.heads.find((x) => x.id === selected.id)
+        : selected.kind === "part" ? design.data.parts.find((x) => x.id === selected.id) : null;
+      const pipe = selected.kind === "pipe" ? design.data.pipes.find((x) => x.id === selected.id) : null;
+      const pt = item ? [item.x, item.y] : pipe && pipe.pts.length ? pipe.pts[Math.floor(pipe.pts.length / 2)] : null;
+      if (!pt) return;
+      const sr = stage.current.getBoundingClientRect();
+      const pr = panel.getBoundingClientRect();
+      const v = viewRef.current;
+      const sx = sr.left + v.tx + pt[0] * v.s, sy = sr.top + v.ty + pt[1] * v.s;
+      const under = sx > pr.left - 24 && sx < pr.right + 24 && sy > pr.top - 36;
+      if (!under) return;
+      const target = Math.max(sr.top + 40, pr.top - 70); // just above the panel
+      setView((cur) => ({ ...cur, ty: cur.ty - (sy - target) }));
+    }, 60);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected && selected.id]);
+
+  // Escape closes the edit panel (on a computer)
+  useEffect(() => {
+    const k = (e) => { if (e.key === "Escape" && !document.querySelector(".dash-overlay")) setSelected(null); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, []);
 
   // ---------- selected item ----------
   const sel = useMemo(() => {
@@ -544,7 +580,7 @@ export default function DesignEditor({ id }) {
       {canWrite && <DesignTourOffer kind="editor" />}
       {cloud && canWrite && (
         <div className="dz-bigacts">
-          <button className="dz-ai" data-tour="dz-ai" onClick={() => setSheet("render")} disabled={!imgUrl}><Sparkles size={17} /> AI render</button>
+          <button className="dz-ai" data-tour="dz-ai" onClick={() => { setAiOpen(true); setAiMin(false); }} disabled={!imgUrl}><Sparkles size={17} /> AI render</button>
           <button className="ghost-sm" data-tour="dz-share" onClick={() => setSheet("share")}><Share2 size={16} /> {design.share_token ? "Shared with client" : "Share with client"}</button>
           {design.client_opened_at && <span className="muted small dz-opened"><Eye size={14} /> Opened {new Date(design.client_opened_at).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}</span>}
         </div>
@@ -576,83 +612,83 @@ export default function DesignEditor({ id }) {
             <button className="primary-sm" onClick={finishPipe} disabled={draft.length < 2}><Check size={15} /> Done</button>
           </div>
         )}
+        {/* selected item */}
+        {sel && canWrite && (
+          <section className="panel dz-props dz-overlay-ui" role="dialog" aria-label="Edit">
+            <div className="dz-props-head">
+              <b>{selected.kind === "head" ? HEAD_TYPES[sel.type].label : selected.kind === "part" ? PART_TYPES[sel.type].label : PIPE_KINDS[pipeKind(sel)].label}</b>
+              {selected.kind === "pipe" && ft(pipeLength(sel.pts)) != null && <span className="muted small">~{ft(pipeLength(sel.pts))} ft</span>}
+              <span className="grow" />
+              {selected.kind !== "pipe" && <button className="icon-plain" onClick={duplicateSel} aria-label="Duplicate"><Copy size={17} /></button>}
+              <button className="icon-plain del" onClick={deleteSel} aria-label="Delete"><Trash2 size={17} /></button>
+              <button className="icon-plain" onClick={() => setSelected(null)} aria-label="Close"><X size={18} /></button>
+            </div>
+            {joinNote && <p className="muted small dz-joined">{joinNote}</p>}
+            {selected.kind === "head" && (
+              <div className="dz-row">
+                <span>Head type</span>
+                <div className="dz-arcs">
+                  {Object.keys(HEAD_TYPES).map((t) => (
+                    <button key={t} className={sel.type === t ? "on" : ""}
+                      onClick={() => sel.type !== t && patchSel({ type: t, r: defaultRadius(t, design.base), ...(t === "drip" ? { arc: 360 } : sel.type === "drip" ? { arc: 180 } : {}) })}>{HEAD_TYPES[t].label.split(" ")[0]}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {selected.kind === "pipe" && (
+              <div className="dz-row">
+                <span>Pipe type</span>
+                <div className="dz-arcs">
+                  {Object.entries(PIPE_KINDS).map(([kk, v]) => (
+                    <button key={kk} className={pipeKind(sel) === kk ? "on" : ""} onClick={() => { patchSel(kk === "main" ? { kind: kk, zone: null } : { kind: kk, zone: sel.zone || zoneId }); setSelected(null); }}>{v.label}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {selected.kind === "part" && sel.type === "valvebox" && (
+              <div className="dz-row">
+                <span>Valves in this box</span>
+                <div className="dz-step">
+                  <button onClick={() => patchSel({ valves: Math.max(1, (Number(sel.valves) || 1) - 1) })} aria-label="Fewer valves"><Minus size={16} /></button>
+                  <b>{Math.max(1, Number(sel.valves) || 1)}</b>
+                  <button onClick={() => patchSel({ valves: Math.min(24, (Number(sel.valves) || 1) + 1) })} aria-label="More valves"><Plus size={16} /></button>
+                </div>
+              </div>
+            )}
+            {((selected.kind === "pipe" && pipeKind(sel) !== "main") || selected.kind === "head" || (selected.kind === "part" && sel.type === "valve")) && (
+              <div className="dz-zone-pick">
+                {design.data.zones.map((z) => (
+                  <button key={z.id} className={sel.zone === z.id ? "on" : ""} style={{ "--z": z.color }} onClick={() => patchSel({ zone: z.id })}>{z.name}</button>
+                ))}
+              </div>
+            )}
+            {selected.kind === "head" && sel.type !== "drip" && (
+              <>
+                <div className="dz-row">
+                  <span>Spray pattern</span>
+                  <div className="dz-arcs">
+                    {ARCS.map((a) => <button key={a} className={sel.arc === a ? "on" : ""} onClick={() => patchSel({ arc: a })}>{a === 360 ? "Full" : `${a}°`}</button>)}
+                  </div>
+                </div>
+                <label className="dz-slider"><span>Arc {sel.arc}°</span>
+                  <input type="range" min={20} max={360} step={5} value={sel.arc} onPointerDown={() => patchSel({}, true)} onChange={(e) => patchSel({ arc: Number(e.target.value) }, false)} />
+                </label>
+                <label className="dz-slider"><span>Direction {Math.round(sel.rot)}°</span>
+                  <input type="range" min={0} max={359} step={1} value={sel.rot} onPointerDown={() => patchSel({}, true)} onChange={(e) => patchSel({ rot: Number(e.target.value) }, false)} />
+                </label>
+              </>
+            )}
+            {selected.kind === "head" && (
+              <label className="dz-slider"><span>{ft(sel.r) != null ? `Throw ${ft(sel.r)} ft` : "Spray size"}</span>
+                <input type="range" min={Math.max(2, defaultRadius("drip", design.base) * 0.5)} max={defaultRadius("rotor", design.base) * 2.2} step={0.5}
+                  value={sel.r} onPointerDown={() => patchSel({}, true)} onChange={(e) => patchSel({ r: Number(e.target.value) }, false)} />
+              </label>
+            )}
+          </section>
+        )}
       </div>
       {design.base.attribution && <p className="muted dz-attr">{design.base.attribution}</p>}
 
-      {/* selected item */}
-      {sel && canWrite && (
-        <section className="panel dz-props">
-          <div className="dz-props-head">
-            <b>{selected.kind === "head" ? HEAD_TYPES[sel.type].label : selected.kind === "part" ? PART_TYPES[sel.type].label : PIPE_KINDS[pipeKind(sel)].label}</b>
-            {selected.kind === "pipe" && ft(pipeLength(sel.pts)) != null && <span className="muted small">~{ft(pipeLength(sel.pts))} ft</span>}
-            <span className="grow" />
-            {selected.kind !== "pipe" && <button className="icon-plain" onClick={duplicateSel} aria-label="Duplicate"><Copy size={17} /></button>}
-            <button className="icon-plain del" onClick={deleteSel} aria-label="Delete"><Trash2 size={17} /></button>
-            <button className="icon-plain" onClick={() => setSelected(null)} aria-label="Close"><X size={18} /></button>
-          </div>
-          {joinNote && <p className="muted small dz-joined">{joinNote}</p>}
-          {selected.kind === "head" && (
-            <div className="dz-row">
-              <span>Head type</span>
-              <div className="dz-arcs">
-                {Object.keys(HEAD_TYPES).map((t) => (
-                  <button key={t} className={sel.type === t ? "on" : ""}
-                    onClick={() => sel.type !== t && patchSel({ type: t, r: defaultRadius(t, design.base), ...(t === "drip" ? { arc: 360 } : sel.type === "drip" ? { arc: 180 } : {}) })}>{HEAD_TYPES[t].label.split(" ")[0]}</button>
-                ))}
-              </div>
-            </div>
-          )}
-          {selected.kind === "pipe" && (
-            <div className="dz-row">
-              <span>Pipe type</span>
-              <div className="dz-arcs">
-                {Object.entries(PIPE_KINDS).map(([kk, v]) => (
-                  <button key={kk} className={pipeKind(sel) === kk ? "on" : ""} onClick={() => patchSel(kk === "main" ? { kind: kk, zone: null } : { kind: kk, zone: sel.zone || zoneId })}>{v.label}</button>
-                ))}
-              </div>
-            </div>
-          )}
-          {selected.kind === "part" && sel.type === "valvebox" && (
-            <div className="dz-row">
-              <span>Valves in this box</span>
-              <div className="dz-step">
-                <button onClick={() => patchSel({ valves: Math.max(1, (Number(sel.valves) || 1) - 1) })} aria-label="Fewer valves"><Minus size={16} /></button>
-                <b>{Math.max(1, Number(sel.valves) || 1)}</b>
-                <button onClick={() => patchSel({ valves: Math.min(24, (Number(sel.valves) || 1) + 1) })} aria-label="More valves"><Plus size={16} /></button>
-              </div>
-            </div>
-          )}
-          {((selected.kind === "pipe" && pipeKind(sel) !== "main") || selected.kind === "head" || (selected.kind === "part" && sel.type === "valve")) && (
-            <div className="dz-zone-pick">
-              {design.data.zones.map((z) => (
-                <button key={z.id} className={sel.zone === z.id ? "on" : ""} style={{ "--z": z.color }} onClick={() => patchSel({ zone: z.id })}>{z.name}</button>
-              ))}
-            </div>
-          )}
-          {selected.kind === "head" && sel.type !== "drip" && (
-            <>
-              <div className="dz-row">
-                <span>Spray pattern</span>
-                <div className="dz-arcs">
-                  {ARCS.map((a) => <button key={a} className={sel.arc === a ? "on" : ""} onClick={() => patchSel({ arc: a })}>{a === 360 ? "Full" : `${a}°`}</button>)}
-                </div>
-              </div>
-              <label className="dz-slider"><span>Arc {sel.arc}°</span>
-                <input type="range" min={20} max={360} step={5} value={sel.arc} onPointerDown={() => patchSel({}, true)} onChange={(e) => patchSel({ arc: Number(e.target.value) }, false)} />
-              </label>
-              <label className="dz-slider"><span>Direction {Math.round(sel.rot)}°</span>
-                <input type="range" min={0} max={359} step={1} value={sel.rot} onPointerDown={() => patchSel({}, true)} onChange={(e) => patchSel({ rot: Number(e.target.value) }, false)} />
-              </label>
-            </>
-          )}
-          {selected.kind === "head" && (
-            <label className="dz-slider"><span>{ft(sel.r) != null ? `Throw ${ft(sel.r)} ft` : "Spray size"}</span>
-              <input type="range" min={Math.max(2, defaultRadius("drip", design.base) * 0.5)} max={defaultRadius("rotor", design.base) * 2.2} step={0.5}
-                value={sel.r} onPointerDown={() => patchSel({}, true)} onChange={(e) => patchSel({ r: Number(e.target.value) }, false)} />
-            </label>
-          )}
-        </section>
-      )}
 
       {/* tools */}
       {canWrite ? (
@@ -759,8 +795,9 @@ export default function DesignEditor({ id }) {
           }} />
       )}
 
-      {sheet === "render" && (
-        <RenderPanel account={account} design={design} images={aiImages} onClose={() => setSheet(null)}
+      {aiOpen && (
+        <RenderPanel account={account} design={design} images={aiImages} onClose={() => { setAiOpen(false); setAiMin(false); }}
+          minimized={aiMin} onMinimize={setAiMin}
           client={client ? client.name : ""} address={client ? client.address : ""}
           onChosen={(rid) => setDesign((d) => ({ ...d, chosen_render_id: rid }))}
           onData={(fn) => change(fn)} onSheet={(path) => setDesign((d) => ({ ...d, sheet_path: path }))} />

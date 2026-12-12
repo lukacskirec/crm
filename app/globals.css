@@ -5147,3 +5147,14 @@ html[data-themed] .dz-warns > b, html[data-themed] .dz-warn-line { color: #fb923
 .dr-offer > svg { flex: none; margin-top: 2px; color: #fbbf24; }
 .dr-offer p { margin: 4px 0 8px; }
 .dr-find { margin-bottom: 10px; }
+
+/* Design studio: Outline tool kinds */
+.dz-kinds { display: flex; gap: 6px; overflow-x: auto; padding: 8px 0 2px; scrollbar-width: none; }
+.dz-kinds::-webkit-scrollbar { display: none; }
+.dz-kinds button { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; padding: 6px 12px; border-radius: 999px; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); background: rgba(255,255,255,.06); border: 1px solid var(--border); cursor: pointer; }
+.dz-kinds button.on { background: var(--accent, #3b82f6); border-color: transparent; color: #fff; }
+.dz-found-chip.bed { background: rgba(180, 83, 9, .18); }
+.dz-found-chip.fence { background: rgba(146, 64, 14, .22); }
+.dz-field { display: grid; gap: 4px; margin: 6px 0; font-size: 13px; }
+.dz-field input { font: inherit; font-size: 16px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255,255,255,.06); color: var(--text); }
+.dz-toggle { margin: 6px 0; }

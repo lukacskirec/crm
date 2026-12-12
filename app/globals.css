@@ -5099,6 +5099,10 @@ html[data-themed] .atq-list button, html[data-themed] .ql-pick button, html[data
 .pq-layout-pic { margin: 14px 0 6px; }
 .pq-layout-pic img { width: 100%; height: auto; display: block; border-radius: 12px; background: #fff; }
 .pq-layout-pic figcaption { margin-top: 6px; font-size: 14px; font-weight: 600; opacity: .8; }
+
+/* lock screen: choose when it asks */
+.lock-when { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 14px; font-size: 13px; color: var(--muted); }
+.lock-when select { font: inherit; font-size: 16px; color: var(--text); background: var(--card, rgba(255,255,255,.06)); border: 1px solid var(--border); border-radius: 10px; padding: 6px 8px; min-height: 36px; }
 /* satellite framing: photo date */
 .sf-dates-wrap { position: relative; display: grid; justify-items: center; }
 .sf-date-btn { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 14px; border-radius: 20px; font-weight: 700; font-size: 14px; color: #fff; background: rgba(15,23,42,.78); }

@@ -355,7 +355,7 @@ export default function AppShell({ children }) {
 
   if (account && account.mode === "cloud" && account.user && lock !== "open") {
     return lock === "locked"
-      ? <LockScreen account={account} onUnlock={() => { markUnlocked(); setLock("open"); }} />
+      ? <LockScreen account={account} required={lockReq} onUnlock={() => { markUnlocked(); setLock("open"); }} />
       : <div className="lock-screen" aria-busy="true" />;
   }
 

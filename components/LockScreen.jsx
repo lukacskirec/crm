@@ -4,10 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { ScanFace, Loader2, KeyRound, LogOut, Lock, CloudOff } from "lucide-react";
 import { signOutSafely } from "@/lib/offline";
 import CrewlyLogo from "@/components/CrewlyLogo";
-import { faceOnHere, unlockWithPasskey, unlockWithPassword, registerPasskey, deviceName, markAskedAboutFace } from "@/lib/applock";
+import { LOCK_MODES, lockMode, setLockMode, faceOnHere, unlockWithPasskey, unlockWithPassword, registerPasskey, deviceName, markAskedAboutFace } from "@/lib/applock";
 
 // Shown instead of the app until it's unlocked. Nothing behind it has loaded.
-export function LockScreen({ account, onUnlock }) {
+export function LockScreen({ account, onUnlock, required = false }) {
+  const [when, setWhen] = useState(() => lockMode(required));
   const [face, setFace] = useState(faceOnHere());
   const [pw, setPw] = useState(!faceOnHere());
   const [password, setPassword] = useState("");
@@ -58,6 +59,11 @@ export function LockScreen({ account, onUnlock }) {
           <button className="link-btn lock-link" onClick={() => { setPw(true); setErr(""); }}>Use password instead</button>
         )}
         {err && <p className="auth-msg">{err}</p>}
+        <label className="lock-when">Ask for my password
+          <select data-act="lock-when" value={when} onChange={(e) => { setWhen(e.target.value); setLockMode(e.target.value); }}>
+            {LOCK_MODES.filter((m) => !(required && m.key === "never")).map((m) => <option key={m.key} value={m.key}>{m.key === "never" ? "Never on this device" : m.label.replace(/^After/, "after").replace(/^Every/, "every")}</option>)}
+          </select>
+        </label>
         <button className="link-btn lock-link" onClick={async () => { if (await signOutSafely()) window.location.href = "/login"; }}><LogOut size={14} /> Sign in as someone else</button>
       </div>
     </div>

@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info, Download, UserCheck, FileImage, Tag, Droplets, Minus } from "lucide-react";
+import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info, Download, UserCheck, FileImage, Tag, Droplets, Minus, FileText } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { renderPrompt, renderAspect, renderUrls } from "@/lib/designs";
 import { setupMsg } from "@/lib/dbUpdates";
 import RenderOverlay, { ZoneLegend } from "@/components/designs/RenderOverlay";
 import PlanSheet from "@/components/designs/PlanSheet";
+import AddToQuote from "@/components/designs/AddToQuote";
 import { renderWithOverlay, saveFile, saveToClient, toBlob, fileName } from "@/lib/designSheet";
 
 const NOTE = "AI picture for illustration. Exact layout is in the drawing.";
@@ -35,6 +36,8 @@ export default function RenderPanel({ account, design, client, address, images, 
   const [setup, setSetup] = useState(false);
   const [provider, setProvider] = useState(""); // which AI, when both are set up
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [quoteOpen, setQuoteOpen] = useState(false);
+  const [onClient, setOnClient] = useState(false); // added to the client's designs this time
   const [msg, setMsg] = useState("");
   const [readyFlag, setReadyFlag] = useState(false); // finished while minimized: "Ready – tap to see"
   const minRef = useRef(minimized);
@@ -128,7 +131,8 @@ export default function RenderPanel({ account, design, client, address, images, 
     try {
       const { path, photo } = await saveToClient(account, design, await toBlob(await shownPicture(), "image/jpeg", 0.9));
       onSheet(path);
-      setMsg(`Saved to ${client || "the client"}: it's on their Designs list${photo ? " and the job site photos" : ""}, and on the shared link.`);
+      setOnClient(true);
+      setMsg(`It's on ${client ? `${client}'s` : "the client's"} Designs list${photo ? " and the job site photos" : ""}, and on the shared link.`);
     } catch (e) { setErr(e.message || "Couldn't save it."); }
     setBusy("");
   }
@@ -181,7 +185,7 @@ export default function RenderPanel({ account, design, client, address, images, 
   }
 
   return createPortal(
-    <div className="dash-overlay" onClick={sheetOpen ? undefined : busy === "render" ? minimize : onClose}>
+    <div className="dash-overlay" onClick={sheetOpen || quoteOpen ? undefined : busy === "render" ? minimize : onClose}>
       <div className="dash-sheet glass dr-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="AI render">
         <div className="grab" />
         <button type="button" className="icon-plain sheet-min" onClick={minimize} aria-label="Minimize" title="Minimize: keep editing while it works" data-act="ai-min"><Minus size={22} /></button>
@@ -236,7 +240,10 @@ export default function RenderPanel({ account, design, client, address, images, 
             </div>
             <div className="dr-acts dr-out">
               <button className="ghost-sm" onClick={download} disabled={!!busy || !urls[shown.path]} data-act="download">{busy === "download" ? <Loader2 size={15} className="spin" /> : <Download size={15} />} Download</button>
-              <button className="ghost-sm" onClick={toClient} disabled={!!busy || !urls[shown.path]} data-act="save">{busy === "save" ? <Loader2 size={15} className="spin" /> : <UserCheck size={15} />} Save to client</button>
+              {onClient
+                ? <span className="dr-chosen" data-act="on-client"><Check size={15} /> On {client ? `${client.split(" ")[0]}'s` : "the client's"} designs</span>
+                : <button className="ghost-sm" onClick={toClient} disabled={!!busy || !urls[shown.path]} data-act="save">{busy === "save" ? <Loader2 size={15} className="spin" /> : <UserCheck size={15} />} Add to client&rsquo;s designs</button>}
+              {design.customer_id && <button className="ghost-sm" onClick={() => setQuoteOpen(true)} disabled={!!busy || !urls[shown.path]} data-act="quote"><FileText size={15} /> Add to quote</button>}
               <button className="primary-sm" onClick={() => setSheetOpen(true)} disabled={!!busy || !urls[shown.path]} data-act="sheet"><FileImage size={15} /> Make plan sheet</button>
             </div>
             {msg && <p className="auth-msg ok"><Check size={15} /> {msg}</p>}
@@ -264,6 +271,10 @@ export default function RenderPanel({ account, design, client, address, images, 
         )}
         {left != null && <p className="muted small dr-left">{left} AI render{left === 1 ? "" : "s"} left today for your company.</p>}
       </div>
+      {quoteOpen && shown && urls[shown.path] && (
+        <AddToQuote account={account} design={design} clientName={client} onClose={() => setQuoteOpen(false)}
+          getBlob={async () => toBlob(await shownPicture(), "image/jpeg", 0.9)} />
+      )}
       {sheetOpen && shown && urls[shown.path] && (
         <PlanSheet account={account} design={design} renderUrl={urls[shown.path]} client={client} address={address} opts={opts}
           onSaved={(path) => onSheet(path)} onClose={() => setSheetOpen(false)} />

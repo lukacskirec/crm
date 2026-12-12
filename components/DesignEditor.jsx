@@ -22,6 +22,7 @@ import ShareDesign from "@/components/designs/ShareDesign";
 import EquipmentSheet from "@/components/designs/EquipmentSheet";
 import DeleteDesign from "@/components/designs/DeleteDesign";
 import DesignTourOffer from "@/components/designs/DesignTourOffer";
+import AddToQuote from "@/components/designs/AddToQuote";
 
 const TOOLS = [
   { key: "move", label: "Move", icon: Hand },
@@ -753,7 +754,7 @@ export default function DesignEditor({ id }) {
             {counts.pipeFt == null && design.base.source === "photo" && <p className="muted small">Pipe length isn&rsquo;t measured on photos (only on satellite views).</p>}
             <div className="dz-sheet-btns">
               {cloud && design.customer_id ? (
-                <Link className="primary-sm" href={`/quotes/new?customer=${design.customer_id}&design=${design.id}`}><FileText size={16} /> Add to quote</Link>
+                <button className="primary-sm" onClick={() => setSheet("toquote")} data-act="add-to-quote"><FileText size={16} /> Add to quote</button>
               ) : (
                 <span className="muted small">Sign in to turn this into a quote.</span>
               )}
@@ -771,6 +772,10 @@ export default function DesignEditor({ id }) {
       {sheet === "equipment" && (
         <EquipmentSheet account={account} design={design} canWrite={canWrite} onClose={() => setSheet(null)}
           onSave={(equipment) => change((d) => ({ ...d, equipment }))} />
+      )}
+      {sheet === "toquote" && (
+        <AddToQuote account={account} design={design} clientName={client ? client.name : ""} onClose={() => setSheet(null)}
+          onAdded={(q) => setDesign((d) => ({ ...d, quote_id: q.id }))} />
       )}
       {sheet === "delete" && (
         <DeleteDesign account={account} design={design} clientName={client ? client.name : ""} onClose={() => setSheet(null)}

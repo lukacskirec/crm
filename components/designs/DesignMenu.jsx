@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { MoreHorizontal, ExternalLink, Copy, Trash2, Loader2, X } from "lucide-react";
+import { MoreHorizontal, ExternalLink, Copy, Trash2, Loader2, X, FileText } from "lucide-react";
+import AddToQuote from "@/components/designs/AddToQuote";
 import { duplicateDesign } from "@/lib/designs";
 import DeleteDesign from "@/components/designs/DeleteDesign";
 
@@ -13,6 +14,7 @@ export default function DesignMenu({ account, design, clientName, from, canWrite
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState("");
   const [del, setDel] = useState(false);
+  const [toQuote, setToQuote] = useState(false);
   const [err, setErr] = useState("");
   const btn = useRef(null);
   const [at, setAt] = useState(null);
@@ -43,11 +45,13 @@ export default function DesignMenu({ account, design, clientName, from, canWrite
         <div className="ds-menu-layer" onClick={() => setOpen(false)}>
           <div className="ds-menu glass" role="menu" style={{ top: at.top, right: at.right }} onClick={(e) => e.stopPropagation()}>
             <button role="menuitem" onClick={() => { setOpen(false); router.push(href); }}><ExternalLink size={16} /> Open</button>
+            {canWrite && account.mode === "cloud" && design.customer_id && <button role="menuitem" onClick={() => { setOpen(false); setToQuote(true); }}><FileText size={16} /> Add to quote</button>}
             {canWrite && <button role="menuitem" onClick={dup} disabled={!!busy}>{busy === "dup" ? <Loader2 size={16} className="spin" /> : <Copy size={16} />} Duplicate</button>}
             {canWrite && <button role="menuitem" className="danger" onClick={() => { setOpen(false); setDel(true); }}><Trash2 size={16} /> Delete</button>}
             {err && <p className="auth-msg small">{err}</p>}
           </div>
         </div>, document.body)}
+      {toQuote && <AddToQuote account={account} design={design} clientName={clientName} onClose={() => setToQuote(false)} onAdded={() => onChanged && onChanged()} />}
       {del && <DeleteDesign account={account} design={design} clientName={clientName} onClose={() => setDel(false)} onDone={() => { setDel(false); onChanged && onChanged(); }} />}
     </>
   );

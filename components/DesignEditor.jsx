@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   ArrowLeft, Loader2, Hand, Plus, Minus, Maximize, Undo2, ListChecks, Trash2, Copy, X, Image as ImageIcon, Printer,
-  FileText, Spline, Check, Pencil, Sparkles, Share2, Eye, Wrench, Grid3x3, Contrast, Ban, AlertTriangle,
+  FileText, Spline, Check, Pencil, Sparkles, Share2, Eye, Wrench, Grid3x3, Contrast, Ban, AlertTriangle, Sprout, Wand2,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
@@ -23,7 +23,7 @@ import EquipmentSheet from "@/components/designs/EquipmentSheet";
 import DeleteDesign from "@/components/designs/DeleteDesign";
 import DesignTourOffer from "@/components/designs/DesignTourOffer";
 import AddToQuote from "@/components/designs/AddToQuote";
-import { DRY_LABELS, overspray, headNumbers, pointInPoly, drawDry, drawHeadNumbers, editMaskPng } from "@/lib/designAccuracy";
+import { DRY_LABELS, overspray, headNumbers, pointInPoly, drawDry, drawLawn, drawHeadNumbers, editMaskPng, lawnCoverage, parseAreas, foundSummary } from "@/lib/designAccuracy";
 
 const TOOLS = [
   { key: "move", label: "Move", icon: Hand },
@@ -38,6 +38,7 @@ const TOOLS = [
   { key: "backflow", label: "Backflow" },
   { key: "water", label: "Water source" },
   { key: "dry", label: "Dry area", icon: Ban }, // driveways, walkways, pools…: warns when a head sprays one; the AI keeps them dry
+  { key: "lawn", label: "Lawn area", icon: Sprout }, // the grass that gets watered: coverage check, and tells the AI where water lands
 ];
 const ARCS = [90, 180, 270, 360];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -63,7 +64,9 @@ export default function DesignEditor({ id }) {
   const [selected, setSelected] = useState(null);
   const [draft, setDraft] = useState(null); // pipe being drawn
   const [draftSnaps, setDraftSnaps] = useState([]); // what each draft point is joined to (or null)
-  const [dryDraft, setDryDraft] = useState(null); // dry area being outlined (its points)
+  const [dryDraft, setDryDraft] = useState(null); // dry or lawn area being outlined (its points; which one = the tool)
+  const [find, setFind] = useState(null); // Find driveway & lawn: { busy } | { dry, lawn } (preview) | { error }
+  const [spot, setSpot] = useState(null); // a dry spot jumped to from the coverage list
   const [snap, setSnap] = useState(null); // highlight: what a tap here would join
   const [pipeKindNow, setPipeKindNow] = useState("lateral"); // main line or lateral, for the pipe being drawn
   const [view, setView] = useState({ s: 1, tx: 0, ty: 0 });
@@ -180,7 +183,7 @@ export default function DesignEditor({ id }) {
     } else if (PART_TYPES[mode]) {
       const p = { id: uid(), type: mode, x: wx, y: wy, zone: mode === "valve" ? zone : null, ...(mode === "valvebox" ? { valves: 1 } : {}) };
       change((d) => ({ ...d, parts: [...d.parts, p] }));
-    } else if (mode === "dry") {
+    } else if (mode === "dry" || mode === "lawn") {
       // tap around it; a tap on the first point (3+ points) closes it
       const pts = dryDraft || [];
       const s = viewRef.current.s;
@@ -194,21 +197,22 @@ export default function DesignEditor({ id }) {
     }
   }
 
-  // a dry area: closed and saved; then pick what it is (Driveway, Walkway…)
+  // a dry area: closed and saved, then pick what it is (Driveway, Walkway…). A lawn area: just saved.
   function finishDry() {
     const pts = dryDraft || [];
-    setDryDraft(mode === "dry" ? [] : null);
+    const kind = mode === "lawn" ? "lawn" : "dry";
+    setDryDraft(mode === "dry" || mode === "lawn" ? [] : null);
     if (pts.length < 3) return;
-    const a = { id: uid(), label: "Driveway", pts };
-    change((d) => ({ ...d, dry: [...(d.dry || []), a] }));
-    setSelected({ kind: "dry", id: a.id });
+    const a = { id: uid(), label: kind === "lawn" ? "Lawn" : "Driveway", pts };
+    change((d) => ({ ...d, [kind]: [...(d[kind] || []), a] }));
+    if (kind === "dry") setSelected({ kind: "dry", id: a.id });
   }
 
   // switching tools keeps a half-drawn pipe (2+ points) instead of throwing it away
   function pickTool(key) {
     if (draft && draft.length >= 2) finishPipe();
     if (dryDraft && dryDraft.length >= 3) finishDry();
-    setDryDraft(key === "dry" ? [] : null);
+    setDryDraft(key === "dry" || key === "lawn" ? [] : null);
     const pipe = key.startsWith("pipe:");
     if (pipe) setPipeKindNow(key.slice(5));
     setMode(pipe ? "pipe" : key);
@@ -255,13 +259,14 @@ export default function DesignEditor({ id }) {
     // a point of the selected pipe: drag it to reshape the pipe (joined ends follow what they're joined to)
     const selPipe = selected && selected.kind === "pipe" && canWrite && mode !== "pipe" ? design.data.pipes.find((p) => p.id === selected.id) : null;
     // a point of the selected dry area: drag to reshape it
-    const selDry = selected && selected.kind === "dry" && canWrite && mode !== "dry" ? (design.data.dry || []).find((a) => a.id === selected.id) : null;
+    const selDry = selected && (selected.kind === "dry" || selected.kind === "lawn") && canWrite && mode !== "dry" && mode !== "lawn"
+      ? (design.data[selected.kind] || []).find((a) => a.id === selected.id) : null;
     if (selDry) {
       let i = -1;
       selDry.pts.forEach((q, j) => { const d = Math.hypot(q[0] - wx, q[1] - wy); if (d <= TAP / s && (i < 0 || d < Math.hypot(selDry.pts[i][0] - wx, selDry.pts[i][1] - wy))) i = j; });
       if (i >= 0) {
         history.current = [...history.current.slice(-49), design.data];
-        gesture.current = { type: "vertex", list: "dry", id: selDry.id, i, moved: false, sx: e.clientX, sy: e.clientY };
+        gesture.current = { type: "vertex", list: selected.kind, id: selDry.id, i, moved: false, sx: e.clientX, sy: e.clientY };
         return;
       }
     }
@@ -281,7 +286,7 @@ export default function DesignEditor({ id }) {
     }
     // a head or part under the finger (finger-sized, whatever the zoom): tap to edit it, drag to move it.
     // With the pipe tool a tap on one joins the pipe to it instead.
-    const nearest = mode === "pipe" || mode === "dry" ? null : hitTest(design.data, wx, wy, TAP / s, PIPE_TAP / s, { bias: POINT_BIAS / s, kinds: HEAD_TYPES[mode] ? ["head", "part"] : ["head", "part", "pipe"] });
+    const nearest = mode === "pipe" || mode === "dry" || mode === "lawn" ? null : hitTest(design.data, wx, wy, TAP / s, PIPE_TAP / s, { bias: POINT_BIAS / s, kinds: HEAD_TYPES[mode] ? ["head", "part"] : ["head", "part", "pipe"] });
     const thing = nearest && nearest.kind !== "pipe" ? nearest : null;
     if (thing) {
       const target = { kind: thing.kind, id: thing.id };
@@ -294,8 +299,10 @@ export default function DesignEditor({ id }) {
     }
     // a pipe: tap to edit it, except with a head tool (the head goes on the line) or the pipe tool (joins it)
     // nothing else there: a dry area under the finger (Move tool) can be tapped to edit it
-    const dryHit = !nearest && mode === "move" ? [...(design.data.dry || [])].reverse().find((a) => a.pts && a.pts.length >= 3 && pointInPoly(wx, wy, a.pts)) : null;
-    const target = nearest && nearest.kind === "pipe" ? { kind: "pipe", id: nearest.id } : dryHit ? { kind: "dry", id: dryHit.id } : null;
+    const inArea = (key) => (!nearest && mode === "move" ? [...(design.data[key] || [])].reverse().find((a) => a.pts && a.pts.length >= 3 && pointInPoly(wx, wy, a.pts)) : null);
+    const dryHit = inArea("dry"); // dry areas sit on top of lawn areas
+    const lawnHit = !dryHit && inArea("lawn");
+    const target = nearest && nearest.kind === "pipe" ? { kind: "pipe", id: nearest.id } : dryHit ? { kind: "dry", id: dryHit.id } : lawnHit ? { kind: "lawn", id: lawnHit.id } : null;
     if (canWrite && (mode === "pipe" || HEAD_TYPES[mode])) setSnap(snapAt(wx, wy));
     gesture.current = { type: "tap", target, sx: e.clientX, sy: e.clientY, v0: { ...viewRef.current }, moved: false };
   }
@@ -359,7 +366,7 @@ export default function DesignEditor({ id }) {
       const [wx, wy] = toWorld(e.clientX, e.clientY);
       const x = clamp(wx, 0, design.base.w);
       const y = clamp(wy, 0, design.base.h);
-      const key = g.list === "dry" ? "dry" : "pipes";
+      const key = g.list === "dry" || g.list === "lawn" ? g.list : "pipes";
       setDesign((dd) => ({ ...dd, data: resolve({ ...dd.data, [key]: (dd.data[key] || []).map((p) => (p.id === g.id ? { ...p, pts: p.pts.map((q, j) => (j === g.i ? [x, y] : q)) } : p)) }) }));
       return;
     }
@@ -457,10 +464,10 @@ export default function DesignEditor({ id }) {
   // ---------- selected item ----------
   const sel = useMemo(() => {
     if (!design || !selected) return null;
-    const list = selected.kind === "head" ? design.data.heads : selected.kind === "part" ? design.data.parts : selected.kind === "dry" ? design.data.dry || [] : design.data.pipes;
+    const list = selected.kind === "head" ? design.data.heads : selected.kind === "part" ? design.data.parts : selected.kind === "dry" ? design.data.dry || [] : selected.kind === "lawn" ? design.data.lawn || [] : design.data.pipes;
     return list.find((x) => x.id === selected.id) || null;
   }, [design, selected]);
-  const listKey = selected ? (selected.kind === "head" ? "heads" : selected.kind === "part" ? "parts" : selected.kind === "dry" ? "dry" : "pipes") : null;
+  const listKey = selected ? (selected.kind === "head" ? "heads" : selected.kind === "part" ? "parts" : selected.kind === "dry" ? "dry" : selected.kind === "lawn" ? "lawn" : "pipes") : null;
   const patchSel = (patch, remember = true) =>
     change((d) => ({ ...d, [listKey]: (d[listKey] || []).map((x) => (x.id === selected.id ? { ...x, ...patch } : x)) }), remember);
   const deleteSel = () => { change((d) => ({ ...d, [listKey]: (d[listKey] || []).filter((x) => x.id !== selected.id) })); setSelected(null); };
@@ -475,7 +482,52 @@ export default function DesignEditor({ id }) {
     const r = stage.current.getBoundingClientRect();
     setView((v) => ({ ...v, tx: r.width / 2 - h.x * v.s, ty: r.height * 0.3 - h.y * v.s }));
     setSelected({ kind: "head", id });
+    stage.current.scrollIntoView({ block: "center", behavior: "smooth" });
   }
+  const cover = useMemo(() => (design ? lawnCoverage(design.data, design.base) : null), [design && design.data, design && design.base]); // eslint-disable-line react-hooks/exhaustive-deps
+  function jumpToSpot(sp) {
+    if (!stage.current) return;
+    const r = stage.current.getBoundingClientRect();
+    setSelected(null);
+    setView((v) => ({ ...v, tx: r.width / 2 - sp.x * v.s, ty: r.height * 0.4 - sp.y * v.s }));
+    setSpot(sp);
+    stage.current.scrollIntoView({ block: "center", behavior: "smooth" }); // the list is below the picture
+  }
+  useEffect(() => { if (!spot) return; const t = setTimeout(() => setSpot(null), 3500); return () => clearTimeout(t); }, [spot]);
+
+  // ---------- Find driveway & lawn: the AI outlines them, you check them, then Keep ----------
+  async function findAreas() {
+    if (!design || (find && find.busy)) return;
+    setFind({ busy: true });
+    setSelected(null);
+    try {
+      const { plain } = await aiImages();
+      let provider = "";
+      try { provider = localStorage.getItem("design_ai_provider") || ""; } catch { /* private mode */ }
+      const { data, error } = await supabase.functions.invoke("design-render", { body: { action: "find_areas", design_id: design.id, plain, ...(provider ? { provider } : {}) } });
+      if (error) {
+        let m = "";
+        try { const j = await error.context.json(); m = (j && j.error) || ""; } catch { /* not json */ }
+        setFind({ error: `Couldn't find the areas${m ? `: ${m}` : ". The AI couldn't be reached."} Your design is unchanged.` });
+        return;
+      }
+      const found = parseAreas(data && data.text, design.base);
+      if (!found.dry.length && !found.lawn.length) { setFind({ error: "The AI didn't find a driveway or lawn it was sure about. Draw them with Dry area and Lawn area. Your design is unchanged." }); return; }
+      setFind({ ...found, model: data.model });
+    } catch {
+      setFind({ error: "Couldn't find the areas. The AI couldn't be reached. Your design is unchanged." });
+    }
+  }
+  function keepFound(replace) {
+    const f = find;
+    change((d) => ({ ...d, dry: [...(replace ? [] : d.dry || []), ...f.dry], lawn: [...(replace ? [] : d.lawn || []), ...f.lawn] }));
+    setFind(null);
+    setMsg("");
+  }
+  const dropFound = (kind, id) => setFind((f) => {
+    const next = { ...f, [kind]: f[kind].filter((a) => a.id !== id) };
+    return next.dry.length || next.lawn.length ? next : null;
+  });
   const duplicateSel = () => {
     const { on, ...rest } = sel; // eslint-disable-line no-unused-vars
     const copy = { ...rest, id: uid(), x: (sel.x || 0) + 30, y: (sel.y || 0) + 30 }; // the copy isn't joined to anything
@@ -557,6 +609,7 @@ export default function DesignEditor({ id }) {
     const over = await load("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg), false);
     ctx.drawImage(over, 0, 0, W, H);
     const rect = { ox: 0, oy: 0, dw: W, dh: H };
+    drawLawn(ctx, design.data, rect, base, { color: "#22c55e", labels: false, k: W / 700 });
     drawDry(ctx, design.data, rect, base, { color: "#ef4444", labels: false, k: W / 700 });
     drawHeadNumbers(ctx, design.data, rect, base);
     const drawn = canvas.toDataURL("image/jpeg", 0.88);
@@ -654,7 +707,7 @@ export default function DesignEditor({ id }) {
             style={photoFade < 1 ? { opacity: photoFade } : undefined} /> : <div className="dz-noimg" />}
           {gridOn && <DrawGrid base={design.base} k={k} />}
           <DesignSvg data={design.data} base={design.base} k={k} selected={selected} draft={draft} draftKind={pipeKindNow} draftSnaps={draftSnaps} snap={snap} interactive editing={canWrite}
-            showDry dryDraft={dryDraft} warn={warnSet} />
+            showDry dryDraft={dryDraft} warn={warnSet} preview={find && find.dry ? find : null} spot={spot} />
         </div>
         <div className="dz-zoom dz-overlay-ui">
           <button onClick={() => zoomCenter(1.3)} aria-label="Zoom in"><Plus size={18} /></button>
@@ -681,19 +734,48 @@ export default function DesignEditor({ id }) {
         )}
         {dryDraft && (
           <div className="dz-pipe-bar dz-overlay-ui" data-act="dry-bar">
-            <span>{dryDraft.length === 0 ? "Tap around the driveway, walkway or pool" : dryDraft.length < 3 ? "Tap the next corner" : `${dryDraft.length} points · tap the first point or Done`}</span>
+            <span>{dryDraft.length === 0 ? (mode === "lawn" ? "Tap around the lawn" : "Tap around the driveway, walkway or pool") : dryDraft.length < 3 ? "Tap the next corner" : `${dryDraft.length} points · tap the first point or Done`}</span>
             <button className="ghost-sm" onClick={() => setDryDraft([])}>Cancel</button>
             <button className="primary-sm" onClick={finishDry} disabled={dryDraft.length < 3} data-act="dry-done"><Check size={15} /> Done</button>
           </div>
+        )}
+        {find && find.busy && (
+          <div className="dz-find-chip dz-overlay-ui" role="status" data-act="find-busy"><Loader2 size={15} className="spin" /> Finding areas&hellip; about 10 seconds</div>
+        )}
+        {find && find.dry && (
+          <section className="panel dz-props dz-find dz-overlay-ui" role="dialog" aria-label="Found areas" data-act="find-preview">
+            <div className="dz-props-head"><b><Wand2 size={16} /> Found: {foundSummary(find)}</b><span className="grow" />
+              <button className="icon-plain" onClick={() => setFind(null)} aria-label="Cancel"><X size={18} /></button></div>
+            <p className="muted small dz-joined">Check the outlines (in yellow), then Keep or Cancel. Tap &times; to leave one out.</p>
+            <div className="dz-found">
+              {find.dry.map((a) => <span key={a.id} className="dz-found-chip"><Ban size={13} /> {a.label}<button onClick={() => dropFound("dry", a.id)} aria-label={`Leave out ${a.label}`} data-act="find-remove"><X size={13} /></button></span>)}
+              {find.lawn.map((a) => <span key={a.id} className="dz-found-chip lawn"><Sprout size={13} /> {a.label}<button onClick={() => dropFound("lawn", a.id)} aria-label={`Leave out ${a.label}`} data-act="find-remove"><X size={13} /></button></span>)}
+            </div>
+            {(design.data.dry || []).length + (design.data.lawn || []).length > 0 ? (
+              <>
+                <p className="small dz-joined">This design already has areas. Replace what&rsquo;s there or add to it?</p>
+                <div className="dz-sheet-btns">
+                  <button className="primary-sm" onClick={() => keepFound(true)} data-act="find-replace"><Check size={15} /> Replace</button>
+                  <button className="ghost-sm" onClick={() => keepFound(false)} data-act="find-add"><Plus size={15} /> Add to it</button>
+                  <button className="ghost-sm" onClick={() => setFind(null)} data-act="find-cancel">Cancel</button>
+                </div>
+              </>
+            ) : (
+              <div className="dz-sheet-btns">
+                <button className="primary-sm" onClick={() => keepFound(false)} data-act="find-keep"><Check size={15} /> Keep</button>
+                <button className="ghost-sm" onClick={() => setFind(null)} data-act="find-cancel">Cancel</button>
+              </div>
+            )}
+          </section>
         )}
         {/* selected item */}
         {sel && canWrite && (
           <section className="panel dz-props dz-overlay-ui" role="dialog" aria-label="Edit">
             <div className="dz-props-head">
-              <b>{selected.kind === "head" ? `${HEAD_TYPES[sel.type].label} ${nums.get(sel.id) || ""}` : selected.kind === "part" ? PART_TYPES[sel.type].label : selected.kind === "dry" ? "Dry area" : PIPE_KINDS[pipeKind(sel)].label}</b>
+              <b>{selected.kind === "head" ? `${HEAD_TYPES[sel.type].label} ${nums.get(sel.id) || ""}` : selected.kind === "part" ? PART_TYPES[sel.type].label : selected.kind === "dry" ? "Dry area" : selected.kind === "lawn" ? `Lawn area${sel.label && sel.label !== "Lawn" ? `: ${sel.label}` : ""}` : PIPE_KINDS[pipeKind(sel)].label}</b>
               {selected.kind === "pipe" && ft(pipeLength(sel.pts)) != null && <span className="muted small">~{ft(pipeLength(sel.pts))} ft</span>}
               <span className="grow" />
-              {selected.kind !== "pipe" && selected.kind !== "dry" && <button className="icon-plain" onClick={duplicateSel} aria-label="Duplicate"><Copy size={17} /></button>}
+              {selected.kind !== "pipe" && selected.kind !== "dry" && selected.kind !== "lawn" && <button className="icon-plain" onClick={duplicateSel} aria-label="Duplicate"><Copy size={17} /></button>}
               <button className="icon-plain del" onClick={deleteSel} aria-label="Delete"><Trash2 size={17} /></button>
               <button className="icon-plain" onClick={() => setSelected(null)} aria-label="Close"><X size={18} /></button>
             </div>
@@ -701,6 +783,9 @@ export default function DesignEditor({ id }) {
             {selected.kind === "head" && warns.filter((w) => w.head === sel.id).map((w) => (
               <p key={w.area} className="dz-warn-line" data-act="head-warn"><AlertTriangle size={14} /> Sprays the {w.label}: {w.amount}. Turn it, narrow the arc or shorten the throw.</p>
             ))}
+            {selected.kind === "lawn" && (
+              <p className="muted small dz-joined">The grass that gets watered. It&rsquo;s used for the &ldquo;Lawn covered&rdquo; check and tells the AI where the water lands. Drag the white dots to reshape it.</p>
+            )}
             {selected.kind === "dry" && (
               <>
                 <div className="dz-row">
@@ -791,7 +876,13 @@ export default function DesignEditor({ id }) {
                 </button>
               );
             })}
+            {cloud && (
+              <button className="dz-find-btn" onClick={findAreas} disabled={!imgUrl || (find && find.busy)} data-act="find-areas" data-tour="dz-find">
+                {find && find.busy ? <Loader2 size={16} className="spin" /> : <Wand2 size={16} />} Find driveway &amp; lawn
+              </button>
+            )}
           </div>
+          {find && find.error && <p className="auth-msg dz-find-err" data-act="find-error">{find.error}</p>}
           <div className="dz-zonerow" data-tour="dz-zones">
             {design.data.zones.map((z) => (
               <button key={z.id} className={zoneId === z.id ? "on" : ""} style={{ "--z": z.color }}
@@ -805,6 +896,7 @@ export default function DesignEditor({ id }) {
             {mode === "move" ? "Drag heads to move them. Tap a head, part or pipe to change it. One finger moves the picture, two fingers zoom."
               : mode === "pipe" ? (pipeKindNow === "main" ? "Tap from the water source along the main line to the valve box, then Done. Taps on a head, part or line join to it."
                 : "Start on the main line, a valve box or another lateral, tap along to the heads, then Done. Taps on a line, head or valve box join to it (green dot).")
+              : mode === "lawn" ? "Tap around the lawn (roughly is fine), then tap the first point or Done. It's used for the Lawn covered check and tells the AI where water lands."
               : mode === "dry" ? "Tap around a driveway, walkway, patio or pool to mark it dry, then tap the first point or Done. Heads that spray it get an orange warning."
               : HEAD_TYPES[mode] ? `Tap the lawn to add a ${HEAD_TYPES[mode].label.toLowerCase()} in ${curZone ? curZone.name : "this zone"}, or tap a line to put it right on the line. Tap a head to change it.`
               : `Tap the picture to add a ${PART_TYPES[mode].label.toLowerCase()}. Tap one that's there to change it.`}
@@ -814,6 +906,15 @@ export default function DesignEditor({ id }) {
               <b><AlertTriangle size={15} /> {warns.length === 1 ? "1 head sprays a dry area" : `${warns.length} warnings: heads spraying dry areas`}</b>
               {warns.map((w) => (
                 <button key={`${w.head}-${w.area}`} role="listitem" onClick={() => jumpToHead(w.head)} data-act="warn">{w.text}</button>
+              ))}
+            </div>
+          )}
+          {cover && (
+            <div className="dz-cover" data-tour="dz-cover" aria-label="Lawn coverage">
+              <b className={cover.pct >= 95 ? "good" : ""} data-act="lawn-covered"><Sprout size={15} /> Lawn covered: about {cover.pct}%</b>
+              {cover.spots.length > 0 && <span className="muted small" data-act="dry-spots">Dry spots: {cover.spots.length}</span>}
+              {cover.spots.slice(0, 5).map((sp, i) => (
+                <button key={i} onClick={() => jumpToSpot(sp)} data-act="spot">Dry spot {i + 1}: {sp.text}</button>
               ))}
             </div>
           )}
@@ -898,6 +999,7 @@ export default function DesignEditor({ id }) {
 
       {aiOpen && (
         <RenderPanel account={account} design={design} images={aiImages} onClose={() => { setAiOpen(false); setAiMin(false); }}
+          onFindAreas={cloud ? () => { setAiOpen(false); setAiMin(false); findAreas(); } : null}
           minimized={aiMin} onMinimize={setAiMin}
           client={client ? client.name : ""} address={client ? client.address : ""}
           onChosen={(rid) => setDesign((d) => ({ ...d, chosen_render_id: rid }))}

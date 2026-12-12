@@ -5118,3 +5118,14 @@ html[data-themed] .atq-list button, html[data-themed] .ql-pick button, html[data
 .dz-zoom button small { position: absolute; bottom: 1px; left: 0; right: 0; font-size: 8.5px; font-weight: 800; line-height: 1; text-align: center; }
 .dz-zoom button { position: relative; }
 .dz-zoom button.on { color: var(--ink); border-color: var(--blue) !important; background: color-mix(in srgb, var(--blue) 28%, rgba(9,13,26,.75)) !important; }
+
+/* Design studio: dry areas and overspray warnings */
+.dz-warns { display: grid; gap: 6px; margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(249, 115, 22, .12); border: 1px solid rgba(249, 115, 22, .45); }
+.dz-warns > b { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #fdba74; }
+.dz-warns > button { text-align: left; font: inherit; font-size: 14px; color: var(--text); background: rgba(255,255,255,.06); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; min-height: 40px; cursor: pointer; }
+.dz-warns > button:hover { background: rgba(255,255,255,.1); }
+.dz-warn-line { display: flex; gap: 6px; align-items: flex-start; margin: 4px 0 8px; font-size: 13px; color: #fdba74; }
+.dz-warn-line svg { flex: none; margin-top: 2px; }
+.dz-drylabels { flex-wrap: wrap; }
+.dr-kept { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-weight: 600; }
+html[data-themed] .dz-warns > b, html[data-themed] .dz-warn-line { color: #fb923c; }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat, BookOpen, PhoneMissed, BellRing, Upload, Star, Gift, Inbox as InboxIcon, Compass } from "lucide-react";
+import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat, BookOpen, PhoneMissed, BellRing, Upload, Star, Gift, Inbox as InboxIcon, Compass, PenTool } from "lucide-react";
 import { PLANS, FEATURE_SWITCHES } from "@/lib/plans";
 import { SERVICES } from "@/lib/services";
 import { supabase } from "@/lib/supabase";
@@ -48,6 +48,7 @@ const SECTIONS = [
   { key: "weather", group: "You", label: "Weather", icon: CloudSun, color: "#38bdf8", words: "weather city location forecast" },
   { key: "help", group: "You", label: "Help & tour", icon: Compass, color: "#0891b2", words: "help tour guide walkthrough tutorial what's new whats new how to learn show me around start over", cloud: true },
   { key: "location", group: "You", label: "Location sharing", icon: MapPin, color: "#22c55e", words: "location gps live map punch in sharing privacy", cloud: true },
+  { key: "designstudio", group: "Business", label: "Design Studio", icon: PenTool, color: "#7c3aed", words: "design studio ai render sprinkler spray areas driveway dry fake sprinklers keep inside gemini chatgpt picture", cloud: true },
   { key: "plan", group: "Business", label: "Plan & services", icon: Sparkles, color: "#6366f1", words: "plan services tools upgrade developer mode features" },
   { key: "crew", group: "Business", label: "Crew permissions", icon: HardHat, color: "#ea580c", words: "crew permissions preview employees workers team today prices hide", manager: true },
   { key: "paid", group: "Business", label: "Getting paid", icon: Wallet, color: "#16a34a", words: "payments pay e-transfer etransfer interac stripe card credit cheque cash invoice autodeposit", manager: true },
@@ -155,6 +156,16 @@ export default function SettingsPage() {
             Celebration sounds
           </label>
           <button className="ghost" style={{ marginTop: 10 }} onClick={() => celebrate({ sound: settings.celebrationSounds !== false })}>🎉 Try it</button>
+        </section>
+      ),
+      designstudio: (
+        <section className="panel">
+          <label className="toggle-row big">
+            <input type="checkbox" data-act="keep-inside" checked={settings.designKeepInside !== false}
+              onChange={(e) => save({ designKeepInside: e.target.checked }, e.target.checked ? "AI renders stay inside the spray areas" : "AI renders show the whole AI picture")} />
+            Keep the AI inside the spray areas
+          </label>
+          <p className="muted small">On: after an AI render comes back, only the spray areas you drew (and the pipe trenches and valve boxes) come from the AI. Everything else is put back from the real photo, so there are no made-up sprinklers and no water on driveways. Turn it off to see the whole AI picture. Applies to new renders on this phone or computer.</p>
         </section>
       ),
       weather: <WeatherSettings city={settings.weatherCity} onSave={(weatherCity) => save({ weatherCity }, weatherCity ? `Weather set to ${weatherCity}` : "Weather will use your location")} />,

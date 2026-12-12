@@ -11,8 +11,9 @@
 // Called from the app with the signed-in person's token. Everything runs as that person, so the database and
 // storage rules decide what they can touch (their own company's designs, owners / managers / reps only).
 //   { action: "status" }                                         -> { configured, providers: ["gemini","openai"], default, used, limit }
-//   { action: "render", design_id, plain, drawn, prompt, aspect, provider? }  -> { render: { id, path, url, model } }
-//      plain / drawn: base64 JPEGs (the aerial photo alone, and with the layout drawn on it)
+//   { action: "render", design_id, plain, drawn, prompt, aspect, provider?, mask? }  -> { render: { id, path, url, model } }
+//      plain / drawn: base64 JPEGs (the aerial photo alone, and the guide: the photo with the layout and numbered heads)
+//      mask: optional base64 PNG the size of `plain`, see-through where the AI may paint (used with OpenAI)
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
@@ -73,7 +74,7 @@ async function gemini(prompt: string, plain: string, drawn: string, aspect: stri
 }
 
 // OpenAI image edits: the photo + drawn photo as images, at the closest size to the design's shape
-async function openai(prompt: string, plain: string, drawn: string, aspect: string) {
+async function openai(prompt: string, plain: string, drawn: string, aspect: string, mask = "") {
   const key = Deno.env.get("OPENAI_API_KEY") || "";
   const model = Deno.env.get("OPENAI_IMAGE_MODEL") || "gpt-image-2.5-sunburst";
   const quality = Deno.env.get("OPENAI_IMAGE_QUALITY") || "high";
@@ -87,6 +88,8 @@ async function openai(prompt: string, plain: string, drawn: string, aspect: stri
   form.append("n", "1");
   form.append("image[]", new Blob([b64ToBytes(plain)], { type: "image/jpeg" }), "aerial.jpg");
   form.append("image[]", new Blob([b64ToBytes(drawn)], { type: "image/jpeg" }), "aerial-with-plan.jpg");
+  // where it may paint: see-through in the spray areas, solid elsewhere (applies to the first picture, the photo)
+  if (mask) form.append("mask", new Blob([b64ToBytes(mask)], { type: "image/png" }), "spray-areas.png");
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), 140_000);
   try {
@@ -146,7 +149,10 @@ Deno.serve(async (req) => {
   const plain = strip(input.plain);
   const drawn = strip(input.drawn);
   if (!plain || !drawn || plain.length > MAX_IMAGE_B64 || drawn.length > MAX_IMAGE_B64) return json({ error: "The pictures didn't come through. Try again." }, 400);
-  const prompt = String(input.prompt || "").slice(0, 4000);
+  const prompt = String(input.prompt || "").slice(0, 12000);
+  // optional: the spray areas as a PNG mask, the same size as the photo (ChatGPT only paints there)
+  const maskIn = strip(input.mask);
+  const mask = maskIn && maskIn.length <= MAX_IMAGE_B64 ? maskIn : "";
 
   // which AI: the one asked for (if its key is set), otherwise the default
   const asked = String(input.provider || "") as Provider;
@@ -154,7 +160,7 @@ Deno.serve(async (req) => {
   let out;
   try {
     out = provider === "openai"
-      ? await openai(prompt, plain, drawn, String(input.aspect || "1:1"))
+      ? await openai(prompt, plain, drawn, String(input.aspect || "1:1"), mask)
       : await gemini(prompt, plain, drawn, String(input.aspect || "1:1"));
   } catch (e) { return json({ error: (e as Error).message }, 502); }
 

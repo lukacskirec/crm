@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   ArrowLeft, Loader2, Hand, Plus, Minus, Maximize, Undo2, ListChecks, Trash2, Copy, X, Image as ImageIcon, Printer,
-  FileText, Spline, Check, Pencil, Sparkles, Share2, Eye, Wrench,
+  FileText, Spline, Check, Pencil, Sparkles, Share2, Eye, Wrench, Grid3x3, Contrast,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
@@ -556,6 +556,13 @@ export default function DesignEditor({ id }) {
 
   const counts = countDesign(design.data, design.base);
   const k = 1 / view.s;
+  // see-through: remembered per design (design.data.view), not part of the undo list
+  const vopts = design.data.view || {};
+  const photoFade = [1, 0.5, 0.15].includes(vopts.photo) ? vopts.photo : 1;
+  const gridOn = !!vopts.grid;
+  const setV = (patch) => change((d) => ({ ...d, view: { ...(d.view || {}), ...patch } }), false);
+  const cyclePhoto = () => setV({ photo: photoFade === 1 ? 0.5 : photoFade === 0.5 ? 0.15 : 1 });
+  const toggleGrid = () => setV({ grid: !gridOn });
   // "Joined to the main line" etc. for the selected pipe or head
   const nameOf = (l) => {
     if (!l) return "";
@@ -591,13 +598,19 @@ export default function DesignEditor({ id }) {
       <div className="dz-stage" data-tour="dz-stage" ref={stage} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp} onWheel={onWheel} data-mode={mode}>
         <div className="dz-world" style={{ width: design.base.w, height: design.base.h, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` }}>
-          {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} crossOrigin={imgUrl.startsWith("data:") ? undefined : "anonymous"} /> : <div className="dz-noimg" />}
+          {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} crossOrigin={imgUrl.startsWith("data:") ? undefined : "anonymous"}
+            style={photoFade < 1 ? { opacity: photoFade } : undefined} /> : <div className="dz-noimg" />}
+          {gridOn && <DrawGrid base={design.base} k={k} />}
           <DesignSvg data={design.data} base={design.base} k={k} selected={selected} draft={draft} draftKind={pipeKindNow} draftSnaps={draftSnaps} snap={snap} interactive editing={canWrite} />
         </div>
         <div className="dz-zoom dz-overlay-ui">
           <button onClick={() => zoomCenter(1.3)} aria-label="Zoom in"><Plus size={18} /></button>
           <button onClick={() => zoomCenter(1 / 1.3)} aria-label="Zoom out"><Minus size={18} /></button>
           <button onClick={fit} aria-label="Fit to screen"><Maximize size={16} /></button>
+          {/* trees in the way: fade the photo (100 → 50 → 15%) and/or a grid. Only for drawing, not the render or exports */}
+          <button onClick={cyclePhoto} aria-label={`Photo ${Math.round(photoFade * 100)}%: tap to fade it`} title="Fade the photo" data-tour="dz-seethrough" data-act="photo-fade"
+            className={photoFade < 1 ? "on" : ""}><Contrast size={16} /><small>{Math.round(photoFade * 100)}%</small></button>
+          <button onClick={toggleGrid} aria-label={gridOn ? "Hide the grid" : "Show a grid"} aria-pressed={gridOn} title="Grid" data-act="grid" className={gridOn ? "on" : ""}><Grid3x3 size={16} /></button>
         </div>
         {canWrite && (
           <div className="dz-actions dz-overlay-ui">
@@ -856,5 +869,26 @@ function ZoneSheet({ zone, canDelete, onClose, onSave, onDelete }) {
         )}
       </div>
     </div>
+  );
+}
+
+// A light grid over the picture for lining things up where trees hide the ground: every 10 ft on a measured
+// (satellite) picture, every 5% of the width on a photo.
+function DrawGrid({ base, k }) {
+  const step = base.ftPerPx ? 10 / base.ftPerPx : base.w * 0.05;
+  const id = `dzgrid-${Math.round(step * 100)}`;
+  return (
+    <svg className="dz-grid" viewBox={`0 0 ${base.w} ${base.h}`} width={base.w} height={base.h} aria-hidden="true">
+      <defs>
+        <pattern id={id} width={step} height={step} patternUnits="userSpaceOnUse">
+          <path d={`M ${step} 0 L 0 0 0 ${step}`} fill="none" stroke="rgba(255,255,255,.55)" strokeWidth={1.1 * k} />
+        </pattern>
+        <pattern id={`${id}-5`} width={step * 5} height={step * 5} patternUnits="userSpaceOnUse">
+          <path d={`M ${step * 5} 0 L 0 0 0 ${step * 5}`} fill="none" stroke="rgba(255,255,255,.85)" strokeWidth={2 * k} />
+        </pattern>
+      </defs>
+      <rect width={base.w} height={base.h} fill={`url(#${id})`} />
+      <rect width={base.w} height={base.h} fill={`url(#${id}-5)`} />
+    </svg>
   );
 }

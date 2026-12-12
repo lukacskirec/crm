@@ -2,14 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info, Download, UserCheck, FileImage, Tag, Droplets, Minus, FileText } from "lucide-react";
+import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info, Download, UserCheck, FileImage, Tag, Droplets, Minus, FileText, Ban, Scissors } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { renderPrompt, renderAspect, renderUrls } from "@/lib/designs";
 import { setupMsg } from "@/lib/dbUpdates";
 import RenderOverlay, { ZoneLegend } from "@/components/designs/RenderOverlay";
 import PlanSheet from "@/components/designs/PlanSheet";
 import AddToQuote from "@/components/designs/AddToQuote";
-import { renderWithOverlay, saveFile, saveToClient, toBlob, fileName } from "@/lib/designSheet";
+import { renderWithOverlay, saveFile, saveToClient, toBlob, fileName, loadImage } from "@/lib/designSheet";
+import { trimToSpray } from "@/lib/designAccuracy";
+import { useShell } from "@/components/AppShell";
 
 const NOTE = "AI picture for illustration. Exact layout is in the drawing.";
 const PROVIDER_LABEL = { gemini: "Google", openai: "ChatGPT" };
@@ -45,7 +47,10 @@ export default function RenderPanel({ account, design, client, address, images, 
   const chip = useRef(null);
   const [lift, setLift] = useState(0);
   const tick = useRef(null);
-  const opts = { labels: true, coverage: true, ...((design.data && design.data.renderOpts) || {}) };
+  const { settings } = useShell() || {};
+  const keepInside = !settings || settings.designKeepInside !== false; // Settings → Design Studio (on unless turned off)
+  const hasDry = ((design.data && design.data.dry) || []).length > 0;
+  const opts = { labels: true, coverage: true, dry: false, ...((design.data && design.data.renderOpts) || {}) };
   const setOpt = (k) => onData((d) => ({ ...d, renderOpts: { ...opts, [k]: !opts[k] } }));
   const moveLabel = (id, xy) => onData((d) => ({ ...d, labels: { ...(d.labels || {}), [id]: xy } }));
 
@@ -72,18 +77,20 @@ export default function RenderPanel({ account, design, client, address, images, 
     clearInterval(tick.current);
     tick.current = setInterval(() => setSecs((s) => s + 1), 1000);
     try {
-      const { plain, drawn } = await images();
+      const { plain, drawn, mask } = await images({ mask: keepInside });
       const { data, error } = await supabase.functions.invoke("design-render", {
-        body: { action: "render", design_id: design.id, plain, drawn, prompt: renderPrompt(design), aspect: renderAspect(design.base), provider: provider || undefined },
+        body: { action: "render", design_id: design.id, plain, drawn, prompt: renderPrompt(design), aspect: renderAspect(design.base), provider: provider || undefined,
+          ...(mask ? { mask } : {}) },
       });
       if (error) {
         const j = await fnError(error);
         if (j.code === "setup") setSetup(true);
         setErr(j.error || "The AI render didn't work. Your drawing is untouched. Try again in a moment.");
       } else if (data && data.render) {
-        setList((l) => [data.render, ...(l || [])]);
-        setUrls((u) => ({ ...u, [data.render.path]: data.render.url }));
-        setShowId(data.render.id);
+        const r = keepInside ? await keepToSpray(data.render, plain) : data.render;
+        setList((l) => [r, ...(l || [])]);
+        setUrls((u) => ({ ...u, [r.path]: r.url }));
+        setShowId(r.id);
         setStatus((s) => (s ? { ...s, used: (s.used || 0) + 1 } : s));
         if (minRef.current) setReadyFlag(true);
       }
@@ -92,6 +99,25 @@ export default function RenderPanel({ account, design, client, address, images, 
     }
     clearInterval(tick.current);
     setBusy("");
+  }
+
+  // Keep the AI's picture only inside the spray areas: the rest goes back to the original photo exactly.
+  // Saved as the render's picture (the AI's own version is removed). If anything fails, the AI's version stays.
+  async function keepToSpray(r, plain) {
+    try {
+      const [ai, photo] = await Promise.all([loadImage(r.url), loadImage(plain)]);
+      const { canvas } = trimToSpray(ai, photo, design.data, design.base, photo.naturalWidth, photo.naturalHeight);
+      const blob = await toBlob(canvas, "image/jpeg", 0.92);
+      const path = r.path.replace(/\.\w+$/, "") + "-kept.jpg";
+      const up = await supabase.storage.from("property-photos").upload(path, blob, { contentType: "image/jpeg", upsert: false });
+      if (up.error) return r;
+      const { error } = await supabase.from("design_renders").update({ path }).eq("id", r.id);
+      if (error) { await supabase.storage.from("property-photos").remove([path]); return r; }
+      await supabase.storage.from("property-photos").remove([r.path]);
+      return { ...r, path, url: URL.createObjectURL(blob), kept: true };
+    } catch {
+      return r;
+    }
   }
 
   async function choose(r) {
@@ -222,15 +248,16 @@ export default function RenderPanel({ account, design, client, address, images, 
           <figure className="dr-main">
             {urls[shown.path]
               ? <RenderOverlay src={urls[shown.path]} alt="AI picture of the property with the sprinkler system" data={design.data} base={design.base}
-                  labels={opts.labels} coverage={opts.coverage} onMoveLabel={moveLabel} />
+                  labels={opts.labels} coverage={opts.coverage} dry={opts.dry} onMoveLabel={moveLabel} />
               : <div className="dr-img-wait"><Loader2 className="spin" /></div>}
             <div className="dr-toggles" role="group" aria-label="Show on the picture">
               <button className={opts.labels ? "on" : ""} aria-pressed={opts.labels} onClick={() => setOpt("labels")} data-act="labels"><Tag size={14} /> Labels</button>
               <button className={opts.coverage ? "on" : ""} aria-pressed={opts.coverage} onClick={() => setOpt("coverage")} data-act="coverage"><Droplets size={14} /> Coverage</button>
+              {hasDry && <button className={opts.dry ? "on" : ""} aria-pressed={opts.dry} onClick={() => setOpt("dry")} data-act="show-dry"><Ban size={14} /> Dry areas</button>}
               {opts.labels && <span className="muted small">Drag a label to move it.</span>}
             </div>
             <ZoneLegend data={design.data} />
-            <figcaption>{NOTE}{madeBy(shown.model) ? ` Made with ${madeBy(shown.model)}.` : ""}</figcaption>
+            <figcaption>{NOTE}{madeBy(shown.model) ? ` Made with ${madeBy(shown.model)}.` : ""}{/-kept\.jpg$/.test(shown.path) ? <span className="dr-kept" data-act="kept-note"><Scissors size={12} /> Kept inside the spray areas</span> : null}</figcaption>
             <div className="dr-acts">
               {design.chosen_render_id === shown.id
                 ? <span className="dr-chosen"><Check size={15} /> Shown to the client</span>

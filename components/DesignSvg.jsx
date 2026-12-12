@@ -1,10 +1,14 @@
 import { sprayPath, pipeKind } from "@/lib/designs";
 import { joints } from "@/lib/designGeo";
+import { polyCenter } from "@/lib/designAccuracy";
 
 // The drawing on top of the photo. k = size of one marker unit in image pixels
 // (on screen it's 1/zoom so markers stay the same size; when exporting it scales with the image).
 // focusZone (client page): that zone stands out, the others fade.
-export default function DesignSvg({ data, base, k = 1, selected, draft, draftKind = "lateral", draftSnaps = [], snap = null, interactive = false, editing = false, focusZone = null }) {
+// showDry: dry areas (driveways, walkways…), only in the editor and where they're switched on. dryDraft: one being
+// outlined. warn: ids of heads that spray a dry area (a small orange "!").
+export default function DesignSvg({ data, base, k = 1, selected, draft, draftKind = "lateral", draftSnaps = [], snap = null, interactive = false, editing = false, focusZone = null,
+  showDry = false, dryDraft = null, warn = null }) {
   const zones = Object.fromEntries((data.zones || []).map((z) => [z.id, z]));
   const col = (zid) => (zones[zid] ? zones[zid].color : "#94a3b8");
   const sel = (kind, id) => selected && selected.kind === kind && selected.id === id;
@@ -12,6 +16,13 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
   const dim = (zid) => (focusZone && zid !== focusZone ? 0.18 : 1);
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${base.w} ${base.h}`} width={base.w} height={base.h} className="dz-svg">
+      {showDry && <DryShapes data={data} k={k} selected={selected && selected.kind === "dry" ? selected.id : null} interactive={interactive} />}
+      {dryDraft && dryDraft.length > 0 && (
+        <g style={{ pointerEvents: "none" }} className="dz-drydraft">
+          <polyline points={dryDraft.map((q) => q.join(",")).join(" ")} fill="rgba(148,163,184,.25)" stroke="#e2e8f0" strokeWidth={2.5 * k} strokeDasharray={`${8 * k} ${6 * k}`} />
+          {dryDraft.map((q, i) => <circle key={i} cx={q[0]} cy={q[1]} r={(i === 0 && dryDraft.length >= 3 ? 9 : 5) * k} fill={i === 0 && dryDraft.length >= 3 ? "#f97316" : "#fff"} stroke="#0f172a" strokeWidth={2 * k} />)}
+        </g>
+      )}
       {/* pipes */}
       {(data.pipes || []).map((p) => {
         const main = pipeKind(p) === "main";
@@ -101,6 +112,12 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
             {h.type === "spray" && <circle cx={h.x} cy={h.y} r={2.6 * k} fill={col(h.zone)} />}
             {h.type === "rotor" && <path d={`M ${h.x} ${h.y - 4 * k} L ${h.x + 3.6 * k} ${h.y + 3 * k} L ${h.x - 3.6 * k} ${h.y + 3 * k} Z`} fill={col(h.zone)} />}
             {h.type === "drip" && <rect x={h.x - 2.6 * k} y={h.y - 2.6 * k} width={5.2 * k} height={5.2 * k} fill={col(h.zone)} />}
+            {warn && warn.has(h.id) && (
+              <g className="dz-warn-badge" style={{ pointerEvents: "none" }}>
+                <circle cx={h.x + 9 * k} cy={h.y - 9 * k} r={6.5 * k} fill="#f97316" stroke="#fff" strokeWidth={1.5 * k} />
+                <text x={h.x + 9 * k} y={h.y - 9 * k + 3.6 * k} textAnchor="middle" fontSize={10 * k} fontWeight="900" fill="#fff" fontFamily="system-ui, sans-serif">!</text>
+              </g>
+            )}
           </g>
         );
       })}
@@ -110,6 +127,10 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
         return fixed ? null : <circle key={`v${i}`} cx={q[0]} cy={q[1]} r={7 * k} fill="#fff" stroke="#0f172a" strokeWidth={2.5 * k} className="dz-vertex" />;
       }))}
 
+      {/* the selected dry area's points: drag to move them */}
+      {editing && selected && selected.kind === "dry" && (data.dry || []).filter((a) => a.id === selected.id).map((a) => a.pts.map((q, i) => (
+        <circle key={`dv${i}`} cx={q[0]} cy={q[1]} r={7 * k} fill="#fff" stroke="#0f172a" strokeWidth={2.5 * k} className="dz-vertex" />
+      )))}
       {/* what a tap here would join: highlighted while drawing a pipe or placing a head */}
       {snap && (
         <g style={{ pointerEvents: "none" }} className="dz-snap">
@@ -118,5 +139,37 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
         </g>
       )}
     </svg>
+  );
+}
+
+// Dry areas: grey hatching, a dashed outline and the label in the middle
+export function DryShapes({ data, k = 1, selected = null, interactive = false }) {
+  const list = (data.dry || []).filter((a) => a.pts && a.pts.length >= 3);
+  if (!list.length) return null;
+  const gap = 10 * k;
+  const pid = `dz-hatch-${Math.round(k * 1000)}`; // its own name: the editor and the render can both be on screen
+  return (
+    <g className="dz-dry">
+      <defs>
+        <pattern id={pid} patternUnits="userSpaceOnUse" width={gap} height={gap} patternTransform="rotate(45)">
+          <line x1="0" y1="0" x2="0" y2={gap} stroke="#cbd5e1" strokeWidth={2.2 * k} strokeOpacity="0.75" />
+        </pattern>
+      </defs>
+      {list.map((a) => {
+        const pts = a.pts.map((q) => q.join(",")).join(" ");
+        const [cx, cy] = polyCenter(a.pts);
+        const on = selected === a.id;
+        return (
+          <g key={a.id} data-kind="dry" data-id={a.id} style={interactive ? {} : { pointerEvents: "none" }}>
+            <polygon points={pts} fill="rgba(15,23,42,.35)" />
+            <polygon points={pts} fill={`url(#${pid})`} stroke={on ? "#fff" : "#e2e8f0"} strokeWidth={(on ? 3 : 2) * k} strokeDasharray={`${8 * k} ${5 * k}`} strokeLinejoin="round" />
+            {a.label && (
+              <text x={cx} y={cy + 4.5 * k} textAnchor="middle" fontSize={12.5 * k} fontWeight="800" fill="#fff" stroke="rgba(15,23,42,.85)" strokeWidth={3.5 * k}
+                paintOrder="stroke" fontFamily="system-ui, sans-serif" style={{ pointerEvents: "none" }}>{a.label}</text>
+            )}
+          </g>
+        );
+      })}
+    </g>
   );
 }

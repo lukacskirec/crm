@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   ArrowLeft, Loader2, Hand, Plus, Minus, Maximize, Undo2, ListChecks, Trash2, Copy, X, Image as ImageIcon, Printer,
-  FileText, Spline, Check, Pencil, Sparkles, Share2, Eye, Wrench, Grid3x3, Contrast,
+  FileText, Spline, Check, Pencil, Sparkles, Share2, Eye, Wrench, Grid3x3, Contrast, Ban, AlertTriangle,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
@@ -23,6 +23,7 @@ import EquipmentSheet from "@/components/designs/EquipmentSheet";
 import DeleteDesign from "@/components/designs/DeleteDesign";
 import DesignTourOffer from "@/components/designs/DesignTourOffer";
 import AddToQuote from "@/components/designs/AddToQuote";
+import { DRY_LABELS, overspray, headNumbers, pointInPoly, drawDry, drawHeadNumbers, editMaskPng } from "@/lib/designAccuracy";
 
 const TOOLS = [
   { key: "move", label: "Move", icon: Hand },
@@ -36,6 +37,7 @@ const TOOLS = [
   { key: "controller", label: "Controller (timer)" },
   { key: "backflow", label: "Backflow" },
   { key: "water", label: "Water source" },
+  { key: "dry", label: "Dry area", icon: Ban }, // driveways, walkways, pools…: warns when a head sprays one; the AI keeps them dry
 ];
 const ARCS = [90, 180, 270, 360];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -61,6 +63,7 @@ export default function DesignEditor({ id }) {
   const [selected, setSelected] = useState(null);
   const [draft, setDraft] = useState(null); // pipe being drawn
   const [draftSnaps, setDraftSnaps] = useState([]); // what each draft point is joined to (or null)
+  const [dryDraft, setDryDraft] = useState(null); // dry area being outlined (its points)
   const [snap, setSnap] = useState(null); // highlight: what a tap here would join
   const [pipeKindNow, setPipeKindNow] = useState("lateral"); // main line or lateral, for the pipe being drawn
   const [view, setView] = useState({ s: 1, tx: 0, ty: 0 });
@@ -177,6 +180,12 @@ export default function DesignEditor({ id }) {
     } else if (PART_TYPES[mode]) {
       const p = { id: uid(), type: mode, x: wx, y: wy, zone: mode === "valve" ? zone : null, ...(mode === "valvebox" ? { valves: 1 } : {}) };
       change((d) => ({ ...d, parts: [...d.parts, p] }));
+    } else if (mode === "dry") {
+      // tap around it; a tap on the first point (3+ points) closes it
+      const pts = dryDraft || [];
+      const s = viewRef.current.s;
+      if (pts.length >= 3 && Math.hypot(pts[0][0] - wx, pts[0][1] - wy) <= TAP / s) return finishDry();
+      setDryDraft([...pts, [wx, wy]]);
     } else if (mode === "pipe") {
       // snaps onto a head, part, main line or lateral nearby, and remembers it so the ends stay joined
       const hit = snapAt(wx, wy);
@@ -185,9 +194,21 @@ export default function DesignEditor({ id }) {
     }
   }
 
+  // a dry area: closed and saved; then pick what it is (Driveway, Walkway…)
+  function finishDry() {
+    const pts = dryDraft || [];
+    setDryDraft(mode === "dry" ? [] : null);
+    if (pts.length < 3) return;
+    const a = { id: uid(), label: "Driveway", pts };
+    change((d) => ({ ...d, dry: [...(d.dry || []), a] }));
+    setSelected({ kind: "dry", id: a.id });
+  }
+
   // switching tools keeps a half-drawn pipe (2+ points) instead of throwing it away
   function pickTool(key) {
     if (draft && draft.length >= 2) finishPipe();
+    if (dryDraft && dryDraft.length >= 3) finishDry();
+    setDryDraft(key === "dry" ? [] : null);
     const pipe = key.startsWith("pipe:");
     if (pipe) setPipeKindNow(key.slice(5));
     setMode(pipe ? "pipe" : key);
@@ -233,6 +254,17 @@ export default function DesignEditor({ id }) {
     const s = viewRef.current.s;
     // a point of the selected pipe: drag it to reshape the pipe (joined ends follow what they're joined to)
     const selPipe = selected && selected.kind === "pipe" && canWrite && mode !== "pipe" ? design.data.pipes.find((p) => p.id === selected.id) : null;
+    // a point of the selected dry area: drag to reshape it
+    const selDry = selected && selected.kind === "dry" && canWrite && mode !== "dry" ? (design.data.dry || []).find((a) => a.id === selected.id) : null;
+    if (selDry) {
+      let i = -1;
+      selDry.pts.forEach((q, j) => { const d = Math.hypot(q[0] - wx, q[1] - wy); if (d <= TAP / s && (i < 0 || d < Math.hypot(selDry.pts[i][0] - wx, selDry.pts[i][1] - wy))) i = j; });
+      if (i >= 0) {
+        history.current = [...history.current.slice(-49), design.data];
+        gesture.current = { type: "vertex", list: "dry", id: selDry.id, i, moved: false, sx: e.clientX, sy: e.clientY };
+        return;
+      }
+    }
     if (selPipe) {
       // the nearest movable point within reach (ends joined to something stay put)
       let i = -1;
@@ -249,7 +281,7 @@ export default function DesignEditor({ id }) {
     }
     // a head or part under the finger (finger-sized, whatever the zoom): tap to edit it, drag to move it.
     // With the pipe tool a tap on one joins the pipe to it instead.
-    const nearest = mode === "pipe" ? null : hitTest(design.data, wx, wy, TAP / s, PIPE_TAP / s, { bias: POINT_BIAS / s, kinds: HEAD_TYPES[mode] ? ["head", "part"] : ["head", "part", "pipe"] });
+    const nearest = mode === "pipe" || mode === "dry" ? null : hitTest(design.data, wx, wy, TAP / s, PIPE_TAP / s, { bias: POINT_BIAS / s, kinds: HEAD_TYPES[mode] ? ["head", "part"] : ["head", "part", "pipe"] });
     const thing = nearest && nearest.kind !== "pipe" ? nearest : null;
     if (thing) {
       const target = { kind: thing.kind, id: thing.id };
@@ -261,7 +293,9 @@ export default function DesignEditor({ id }) {
       return;
     }
     // a pipe: tap to edit it, except with a head tool (the head goes on the line) or the pipe tool (joins it)
-    const target = nearest && nearest.kind === "pipe" ? { kind: "pipe", id: nearest.id } : null;
+    // nothing else there: a dry area under the finger (Move tool) can be tapped to edit it
+    const dryHit = !nearest && mode === "move" ? [...(design.data.dry || [])].reverse().find((a) => a.pts && a.pts.length >= 3 && pointInPoly(wx, wy, a.pts)) : null;
+    const target = nearest && nearest.kind === "pipe" ? { kind: "pipe", id: nearest.id } : dryHit ? { kind: "dry", id: dryHit.id } : null;
     if (canWrite && (mode === "pipe" || HEAD_TYPES[mode])) setSnap(snapAt(wx, wy));
     gesture.current = { type: "tap", target, sx: e.clientX, sy: e.clientY, v0: { ...viewRef.current }, moved: false };
   }
@@ -325,7 +359,8 @@ export default function DesignEditor({ id }) {
       const [wx, wy] = toWorld(e.clientX, e.clientY);
       const x = clamp(wx, 0, design.base.w);
       const y = clamp(wy, 0, design.base.h);
-      setDesign((dd) => ({ ...dd, data: resolve({ ...dd.data, pipes: dd.data.pipes.map((p) => (p.id === g.id ? { ...p, pts: p.pts.map((q, j) => (j === g.i ? [x, y] : q)) } : p)) }) }));
+      const key = g.list === "dry" ? "dry" : "pipes";
+      setDesign((dd) => ({ ...dd, data: resolve({ ...dd.data, [key]: (dd.data[key] || []).map((p) => (p.id === g.id ? { ...p, pts: p.pts.map((q, j) => (j === g.i ? [x, y] : q)) } : p)) }) }));
       return;
     }
     if (g.type === "tap") {
@@ -422,13 +457,25 @@ export default function DesignEditor({ id }) {
   // ---------- selected item ----------
   const sel = useMemo(() => {
     if (!design || !selected) return null;
-    const list = selected.kind === "head" ? design.data.heads : selected.kind === "part" ? design.data.parts : design.data.pipes;
+    const list = selected.kind === "head" ? design.data.heads : selected.kind === "part" ? design.data.parts : selected.kind === "dry" ? design.data.dry || [] : design.data.pipes;
     return list.find((x) => x.id === selected.id) || null;
   }, [design, selected]);
-  const listKey = selected ? (selected.kind === "head" ? "heads" : selected.kind === "part" ? "parts" : "pipes") : null;
+  const listKey = selected ? (selected.kind === "head" ? "heads" : selected.kind === "part" ? "parts" : selected.kind === "dry" ? "dry" : "pipes") : null;
   const patchSel = (patch, remember = true) =>
-    change((d) => ({ ...d, [listKey]: d[listKey].map((x) => (x.id === selected.id ? { ...x, ...patch } : x)) }), remember);
-  const deleteSel = () => { change((d) => ({ ...d, [listKey]: d[listKey].filter((x) => x.id !== selected.id) })); setSelected(null); };
+    change((d) => ({ ...d, [listKey]: (d[listKey] || []).map((x) => (x.id === selected.id ? { ...x, ...patch } : x)) }), remember);
+  const deleteSel = () => { change((d) => ({ ...d, [listKey]: (d[listKey] || []).filter((x) => x.id !== selected.id) })); setSelected(null); };
+
+  // heads that spray a dry area (overspray check), and jumping to one from the list
+  const warns = useMemo(() => (design ? overspray(design.data, design.base) : []), [design && design.data, design && design.base]); // eslint-disable-line react-hooks/exhaustive-deps
+  const warnSet = useMemo(() => new Set(warns.map((w) => w.head)), [warns]);
+  const nums = useMemo(() => (design ? headNumbers(design.data) : new Map()), [design && design.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  function jumpToHead(id) {
+    const h = design.data.heads.find((x) => x.id === id);
+    if (!h || !stage.current) return;
+    const r = stage.current.getBoundingClientRect();
+    setView((v) => ({ ...v, tx: r.width / 2 - h.x * v.s, ty: r.height * 0.3 - h.y * v.s }));
+    setSelected({ kind: "head", id });
+  }
   const duplicateSel = () => {
     const { on, ...rest } = sel; // eslint-disable-line no-unused-vars
     const copy = { ...rest, id: uid(), x: (sel.x || 0) + 30, y: (sel.y || 0) + 30 }; // the copy isn't joined to anything
@@ -492,7 +539,7 @@ export default function DesignEditor({ id }) {
   }
 
   // for the AI render: the aerial photo alone, and with the drawing on it (JPEG, at most 1280 px)
-  async function aiImages() {
+  async function aiImages(opts) {
     const base = design.base;
     const scale = Math.min(1, 1280 / Math.max(base.w, base.h));
     const W = Math.round(base.w * scale);
@@ -505,10 +552,15 @@ export default function DesignEditor({ id }) {
     const ctx = canvas.getContext("2d");
     ctx.drawImage(photo, 0, 0, W, H);
     const plain = canvas.toDataURL("image/jpeg", 0.88);
+    // the guide: the plan, dry areas in dashed red and a numbered yellow dot at every head (the AI is told not to draw them)
     const svg = renderToStaticMarkup(<DesignSvg data={design.data} base={base} k={Math.max(base.w, base.h) / 700} />);
     const over = await load("data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg), false);
     ctx.drawImage(over, 0, 0, W, H);
-    return { plain, drawn: canvas.toDataURL("image/jpeg", 0.88) };
+    const rect = { ox: 0, oy: 0, dw: W, dh: H };
+    drawDry(ctx, design.data, rect, base, { color: "#ef4444", labels: false, k: W / 700 });
+    drawHeadNumbers(ctx, design.data, rect, base);
+    const drawn = canvas.toDataURL("image/jpeg", 0.88);
+    return { plain, drawn, ...(opts && opts.mask ? { mask: editMaskPng(design.data, base, W, H) } : {}) };
   }
 
   async function saveImage() {
@@ -601,7 +653,8 @@ export default function DesignEditor({ id }) {
           {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} crossOrigin={imgUrl.startsWith("data:") ? undefined : "anonymous"}
             style={photoFade < 1 ? { opacity: photoFade } : undefined} /> : <div className="dz-noimg" />}
           {gridOn && <DrawGrid base={design.base} k={k} />}
-          <DesignSvg data={design.data} base={design.base} k={k} selected={selected} draft={draft} draftKind={pipeKindNow} draftSnaps={draftSnaps} snap={snap} interactive editing={canWrite} />
+          <DesignSvg data={design.data} base={design.base} k={k} selected={selected} draft={draft} draftKind={pipeKindNow} draftSnaps={draftSnaps} snap={snap} interactive editing={canWrite}
+            showDry dryDraft={dryDraft} warn={warnSet} />
         </div>
         <div className="dz-zoom dz-overlay-ui">
           <button onClick={() => zoomCenter(1.3)} aria-label="Zoom in"><Plus size={18} /></button>
@@ -626,18 +679,39 @@ export default function DesignEditor({ id }) {
             <button className="primary-sm" onClick={finishPipe} disabled={draft.length < 2}><Check size={15} /> Done</button>
           </div>
         )}
+        {dryDraft && (
+          <div className="dz-pipe-bar dz-overlay-ui" data-act="dry-bar">
+            <span>{dryDraft.length === 0 ? "Tap around the driveway, walkway or pool" : dryDraft.length < 3 ? "Tap the next corner" : `${dryDraft.length} points · tap the first point or Done`}</span>
+            <button className="ghost-sm" onClick={() => setDryDraft([])}>Cancel</button>
+            <button className="primary-sm" onClick={finishDry} disabled={dryDraft.length < 3} data-act="dry-done"><Check size={15} /> Done</button>
+          </div>
+        )}
         {/* selected item */}
         {sel && canWrite && (
           <section className="panel dz-props dz-overlay-ui" role="dialog" aria-label="Edit">
             <div className="dz-props-head">
-              <b>{selected.kind === "head" ? HEAD_TYPES[sel.type].label : selected.kind === "part" ? PART_TYPES[sel.type].label : PIPE_KINDS[pipeKind(sel)].label}</b>
+              <b>{selected.kind === "head" ? `${HEAD_TYPES[sel.type].label} ${nums.get(sel.id) || ""}` : selected.kind === "part" ? PART_TYPES[sel.type].label : selected.kind === "dry" ? "Dry area" : PIPE_KINDS[pipeKind(sel)].label}</b>
               {selected.kind === "pipe" && ft(pipeLength(sel.pts)) != null && <span className="muted small">~{ft(pipeLength(sel.pts))} ft</span>}
               <span className="grow" />
-              {selected.kind !== "pipe" && <button className="icon-plain" onClick={duplicateSel} aria-label="Duplicate"><Copy size={17} /></button>}
+              {selected.kind !== "pipe" && selected.kind !== "dry" && <button className="icon-plain" onClick={duplicateSel} aria-label="Duplicate"><Copy size={17} /></button>}
               <button className="icon-plain del" onClick={deleteSel} aria-label="Delete"><Trash2 size={17} /></button>
               <button className="icon-plain" onClick={() => setSelected(null)} aria-label="Close"><X size={18} /></button>
             </div>
             {joinNote && <p className="muted small dz-joined">{joinNote}</p>}
+            {selected.kind === "head" && warns.filter((w) => w.head === sel.id).map((w) => (
+              <p key={w.area} className="dz-warn-line" data-act="head-warn"><AlertTriangle size={14} /> Sprays the {w.label}: {w.amount}. Turn it, narrow the arc or shorten the throw.</p>
+            ))}
+            {selected.kind === "dry" && (
+              <>
+                <div className="dz-row">
+                  <span>What is it?</span>
+                  <div className="dz-arcs dz-drylabels">
+                    {DRY_LABELS.map((l) => <button key={l} className={sel.label === l ? "on" : ""} onClick={() => patchSel({ label: l })} data-act={`dry-${l.toLowerCase()}`}>{l}</button>)}
+                  </div>
+                </div>
+                <p className="muted small dz-joined">Nothing should spray here. Drag the white dots to reshape it. Only you see it: it&rsquo;s not on the plan sheet or the client&rsquo;s page unless you switch on &ldquo;Dry areas&rdquo; there.</p>
+              </>
+            )}
             {selected.kind === "head" && (
               <div className="dz-row">
                 <span>Head type</span>
@@ -731,9 +805,18 @@ export default function DesignEditor({ id }) {
             {mode === "move" ? "Drag heads to move them. Tap a head, part or pipe to change it. One finger moves the picture, two fingers zoom."
               : mode === "pipe" ? (pipeKindNow === "main" ? "Tap from the water source along the main line to the valve box, then Done. Taps on a head, part or line join to it."
                 : "Start on the main line, a valve box or another lateral, tap along to the heads, then Done. Taps on a line, head or valve box join to it (green dot).")
+              : mode === "dry" ? "Tap around a driveway, walkway, patio or pool to mark it dry, then tap the first point or Done. Heads that spray it get an orange warning."
               : HEAD_TYPES[mode] ? `Tap the lawn to add a ${HEAD_TYPES[mode].label.toLowerCase()} in ${curZone ? curZone.name : "this zone"}, or tap a line to put it right on the line. Tap a head to change it.`
               : `Tap the picture to add a ${PART_TYPES[mode].label.toLowerCase()}. Tap one that's there to change it.`}
           </p>
+          {warns.length > 0 && (
+            <div className="dz-warns" data-tour="dz-warns" role="list" aria-label="Heads spraying dry areas">
+              <b><AlertTriangle size={15} /> {warns.length === 1 ? "1 head sprays a dry area" : `${warns.length} warnings: heads spraying dry areas`}</b>
+              {warns.map((w) => (
+                <button key={`${w.head}-${w.area}`} role="listitem" onClick={() => jumpToHead(w.head)} data-act="warn">{w.text}</button>
+              ))}
+            </div>
+          )}
         </div>
       ) : (
         <p className="muted small">View only. Owners, managers and sales reps can edit designs.</p>

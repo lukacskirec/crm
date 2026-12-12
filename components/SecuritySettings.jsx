@@ -11,7 +11,7 @@ import { LOCK_MODES, lockMode, setLockMode, lockReady, lockRequired, passkeysSup
 export default function SecuritySettings({ account }) {
   const [ready, setReady] = useState(null);
   const [required, setRequired] = useState(false);
-  const [mode, setMode] = useState("always");
+  const [mode, setMode] = useState("1h");
   const [canFace, setCanFace] = useState(false);
   const [devices, setDevices] = useState([]);
   const [here, setHere] = useState(null);

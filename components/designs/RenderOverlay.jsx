@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { sprayPath } from "@/lib/designs";
 import { labelLayout } from "@/lib/designSheet";
-import { DryShapes } from "@/components/DesignSvg";
+import { DryShapes, LawnShapes } from "@/components/DesignSvg";
 
 // The AI render with the app's own labels and spray coverage on top. Positions are picture pixels of the design's
 // base photo, stretched to the render (the AI keeps the same framing). Labels are HTML so the text never stretches;
@@ -51,6 +51,7 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
       <img src={src} alt={alt} draggable={false} />
       {(coverage || dry || laid.length > 0) && (
         <svg className="ro-svg" viewBox={`0 0 ${base.w} ${base.h}`} preserveAspectRatio="none" aria-hidden="true">
+          {dry && <LawnShapes data={data} k={Math.max(base.w, base.h) / 320} />}
           {dry && <DryShapes data={data} k={Math.max(base.w, base.h) / 320} />}
           {coverage && (data.heads || []).map((h) => (h.type === "drip"
             ? <circle key={h.id} cx={h.x} cy={h.y} r={h.r} fill={col(h.zone)} fillOpacity={0.3} stroke={col(h.zone)} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />

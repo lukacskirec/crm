@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info, Download, UserCheck, FileImage, Tag, Droplets, Minus, FileText, Ban, Scissors } from "lucide-react";
+import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info, Download, UserCheck, FileImage, Tag, Droplets, Minus, FileText, Ban, Scissors, Wand2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { renderPrompt, renderAspect, renderUrls } from "@/lib/designs";
 import { setupMsg } from "@/lib/dbUpdates";
@@ -27,7 +27,8 @@ async function fnError(error) {
 // account, client/address: for saving and the plan sheet. onData(fn) changes the design's data (label spots,
 // Labels/Coverage switches). onSheet(path) = a picture was saved for the client.
 // minimized: shown as a small chip at the bottom (onMinimize(true/false)); a render keeps going while minimized.
-export default function RenderPanel({ account, design, client, address, images, onChosen, onData, onSheet, onClose, minimized = false, onMinimize = () => {} }) {
+export default function RenderPanel({ account, design, client, address, images, onChosen, onData, onSheet, onClose, minimized = false, onMinimize = () => {}, onFindAreas = null }) {
+  const [offerFind, setOfferFind] = useState(false); // "Find the driveway and lawn first?"
   const [status, setStatus] = useState(null); // { configured, used, limit }
   const [list, setList] = useState(null);
   const [urls, setUrls] = useState({});
@@ -49,7 +50,7 @@ export default function RenderPanel({ account, design, client, address, images, 
   const tick = useRef(null);
   const { settings } = useShell() || {};
   const keepInside = !settings || settings.designKeepInside !== false; // Settings → Design Studio (on unless turned off)
-  const hasDry = ((design.data && design.data.dry) || []).length > 0;
+  const hasDry = ((design.data && design.data.dry) || []).length > 0 || ((design.data && design.data.lawn) || []).length > 0; // any areas
   const opts = { labels: true, coverage: true, dry: false, ...((design.data && design.data.renderOpts) || {}) };
   const setOpt = (k) => onData((d) => ({ ...d, renderOpts: { ...opts, [k]: !opts[k] } }));
   const moveLabel = (id, xy) => onData((d) => ({ ...d, labels: { ...(d.labels || {}), [id]: xy } }));
@@ -67,12 +68,22 @@ export default function RenderPanel({ account, design, client, address, images, 
     supabase.functions.invoke("design-render", { body: { action: "status" } }).then(({ data, error }) => {
       if (error) { setStatus({ configured: false, used: 0, limit: 30, unreachable: true }); return; }
       setStatus(data);
-      if (data && data.default) setProvider(data.default);
+      let saved = "";
+      try { saved = localStorage.getItem("design_ai_provider") || ""; } catch { /* private mode */ }
+      if (data && (data.providers || []).includes(saved)) setProvider(saved);
+      else if (data && data.default) setProvider(data.default);
     });
     return () => clearInterval(tick.current);
   }, [load]);
 
-  async function render() {
+  // first render of a design with no dry or lawn areas: offer to find them first (once; "Render without" is remembered)
+  function render() {
+    const d = design.data || {};
+    if (onFindAreas && !(d.dry || []).length && !(d.lawn || []).length && !d.skipFindOffer) { setOfferFind(true); return; }
+    renderNow();
+  }
+  async function renderNow() {
+    setOfferFind(false);
     setErr(""); setSetup(false); setBusy("render"); setSecs(0);
     clearInterval(tick.current);
     tick.current = setInterval(() => setSecs((s) => s + 1), 1000);
@@ -233,11 +244,24 @@ export default function RenderPanel({ account, design, client, address, images, 
           <div className="dr-which" role="radiogroup" aria-label="Which AI makes the picture">
             <span className="muted small">Make it with</span>
             {status.providers.map((p) => (
-              <button key={p} role="radio" aria-checked={provider === p} className={provider === p ? "on" : ""} onClick={() => setProvider(p)}>{PROVIDER_LABEL[p] || p}</button>
+              <button key={p} role="radio" aria-checked={provider === p} className={provider === p ? "on" : ""} onClick={() => { setProvider(p); try { localStorage.setItem("design_ai_provider", p); } catch { /* private mode */ } }}>{PROVIDER_LABEL[p] || p}</button>
             ))}
           </div>
         )}
 
+        {offerFind && busy !== "render" && (
+          <div className="dr-offer" role="group" aria-label="Find the driveway and lawn first" data-act="find-offer">
+            <Wand2 size={20} />
+            <div>
+              <b>Find the driveway and lawn first?</b>
+              <p className="small">It helps the AI keep water off hard surfaces. Takes about 10 seconds, then you check the outlines.</p>
+              <div className="dr-acts">
+                <button className="primary-sm" onClick={() => { setOfferFind(false); onFindAreas(); }} data-act="offer-find"><Wand2 size={15} /> Find them</button>
+                <button className="ghost-sm" onClick={() => { onData((dd) => ({ ...dd, skipFindOffer: true })); renderNow(); }} data-act="offer-skip">Render without</button>
+              </div>
+            </div>
+          </div>
+        )}
         {busy === "render" ? (
           <div className="dr-progress">
             <Loader2 size={30} className="spin" />
@@ -253,7 +277,7 @@ export default function RenderPanel({ account, design, client, address, images, 
             <div className="dr-toggles" role="group" aria-label="Show on the picture">
               <button className={opts.labels ? "on" : ""} aria-pressed={opts.labels} onClick={() => setOpt("labels")} data-act="labels"><Tag size={14} /> Labels</button>
               <button className={opts.coverage ? "on" : ""} aria-pressed={opts.coverage} onClick={() => setOpt("coverage")} data-act="coverage"><Droplets size={14} /> Coverage</button>
-              {hasDry && <button className={opts.dry ? "on" : ""} aria-pressed={opts.dry} onClick={() => setOpt("dry")} data-act="show-dry"><Ban size={14} /> Dry areas</button>}
+              {hasDry && <button className={opts.dry ? "on" : ""} aria-pressed={opts.dry} onClick={() => setOpt("dry")} data-act="show-dry"><Ban size={14} /> Areas</button>}
               {opts.labels && <span className="muted small">Drag a label to move it.</span>}
             </div>
             <ZoneLegend data={design.data} />
@@ -278,6 +302,9 @@ export default function RenderPanel({ account, design, client, address, images, 
         ) : list === null ? <Loader2 className="spin" /> : (
           <div className="dr-empty">
             <p className="small">Draw the heads, pipes and parts first. The AI follows your drawing and keeps the house as it is in the photo.</p>
+            {onFindAreas && (
+              <button className="ghost-sm dr-find" onClick={onFindAreas} disabled={!!busy || notReady} data-act="panel-find"><Wand2 size={15} /> Find driveway &amp; lawn</button>
+            )}
             <button className="primary" onClick={render} disabled={!!busy || notReady || left === 0 || !(design.data.heads || []).length}>
               <Sparkles size={18} /> {(design.data.heads || []).length ? "Make the AI render" : "Add some heads first"}
             </button>

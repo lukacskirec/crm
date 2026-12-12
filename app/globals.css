@@ -5129,3 +5129,21 @@ html[data-themed] .atq-list button, html[data-themed] .ql-pick button, html[data
 .dz-drylabels { flex-wrap: wrap; }
 .dr-kept { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; font-weight: 600; }
 html[data-themed] .dz-warns > b, html[data-themed] .dz-warn-line { color: #fb923c; }
+
+/* Design studio: Find driveway & lawn, lawn coverage */
+.dz-find-btn { border-style: dashed !important; }
+.dz-find-chip { position: absolute; left: 50%; top: 58px; transform: translateX(-50%); z-index: 6; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: rgba(15, 23, 42, .9); color: #fff; font-size: 14px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.35); white-space: nowrap; }
+.dz-find .dz-props-head b { display: inline-flex; align-items: center; gap: 6px; }
+.dz-found { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.dz-found-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 4px 4px 10px; border-radius: 999px; font-size: 13px; font-weight: 600; background: rgba(148, 163, 184, .18); border: 1px solid rgba(251, 191, 36, .6); }
+.dz-found-chip.lawn { background: rgba(74, 222, 128, .14); }
+.dz-found-chip button { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(255,255,255,.1); color: inherit; cursor: pointer; }
+.dz-find-err { margin: 8px 0 0; }
+.dz-cover { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: rgba(74, 222, 128, .08); border: 1px solid rgba(74, 222, 128, .35); }
+.dz-cover > b { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
+.dz-cover > b.good { color: #4ade80; }
+.dz-cover > button { flex-basis: 100%; text-align: left; font: inherit; font-size: 14px; color: var(--text); background: rgba(255,255,255,.06); border: 1px solid var(--border); border-radius: 10px; padding: 9px 11px; min-height: 40px; cursor: pointer; }
+.dr-offer { display: flex; gap: 12px; align-items: flex-start; margin: 10px 0; padding: 12px 14px; border-radius: 14px; background: rgba(251, 191, 36, .1); border: 1px solid rgba(251, 191, 36, .45); }
+.dr-offer > svg { flex: none; margin-top: 2px; color: #fbbf24; }
+.dr-offer p { margin: 4px 0 8px; }
+.dr-find { margin-bottom: 10px; }

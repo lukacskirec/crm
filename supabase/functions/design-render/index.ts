@@ -14,6 +14,10 @@
 //   { action: "render", design_id, plain, drawn, prompt, aspect, provider?, mask? }  -> { render: { id, path, url, model } }
 //      plain / drawn: base64 JPEGs (the aerial photo alone, and the guide: the photo with the layout and numbered heads)
 //      mask: optional base64 PNG the size of `plain`, see-through where the AI may paint (used with OpenAI)
+//   { action: "find_areas", design_id, plain, provider? }   -> { text, model }
+//      asks the AI to outline the driveway, road, walkways, patio, pool, deck and lawn on the photo. `text` is the AI's
+//      JSON reply as it came back (the app reads and checks it). Counts toward the daily limit (database update 061).
+//      Optional secrets: GEMINI_VISION_MODEL (default "gemini-2.5-flash"), OPENAI_VISION_MODEL (default "gpt-4.1-mini")
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
@@ -111,6 +115,70 @@ async function openai(prompt: string, plain: string, drawn: string, aspect: stri
   }
 }
 
+// ---------- outlining the property (Find driveway & lawn) ----------
+const AREAS_PROMPT = [
+  "This is an aerial (top-down) photo of a house lot, for planning a lawn sprinkler system.",
+  "Outline these areas as polygons:",
+  "- Hard surfaces that must stay dry: driveway, road (the street), sidewalk, walkway (paths, stepping stones), patio, pool (the water and the pool deck around it), deck.",
+  "- Lawn: the grass areas that would be watered (front lawn, back lawn, side strips). Roughly is fine.",
+  "Don't outline roofs, buildings, trees, garden beds or cars. Leave out anything you can't see clearly (for example hidden under trees) and anything very small.",
+  "Each polygon: 4 to 20 points around its edge, in order. Coordinates are 0 to 1000 across the picture's width (x, left to right) and height (y, top to bottom).",
+  "Reply with JSON only, exactly this shape:",
+  '{"areas":[{"label":"driveway","name":"Driveway","points":[{"x":512,"y":40},{"x":600,"y":40},{"x":600,"y":380},{"x":512,"y":380}]}]}',
+  "label is one of: driveway, road, sidewalk, walkway, patio, pool, deck, lawn. name is a short description such as \"Front lawn\" or \"Side walkway\".",
+].join("\n");
+
+async function geminiAreas(plain: string) {
+  const key = Deno.env.get("GEMINI_API_KEY") || "";
+  const model = Deno.env.get("GEMINI_VISION_MODEL") || "gemini-2.5-flash";
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 60_000);
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST", signal: ctl.signal,
+      headers: { "x-goog-api-key": key, "content-type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: AREAS_PROMPT }, { inline_data: { mime_type: "image/jpeg", data: plain } }] }],
+        generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
+      }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(r.status === 429 ? "The AI is busy or your Google AI limit was reached. Try again in a minute." : (data && data.error && data.error.message) || `AI error ${r.status}`);
+    const parts = (((data.candidates || [])[0] || {}).content || {}).parts || [];
+    const text = parts.map((p: Record<string, any>) => p.text || "").join("");
+    if (!text) throw new Error("The AI didn't send the outlines back. Try again.");
+    return { text, model };
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw new Error("The AI took too long. Try again.");
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+
+async function openaiAreas(plain: string) {
+  const key = Deno.env.get("OPENAI_API_KEY") || "";
+  const model = Deno.env.get("OPENAI_VISION_MODEL") || "gpt-4.1-mini";
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 60_000);
+  try {
+    const r = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST", signal: ctl.signal,
+      headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
+      body: JSON.stringify({
+        model, temperature: 0.2, response_format: { type: "json_object" },
+        messages: [{ role: "user", content: [{ type: "text", text: AREAS_PROMPT }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${plain}` } }] }],
+      }),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(r.status === 429 ? "The AI is busy or your OpenAI limit was reached. Try again in a minute." : (data && data.error && data.error.message) || `AI error ${r.status}`);
+    const text = (((data.choices || [])[0] || {}).message || {}).content || "";
+    if (!text) throw new Error("The AI didn't send the outlines back. Try again.");
+    return { text, model };
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw new Error("The AI took too long. Try again.");
+    throw e;
+  } finally { clearTimeout(timer); }
+}
+
 const PROVIDERS = { gemini: "GEMINI_API_KEY", openai: "OPENAI_API_KEY" } as const;
 type Provider = keyof typeof PROVIDERS;
 
@@ -138,13 +206,27 @@ Deno.serve(async (req) => {
 
   if (input.action === "status") return json({ configured, providers, default: defaultProvider, used: Number(used) || 0, limit });
   if (!configured) return json({ error: "AI render isn't set up yet. See docs/DESIGN_AI_SETUP.md.", code: "setup" }, 503);
-  if (input.action !== "render") return json({ error: "Unknown action" }, 400);
+  if (input.action !== "render" && input.action !== "find_areas") return json({ error: "Unknown action" }, 400);
   if (!["owner", "manager", "rep"].includes(me.role)) return json({ error: "Only owners, managers and sales reps can make AI renders." }, 403);
   if ((Number(used) || 0) >= limit) return json({ error: `You've made ${limit} AI renders in the last 24 hours. That's the daily limit, so try again tomorrow.`, code: "limit" }, 429);
 
   const designId = String(input.design_id || "");
   const { data: design } = await sb.from("designs").select("id, company_id").eq("id", designId).maybeSingle();
   if (!design || design.company_id !== me.company_id) return json({ error: "Couldn't find that design." }, 404);
+
+  // Find driveway & lawn: the AI outlines the property; the app reads the reply
+  if (input.action === "find_areas") {
+    const photo = strip(input.plain);
+    if (!photo || photo.length > MAX_IMAGE_B64) return json({ error: "The photo didn't come through. Try again." }, 400);
+    const asked = String(input.provider || "") as Provider;
+    const which = providers.includes(asked) ? asked : defaultProvider!;
+    let res;
+    try { res = which === "openai" ? await openaiAreas(photo) : await geminiAreas(photo); }
+    catch (e) { return json({ error: (e as Error).message }, 502); }
+    // counts toward the daily limit (if database update 061 hasn't been run, it just isn't counted)
+    await sb.from("design_ai_uses").insert({ company_id: me.company_id, design_id: design.id, kind: "find_areas", model: res.model, created_by: u.user.id });
+    return json({ text: res.text.slice(0, 60000), model: res.model });
+  }
 
   const plain = strip(input.plain);
   const drawn = strip(input.drawn);

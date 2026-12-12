@@ -8,7 +8,7 @@ import { polyCenter } from "@/lib/designAccuracy";
 // showDry: dry areas (driveways, walkways…), only in the editor and where they're switched on. dryDraft: one being
 // outlined. warn: ids of heads that spray a dry area (a small orange "!").
 export default function DesignSvg({ data, base, k = 1, selected, draft, draftKind = "lateral", draftSnaps = [], snap = null, interactive = false, editing = false, focusZone = null,
-  showDry = false, dryDraft = null, warn = null }) {
+  showDry = false, dryDraft = null, warn = null, preview = null, spot = null }) {
   const zones = Object.fromEntries((data.zones || []).map((z) => [z.id, z]));
   const col = (zid) => (zones[zid] ? zones[zid].color : "#94a3b8");
   const sel = (kind, id) => selected && selected.kind === kind && selected.id === id;
@@ -16,7 +16,15 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
   const dim = (zid) => (focusZone && zid !== focusZone ? 0.18 : 1);
   return (
     <svg xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${base.w} ${base.h}`} width={base.w} height={base.h} className="dz-svg">
+      {showDry && <LawnShapes data={data} k={k} selected={selected && selected.kind === "lawn" ? selected.id : null} interactive={interactive} />}
       {showDry && <DryShapes data={data} k={k} selected={selected && selected.kind === "dry" ? selected.id : null} interactive={interactive} />}
+      {/* what Find driveway & lawn found, before Keep */}
+      {preview && (
+        <g className="dz-preview" style={{ pointerEvents: "none" }}>
+          <LawnShapes data={{ lawn: preview.lawn }} k={k} preview />
+          <DryShapes data={{ dry: preview.dry }} k={k} preview />
+        </g>
+      )}
       {dryDraft && dryDraft.length > 0 && (
         <g style={{ pointerEvents: "none" }} className="dz-drydraft">
           <polyline points={dryDraft.map((q) => q.join(",")).join(" ")} fill="rgba(148,163,184,.25)" stroke="#e2e8f0" strokeWidth={2.5 * k} strokeDasharray={`${8 * k} ${6 * k}`} />
@@ -127,10 +135,17 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
         return fixed ? null : <circle key={`v${i}`} cx={q[0]} cy={q[1]} r={7 * k} fill="#fff" stroke="#0f172a" strokeWidth={2.5 * k} className="dz-vertex" />;
       }))}
 
-      {/* the selected dry area's points: drag to move them */}
-      {editing && selected && selected.kind === "dry" && (data.dry || []).filter((a) => a.id === selected.id).map((a) => a.pts.map((q, i) => (
+      {/* the selected dry or lawn area's points: drag to move them */}
+      {editing && selected && (selected.kind === "dry" || selected.kind === "lawn") && (data[selected.kind] || []).filter((a) => a.id === selected.id).map((a) => a.pts.map((q, i) => (
         <circle key={`dv${i}`} cx={q[0]} cy={q[1]} r={7 * k} fill="#fff" stroke="#0f172a" strokeWidth={2.5 * k} className="dz-vertex" />
       )))}
+      {/* a dry spot jumped to from the coverage list */}
+      {spot && (
+        <g style={{ pointerEvents: "none" }} className="dz-spot">
+          <circle cx={spot.x} cy={spot.y} r={26 * k} fill="rgba(249,115,22,.18)" stroke="#f97316" strokeWidth={3 * k} strokeDasharray={`${6 * k} ${4 * k}`} />
+          <circle cx={spot.x} cy={spot.y} r={4 * k} fill="#f97316" />
+        </g>
+      )}
       {/* what a tap here would join: highlighted while drawing a pipe or placing a head */}
       {snap && (
         <g style={{ pointerEvents: "none" }} className="dz-snap">
@@ -143,11 +158,11 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
 }
 
 // Dry areas: grey hatching, a dashed outline and the label in the middle
-export function DryShapes({ data, k = 1, selected = null, interactive = false }) {
+export function DryShapes({ data, k = 1, selected = null, interactive = false, preview = false }) {
   const list = (data.dry || []).filter((a) => a.pts && a.pts.length >= 3);
   if (!list.length) return null;
   const gap = 10 * k;
-  const pid = `dz-hatch-${Math.round(k * 1000)}`; // its own name: the editor and the render can both be on screen
+  const pid = `dz-hatch-${Math.round(k * 1000)}${preview ? "p" : ""}`; // its own name: the editor and the render can both be on screen
   return (
     <g className="dz-dry">
       <defs>
@@ -162,9 +177,34 @@ export function DryShapes({ data, k = 1, selected = null, interactive = false })
         return (
           <g key={a.id} data-kind="dry" data-id={a.id} style={interactive ? {} : { pointerEvents: "none" }}>
             <polygon points={pts} fill="rgba(15,23,42,.35)" />
-            <polygon points={pts} fill={`url(#${pid})`} stroke={on ? "#fff" : "#e2e8f0"} strokeWidth={(on ? 3 : 2) * k} strokeDasharray={`${8 * k} ${5 * k}`} strokeLinejoin="round" />
+            <polygon points={pts} fill={`url(#${pid})`} stroke={preview ? "#fbbf24" : on ? "#fff" : "#e2e8f0"} strokeWidth={(on ? 3 : 2) * k} strokeDasharray={`${8 * k} ${5 * k}`} strokeLinejoin="round" />
             {a.label && (
               <text x={cx} y={cy + 4.5 * k} textAnchor="middle" fontSize={12.5 * k} fontWeight="800" fill="#fff" stroke="rgba(15,23,42,.85)" strokeWidth={3.5 * k}
+                paintOrder="stroke" fontFamily="system-ui, sans-serif" style={{ pointerEvents: "none" }}>{a.label}</text>
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+// Lawn areas: a light green fill and a dotted green outline, with the name in the middle
+export function LawnShapes({ data, k = 1, selected = null, interactive = false, preview = false }) {
+  const list = (data.lawn || []).filter((a) => a.pts && a.pts.length >= 3);
+  if (!list.length) return null;
+  return (
+    <g className="dz-lawn">
+      {list.map((a) => {
+        const pts = a.pts.map((q) => q.join(",")).join(" ");
+        const [cx, cy] = polyCenter(a.pts);
+        const on = selected === a.id;
+        return (
+          <g key={a.id} data-kind="lawn" data-id={a.id} style={interactive ? {} : { pointerEvents: "none" }}>
+            <polygon points={pts} fill={preview ? "rgba(251,191,36,.12)" : "rgba(74,222,128,.12)"} stroke={preview ? "#fbbf24" : on ? "#fff" : "#4ade80"}
+              strokeWidth={(on ? 4 : 3.2) * k} strokeDasharray={`${0.1 * k} ${7 * k}`} strokeLinecap="round" strokeLinejoin="round" />
+            {a.label && (
+              <text x={cx} y={cy + 4.5 * k} textAnchor="middle" fontSize={12 * k} fontWeight="800" fill="#dcfce7" stroke="rgba(15,23,42,.85)" strokeWidth={3.5 * k}
                 paintOrder="stroke" fontFamily="system-ui, sans-serif" style={{ pointerEvents: "none" }}>{a.label}</text>
             )}
           </g>

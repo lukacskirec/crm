@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Loader2, X, Check, LocateFixed } from "lucide-react";
+import { Loader2, X, Check, LocateFixed, CalendarDays, Leaf } from "lucide-react";
 import { ESRI_TILES, ESRI_ATTRIBUTION, ESRI_MAX_ZOOM } from "@/lib/aerial";
+import { photoDates, waybackTiles } from "@/lib/wayback";
 
 const TOKEN = process.env.NEXT_PUBLIC_MAPBOX_TOKEN || "";
 const START_FT = 250; // starts wide enough for a whole lot; pinch in or out from there
@@ -22,13 +23,17 @@ export default function SatelliteFramer({ at, onUse, onClose }) {
   const [widthFt, setWidthFt] = useState(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  // older photos (Esri Wayback): null while looking, [] when there are none (or it can't be reached: button hidden)
+  const [dates, setDates] = useState(null);
+  const [photo, setPhoto] = useState(null); // the picked older photo, null = the current one
+  const [datesOpen, setDatesOpen] = useState(false);
 
   const view = () => {
     const map = mapRef.current;
     if (!map || !frame.current) return null;
     const size = frame.current.getBoundingClientRect().width;
     const c = map.getCenter();
-    return { lng: c.lng, lat: c.lat, widthM: size * mPerCssPx(c.lat, map.getZoom()) };
+    return { lng: c.lng, lat: c.lat, widthM: size * mPerCssPx(c.lat, map.getZoom()), ...(photo ? { release: photo.release, taken: photo.taken } : {}) };
   };
 
   useEffect(() => {
@@ -61,6 +66,7 @@ export default function SatelliteFramer({ at, onUse, onClose }) {
         setErr("Couldn't load the map. Check your signal and try again.");
       }
     })();
+    photoDates(at.lng, at.lat).then((l) => { if (!dead) setDates(l.length > 1 ? l : []); }).catch(() => { if (!dead) setDates([]); });
     return () => { dead = true; if (map) map.remove(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -70,6 +76,17 @@ export default function SatelliteFramer({ at, onUse, onClose }) {
     if (!v) return;
     setBusy(true); setErr("");
     try { await onUse(v); } catch (x) { setErr(x.message || "Couldn't make the design."); setBusy(false); }
+  }
+
+  // switch the map to another photo straight away
+  function usePhoto(p) {
+    setPhoto(p); setDatesOpen(false);
+    const map = mapRef.current;
+    if (!map) return;
+    const tiles = [p ? waybackTiles(p.release) : ESRI_TILES];
+    const src = map.getSource("imagery");
+    if (src && src.setTiles) src.setTiles(tiles);
+    else if (src) { map.removeLayer("imagery"); map.removeSource("imagery"); map.addSource("imagery", { type: "raster", tiles, tileSize: 256, maxzoom: ESRI_MAX_ZOOM }); map.addLayer({ id: "imagery", type: "raster", source: "imagery" }); }
   }
 
   const recenter = () => mapRef.current && mapRef.current.easeTo({ center: [at.lng, at.lat] });
@@ -86,10 +103,31 @@ export default function SatelliteFramer({ at, onUse, onClose }) {
       </div>
       <div className="sf-bottom">
         {err && <p className="auth-msg">{err}</p>}
+        {dates && dates.length > 0 && (
+          <div className="sf-dates-wrap">
+            {datesOpen && (
+              <div className="sf-dates glass" role="listbox" aria-label="Photo date">
+                <button role="option" aria-selected={!photo} className={!photo ? "on" : ""} onClick={() => usePhoto(null)} data-act="photo-current">
+                  <b>Current photo</b>{dates[0] && dates[0].taken ? <em>{dates[0].label}</em> : null}
+                </button>
+                {dates.slice(1).map((d) => (
+                  <button key={d.release} role="option" aria-selected={photo && photo.release === d.release} className={photo && photo.release === d.release ? "on" : ""} onClick={() => usePhoto(d)} data-act="photo-date">
+                    <b>{d.label}</b>
+                    {d.leavesOff && <span className="sf-leaf"><Leaf size={12} /> Leaves off: better under trees</span>}
+                    {d.res ? <em>{Math.round(d.res * 100)} cm</em> : null}
+                  </button>
+                ))}
+              </div>
+            )}
+            <button type="button" className="sf-date-btn glass" onClick={() => setDatesOpen((o) => !o)} aria-expanded={datesOpen} data-act="photo-dates">
+              <CalendarDays size={16} /> Photo: {photo ? photo.label : "current"}{photo && photo.leavesOff ? " · leaves off" : ""}
+            </button>
+          </div>
+        )}
         <button type="button" className="primary sf-use" onClick={use} disabled={!ready || busy}>
           {busy || !ready ? <Loader2 size={18} className="spin" /> : <Check size={18} />} {busy ? "Saving the photo…" : "Use this view"}
         </button>
-        <span className="sf-attr">{ESRI_ATTRIBUTION}</span>
+        <span className="sf-attr">{ESRI_ATTRIBUTION}{photo ? ` · Photo: ${photo.label}` : ""}</span>
       </div>
     </div>,
     document.body,

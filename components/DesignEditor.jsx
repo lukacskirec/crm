@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   ArrowLeft, Loader2, Hand, Plus, Minus, Maximize, Undo2, ListChecks, Trash2, Copy, X, Image as ImageIcon, Printer,
-  FileText, Spline, Check, Pencil, Sparkles, Share2, Eye, Wrench, Grid3x3, Contrast, Ban, AlertTriangle, Sprout, Wand2, PenLine, Fence as FenceIcon, Flower2, Home,
+  FileText, Spline, Check, Pencil, Sparkles, Share2, Eye, Wrench, Grid3x3, Contrast, Ban, AlertTriangle, Sprout, Wand2, PenLine, Fence as FenceIcon, Flower2, Home, ChevronDown, ChevronUp,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
@@ -73,6 +73,8 @@ export default function DesignEditor({ id }) {
   useEffect(() => { try { const k = localStorage.getItem("design_outline_kind"); if (k && OUTLINE_KINDS.some((x) => x.key === k)) setOutlineKindRaw(k); } catch { /* private mode */ } }, []);
   const setOutlineKind = (k) => { setOutlineKindRaw(k); try { localStorage.setItem("design_outline_kind", k); } catch { /* private mode */ } };
   const isFence = outlineKind === "Fence";
+  const [peek, setPeek] = useState(null); // the slider being dragged: the panel goes see-through except that slider
+  const [panelMin, setPanelMin] = useState(false); // edit panel shrunk to its title bar (kept while you edit)
   const [find, setFind] = useState(null); // Find driveway & lawn: { busy } | { dry, lawn } (preview) | { error }
   const [spot, setSpot] = useState(null); // a dry spot jumped to from the coverage list
   const [snap, setSnap] = useState(null); // highlight: what a tap here would join
@@ -454,7 +456,9 @@ export default function DesignEditor({ id }) {
     return () => el.removeEventListener("wheel", stop);
   }, [design]);
 
-  // the panel opened over what was tapped (it's docked over the picture): slide the picture so it stays in view
+  // the panel opened over what was tapped (it's docked over the picture): slide the picture so the item, and a head's
+  // whole spray if it fits, sits in the part of the picture the panel doesn't cover (beside it on a computer, above it
+  // on a phone)
   useEffect(() => {
     if (!selected || !design || !stage.current) return;
     const t = setTimeout(() => {
@@ -468,15 +472,35 @@ export default function DesignEditor({ id }) {
       const sr = stage.current.getBoundingClientRect();
       const pr = panel.getBoundingClientRect();
       const v = viewRef.current;
+      const side = pr.width < sr.width * 0.6 && pr.height > sr.height * 0.35; // docked down the left side
+      const zoomCol = stage.current.querySelector(".dz-zoom");
+      const zr = zoomCol ? zoomCol.getBoundingClientRect() : null;
+      const free = {
+        left: side ? pr.right + 12 : sr.left + 12,
+        right: (zr && zr.left > sr.left + sr.width / 2 ? zr.left : sr.right) - 12,
+        top: sr.top + 56,
+        bottom: side ? sr.bottom - 12 : pr.top - 12,
+      };
+      if (free.right - free.left < 60 || free.bottom - free.top < 60) return;
+      const r = item && item.r && selected.kind === "head" ? item.r * v.s : 14;
       const sx = sr.left + v.tx + pt[0] * v.s, sy = sr.top + v.ty + pt[1] * v.s;
-      const under = sx > pr.left - 24 && sx < pr.right + 24 && sy > pr.top - 36;
-      if (!under) return;
-      const target = Math.max(sr.top + 40, pr.top - 70); // just above the panel
-      setView((cur) => ({ ...cur, ty: cur.ty - (sy - target) }));
+      // move as little as needed to get the spray inside; if it's bigger than the free part, centre the head there
+      const fit = (c, lo, hi) => (hi - lo < 2 * r ? (lo + hi) / 2 - c : c - r < lo ? lo + r - c : c + r > hi ? hi - r - c : 0);
+      const dx = fit(sx, free.left, free.right), dy = fit(sy, free.top, free.bottom);
+      if (Math.abs(dx) < 2 && Math.abs(dy) < 2) return;
+      setView((cur) => ({ ...cur, tx: cur.tx + dx, ty: cur.ty + dy }));
     }, 60);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected && selected.id]);
+  }, [selected && selected.id, panelMin]);
+
+  // letting go of a slider: the panel comes back
+  useEffect(() => {
+    if (!peek) return;
+    const end = () => setPeek(null);
+    window.addEventListener("pointerup", end); window.addEventListener("pointercancel", end);
+    return () => { window.removeEventListener("pointerup", end); window.removeEventListener("pointercancel", end); };
+  }, [peek]);
 
   // Escape closes the edit panel (on a computer)
   useEffect(() => {
@@ -804,7 +828,7 @@ export default function DesignEditor({ id }) {
         )}
         {/* selected item */}
         {sel && canWrite && (
-          <section className="panel dz-props dz-overlay-ui" role="dialog" aria-label="Edit">
+          <section className={`panel dz-props dz-overlay-ui${peek ? " peek" : ""}${panelMin ? " min" : ""}`} role="dialog" aria-label="Edit" data-act="edit-panel">
             <div className="dz-props-head">
               <b>{selected.kind === "head" ? `${HEAD_TYPES[sel.type].label} ${nums.get(sel.id) || ""}` : selected.kind === "part" ? PART_TYPES[sel.type].label
                 : LIST[selected.kind] ? `Outline: ${selected.kind === "bed" && sel.name ? sel.name : selected.kind === "lawn" && sel.label && sel.label !== "Lawn" ? sel.label : kindOf(LIST[selected.kind], sel)}` : PIPE_KINDS[pipeKind(sel)].label}</b>
@@ -812,6 +836,8 @@ export default function DesignEditor({ id }) {
               <span className="grow" />
               {selected.kind !== "pipe" && !LIST[selected.kind] && <button className="icon-plain" onClick={duplicateSel} aria-label="Duplicate"><Copy size={17} /></button>}
               <button className="icon-plain del" onClick={deleteSel} aria-label="Delete"><Trash2 size={17} /></button>
+              <button className="icon-plain" onClick={() => setPanelMin((m) => !m)} aria-label={panelMin ? "Show the settings" : "Make the panel smaller"} aria-expanded={!panelMin} data-act="panel-min">
+                {panelMin ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</button>
               <button className="icon-plain" onClick={() => setSelected(null)} aria-label="Close"><X size={18} /></button>
             </div>
             {joinNote && <p className="muted small dz-joined">{joinNote}</p>}
@@ -894,18 +920,18 @@ export default function DesignEditor({ id }) {
                     {ARCS.map((a) => <button key={a} className={sel.arc === a ? "on" : ""} onClick={() => patchSel({ arc: a })}>{a === 360 ? "Full" : `${a}°`}</button>)}
                   </div>
                 </div>
-                <label className="dz-slider"><span>Arc {sel.arc}°</span>
-                  <input type="range" min={20} max={360} step={5} value={sel.arc} onPointerDown={() => patchSel({}, true)} onChange={(e) => patchSel({ arc: Number(e.target.value) }, false)} />
+                <label className={`dz-slider${peek === "arc" ? " dz-peek-keep" : ""}`}><span>Arc {sel.arc}°</span>
+                  <input type="range" min={20} max={360} step={5} value={sel.arc} onPointerDown={() => { patchSel({}, true); setPeek("arc"); }} onChange={(e) => patchSel({ arc: Number(e.target.value) }, false)} />
                 </label>
-                <label className="dz-slider"><span>Direction {Math.round(sel.rot)}°</span>
-                  <input type="range" min={0} max={359} step={1} value={sel.rot} onPointerDown={() => patchSel({}, true)} onChange={(e) => patchSel({ rot: Number(e.target.value) }, false)} />
+                <label className={`dz-slider${peek === "rot" ? " dz-peek-keep" : ""}`}><span>Direction {Math.round(sel.rot)}°</span>
+                  <input type="range" min={0} max={359} step={1} value={sel.rot} onPointerDown={() => { patchSel({}, true); setPeek("rot"); }} onChange={(e) => patchSel({ rot: Number(e.target.value) }, false)} />
                 </label>
               </>
             )}
             {selected.kind === "head" && (
-              <label className="dz-slider"><span>{ft(sel.r) != null ? `Throw ${ft(sel.r)} ft` : "Spray size"}</span>
+              <label className={`dz-slider${peek === "r" ? " dz-peek-keep" : ""}`}><span>{ft(sel.r) != null ? `Throw ${ft(sel.r)} ft` : "Spray size"}</span>
                 <input type="range" min={Math.max(2, defaultRadius("drip", design.base) * 0.5)} max={defaultRadius("rotor", design.base) * 2.2} step={0.5}
-                  value={sel.r} onPointerDown={() => patchSel({}, true)} onChange={(e) => patchSel({ r: Number(e.target.value) }, false)} />
+                  value={sel.r} onPointerDown={() => { patchSel({}, true); setPeek("r"); }} onChange={(e) => patchSel({ r: Number(e.target.value) }, false)} />
               </label>
             )}
           </section>

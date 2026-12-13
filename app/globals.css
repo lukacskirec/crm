@@ -5158,3 +5158,12 @@ html[data-themed] .dz-warns > b, html[data-themed] .dz-warn-line { color: #fb923
 .dz-field { display: grid; gap: 4px; margin: 6px 0; font-size: 13px; }
 .dz-field input { font: inherit; font-size: 16px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255,255,255,.06); color: var(--text); }
 .dz-toggle { margin: 6px 0; }
+
+/* edit panel: see-through while dragging a slider (only that slider shows), and shrunk to its title bar */
+.dz-props.peek { background: transparent !important; box-shadow: none !important; border-color: transparent !important; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.dz-props.peek > :not(.dz-peek-keep) { visibility: hidden; }
+.dz-props.peek .dz-peek-keep { visibility: visible; padding: 8px 12px; margin: 0 -6px; border-radius: 12px; background: rgba(12, 18, 32, .82); box-shadow: 0 6px 18px rgba(0,0,0,.35); }
+.dz-props.min { max-height: none; bottom: auto; top: 56px; gap: 0; }
+.dz-props.min > :not(.dz-props-head) { display: none; }
+.dz-props.min .dz-props-head { padding-bottom: 10px; }
+@media (max-width: 899px) { .dz-props.min { top: auto; bottom: 8px; } }

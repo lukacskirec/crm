@@ -1090,7 +1090,8 @@ export default function DesignEditor({ id }) {
           minimized={aiMin} onMinimize={setAiMin}
           client={client ? client.name : ""} address={client ? client.address : ""}
           onChosen={(rid) => setDesign((d) => ({ ...d, chosen_render_id: rid }))}
-          onData={(fn) => change(fn)} onSheet={(path) => setDesign((d) => ({ ...d, sheet_path: path }))} />
+          onData={(fn) => change(fn)} onSheet={(path) => setDesign((d) => ({ ...d, sheet_path: path }))}
+          onShared={(patch) => setDesign((d) => ({ ...d, ...patch }))} />
       )}
       {sheet === "share" && (
         <ShareDesign design={design} client={client} onClose={() => setSheet(null)}

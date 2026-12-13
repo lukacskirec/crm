@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, Plus, Minus, Maximize, FileText, MapPin, Droplets } from "lucide-react";
+import { Loader2, Plus, Minus, Maximize, FileText, MapPin, Droplets, Download, FileDown } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import DesignSvg from "@/components/DesignSvg";
 import { HEAD_TYPES, countDesign, satelliteUrl } from "@/lib/designs";
 import { mediaUrl } from "@/lib/quoteBuilder";
 import RenderOverlay, { ZoneLegend } from "@/components/designs/RenderOverlay";
+import { clientPictureBlob, clientPdfBlob } from "@/lib/clientCopy";
+import { saveFile } from "@/lib/designSheet";
 
 const money = (n, c = "CAD") => new Intl.NumberFormat("en-CA", { style: "currency", currency: c, maximumFractionDigits: 2 }).format(Number(n) || 0);
 
@@ -17,6 +19,17 @@ export default function DesignClientPage({ token }) {
   const [renderUrl, setRenderUrl] = useState("");
   const [sheetUrl, setSheetUrl] = useState("");
   const [zone, setZone] = useState(null);
+  const [saving, setSaving] = useState(""); // "pic" | "pdf"
+  const [saveErr, setSaveErr] = useState("");
+  async function saveCopy(kind) {
+    setSaving(kind); setSaveErr("");
+    try {
+      const args = { page, renderUrl, baseUrl, logoUrl: page.template && page.template.logo_path ? mediaUrl(page.template.logo_path) : "" };
+      const { blob, name } = kind === "pdf" ? await clientPdfBlob(args) : await clientPictureBlob(args);
+      await saveFile(blob, name);
+    } catch (e) { setSaveErr(e.message || "Couldn't make your copy. Try again."); }
+    setSaving("");
+  }
 
   useEffect(() => {
     (async () => {
@@ -67,11 +80,18 @@ export default function DesignClientPage({ token }) {
         ) : renderUrl && (
           <figure className="dc-render">
             <RenderOverlay src={renderUrl} alt="How your yard will look with the sprinkler system" data={data} base={base}
-              labels={!data.renderOpts || data.renderOpts.labels !== false} coverage={!data.renderOpts || data.renderOpts.coverage !== false} />
+              labels={!data.renderOpts || data.renderOpts.labels !== false} coverage={!data.renderOpts || data.renderOpts.coverage !== false}
+              pipes={!!(data.renderOpts && data.renderOpts.pipes)} />
             <ZoneLegend data={data} />
             <figcaption>AI picture for illustration. The exact layout is in the drawing below.</figcaption>
           </figure>
         )}
+
+        <div className="dc-copy" role="group" aria-label="Keep a copy">
+          <button className="primary-sm" onClick={() => saveCopy("pic")} disabled={!!saving} data-act="client-save">{saving === "pic" ? <Loader2 size={15} className="spin" /> : <Download size={15} />} Save a copy</button>
+          <button className="ghost-sm" onClick={() => saveCopy("pdf")} disabled={!!saving} data-act="client-pdf">{saving === "pdf" ? <Loader2 size={15} className="spin" /> : <FileDown size={15} />} Download PDF</button>
+        </div>
+        {saveErr && <p className="auth-msg">{saveErr}</p>}
 
         <h2 className="dc-h">The exact layout</h2>
         {zones.length > 1 && (

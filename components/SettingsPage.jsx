@@ -160,12 +160,23 @@ export default function SettingsPage() {
       ),
       designstudio: (
         <section className="panel">
-          <label className="toggle-row big">
-            <input type="checkbox" data-act="keep-inside" checked={settings.designKeepInside !== false}
-              onChange={(e) => save({ designKeepInside: e.target.checked }, e.target.checked ? "AI renders stay inside the spray areas" : "AI renders show the whole AI picture")} />
-            Keep the AI inside the spray areas
+          <label className="toggle-row big dr-look-opt">
+            <input type="checkbox" data-act="auto-ai" checked={settings.designAutoAi !== false}
+              onChange={(e) => save({ designAutoAi: e.target.checked }, e.target.checked ? "The AI render starts when you open AI render" : "The AI render waits for you to tap it")} />
+            <span className="dr-set-text"><b>Start the AI render as soon as I open it</b><span className="muted small">Only when the design doesn&rsquo;t have an AI render yet. Uses 1 AI render.</span></span>
           </label>
-          <p className="muted small">On: after an AI render comes back, only the spray areas you drew (and the pipe trenches and valve boxes) come from the AI. Everything else is put back from the real photo, so there are no made-up sprinklers and no water on driveways. Turn it off to see the whole AI picture. Applies to new renders on this phone or computer.</p>
+          <div className="dr-look" role="radiogroup" aria-label="AI render look">
+            <b>AI render look</b>
+            {[["whole", "Whole picture, cleaned up", "The AI redraws the whole yard crisp and clean, like a professional photo. Crewly takes out any water the AI made up outside your spray areas (and off driveways, the house and past fences)."],
+              ["inside", "Only inside the spray areas", "Only the sprays come from the AI; everything else stays the real photo. Most exact, but the picture is only as sharp as the satellite photo."]].map(([k, t, d]) => (
+              <label key={k} className="toggle-row big dr-look-opt">
+                <input type="radio" name="ai-look" data-act={`look-${k}`} checked={(settings.designAiLook || "whole") === k}
+                  onChange={() => save({ designAiLook: k }, k === "whole" ? "AI renders: whole picture, cleaned up" : "AI renders: only inside the spray areas")} />
+                <span className="dr-set-text"><b>{t}</b><span className="muted small">{d}</span></span>
+              </label>
+            ))}
+            <p className="muted small">Applies to new renders on this phone or computer.</p>
+          </div>
         </section>
       ),
       weather: <WeatherSettings city={settings.weatherCity} onSave={(weatherCity) => save({ weatherCity }, weatherCity ? `Weather set to ${weatherCity}` : "Weather will use your location")} />,

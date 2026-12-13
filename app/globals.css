@@ -5187,3 +5187,12 @@ html[data-themed] .dz-warns > b, html[data-themed] .dz-warn-line { color: #fb923
 .dr-card .primary-sm, .dr-card .dr-chosen { justify-self: start; }
 .dr-card-empty { display: grid; gap: 6px; place-items: center; text-align: center; aspect-ratio: 1 / 1; padding: 14px; border-radius: 10px; border: 1px dashed var(--border); }
 .dr-card-empty > svg { color: #a78bfa; }
+/* Settings → Design Studio: title on top, explanation under it */
+.dr-set-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dr-set-text .muted { font-weight: 400; line-height: 1.35; }
+.dr-look { margin-top: 14px; }
+.dr-look > b { display: block; margin-bottom: 2px; }
+.dr-look-opt { align-items: flex-start; }
+.dr-look-opt input, .toggle-row.big input[data-act="auto-ai"] { flex: none; margin-top: 3px; }
+/* the AI render is the main result: its card comes first */
+.dr-compare [data-act="card-ai"] { order: -1; }

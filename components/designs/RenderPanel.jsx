@@ -10,7 +10,7 @@ import RenderOverlay, { ZoneLegend } from "@/components/designs/RenderOverlay";
 import PlanSheet from "@/components/designs/PlanSheet";
 import AddToQuote from "@/components/designs/AddToQuote";
 import { renderWithOverlay, saveFile, saveToClient, toBlob, fileName, loadImage } from "@/lib/designSheet";
-import { trimToSpray } from "@/lib/designAccuracy";
+import { trimToSpray, cleanWhole } from "@/lib/designAccuracy";
 import { paintWater, sharpen, waterLift, boostWater, WATER, WATER_LABEL } from "@/lib/waterPaint";
 import { useShell } from "@/components/AppShell";
 
@@ -53,7 +53,9 @@ export default function RenderPanel({ account, design, client, address, images, 
   const [lift, setLift] = useState(0);
   const tick = useRef(null);
   const { settings } = useShell() || {};
-  const keepInside = !settings || settings.designKeepInside !== false; // Settings → Design Studio (on unless turned off)
+  // Settings → Design Studio → AI render look: "whole" (the AI's whole clean picture, made-up water taken out) or
+  // "inside" (only the spray areas from the AI, the rest is the real photo)
+  const inside = !!settings && settings.designAiLook === "inside";
   const hasDry = ["dry", "lawn", "beds", "fences"].some((k) => ((design.data && design.data[k]) || []).length > 0); // any outlines
   // Coverage starts off, so the first thing you see is the water itself
   const opts = { labels: true, coverage: false, dry: false, water: "normal", ...((design.data && design.data.renderOpts) || {}) };
@@ -103,6 +105,19 @@ export default function RenderPanel({ account, design, client, address, images, 
     return () => clearInterval(tick.current);
   }, [load]);
 
+  // Opening AI render on a design with no AI picture yet makes one straight away (Crewly water shows meanwhile, and is
+  // what the AI polishes). Once per opening; a design that already has one shows it instead.
+  const autoRan = useRef(false);
+  useEffect(() => {
+    if (autoRan.current || busy || !settings || !status || list === null) return;
+    if ((settings && settings.designAutoAi === false) || !status.configured || (list || []).some((r) => !isWater(r)) || !(design.data.heads || []).length) { autoRan.current = true; return; }
+    if (Math.max(0, (status.limit || 30) - (status.used || 0)) === 0) { autoRan.current = true; return; }
+    if (!live) return; // wait for Crewly water: it's what's sent
+    autoRan.current = true;
+    render();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, list, live, busy]);
+
   // first render of a design with no dry or lawn areas: offer to find them first (once; "Render without" is remembered)
   function render() {
     const d = design.data || {};
@@ -115,11 +130,11 @@ export default function RenderPanel({ account, design, client, address, images, 
     clearInterval(tick.current);
     tick.current = setInterval(() => setSecs((s) => s + 1), 1000);
     try {
-      const { plain, drawn, mask } = await images({ mask: keepInside });
+      const { plain, drawn, mask } = await images({ mask: inside });
       // the AI polishes Crewly's painted water (image 1), so every spray is already where it belongs
       const pl = live && live.painted ? live.painted.toDataURL("image/jpeg", 0.9) : plain;
       const { data, error } = await supabase.functions.invoke("design-render", {
-        body: { action: "render", design_id: design.id, plain: pl, drawn, prompt: renderPrompt(design, { polish: !!(live && live.painted), water }), aspect: renderAspect(design.base), provider: provider || undefined,
+        body: { action: "render", design_id: design.id, plain: pl, drawn, prompt: renderPrompt(design, { polish: !!(live && live.painted), water, whole: !inside }), aspect: renderAspect(design.base), provider: provider || undefined,
           ...(mask ? { mask } : {}) },
       });
       if (error) {
@@ -127,7 +142,7 @@ export default function RenderPanel({ account, design, client, address, images, 
         if (j.code === "setup") setSetup(true);
         setErr(j.error || "The AI render didn't work. Your drawing is untouched. Try again in a moment.");
       } else if (data && data.render) {
-        const r = keepInside ? await keepToSpray(data.render, live && live.sharp ? live.sharp : plain, live && live.painted) : data.render;
+        const r = await keepToSpray(data.render, live && live.sharp ? live.sharp : plain, live && live.painted);
         setList((l) => [r, ...(l || [])]);
         setUrls((u) => ({ ...u, [r.path]: r.url }));
         setShowId(r.id);
@@ -149,13 +164,13 @@ export default function RenderPanel({ account, design, client, address, images, 
       const ai = await loadImage(r.url);
       const photo = typeof photoSrc === "string" ? await loadImage(photoSrc) : photoSrc;
       const W = photo.naturalWidth || photo.width, H = photo.naturalHeight || photo.height;
-      let { canvas } = trimToSpray(ai, photo, design.data, design.base, W, H);
+      let { canvas } = inside ? trimToSpray(ai, photo, design.data, design.base, W, H) : cleanWhole(ai, photo, design.data, design.base, W, H);
       if (painted) {
         const got = waterLift(canvas, photo, design.data, design.base, W, H), want = waterLift(painted, photo, design.data, design.base, W, H);
         if (want > 4 && got < want * 0.6) canvas = boostWater(canvas, painted, design.data, design.base, W, H, 0.5);
       }
       const blob = await toBlob(canvas, "image/jpeg", 0.92);
-      const path = r.path.replace(/\.\w+$/, "") + "-kept.jpg";
+      const path = r.path.replace(/\.\w+$/, "") + (inside ? "-kept.jpg" : "-clean.jpg");
       const up = await supabase.storage.from("property-photos").upload(path, blob, { contentType: "image/jpeg", upsert: false });
       if (up.error) return r;
       const { error } = await supabase.from("design_renders").update({ path }).eq("id", r.id);
@@ -233,8 +248,8 @@ export default function RenderPanel({ account, design, client, address, images, 
   const srcOf = (r) => (r && r.live ? live && live.url : r && urls[r.path]);
   const all = [...(live ? [LIVE] : []), ...(list || [])];
   // what's shown: the one picked, else the one the client sees, else Crewly water
-  const shown = all.find((r) => r.id === showId) || all.find((r) => r.id === design.chosen_render_id) || (live ? LIVE : (list || [])[0]) || null;
   const latestAi = (list || []).find((r) => !isWater(r)) || null;
+  const shown = all.find((r) => r.id === showId) || all.find((r) => r.id === design.chosen_render_id) || latestAi || (live ? LIVE : (list || [])[0]) || null;
   // closing while a render is running: it keeps going on the server and shows up in the list next time
   const close = () => {
     if (busy === "render" && !window.confirm("Stop waiting? The render keeps going and will be in the list next time you open AI render.")) return;
@@ -325,7 +340,7 @@ export default function RenderPanel({ account, design, client, address, images, 
         {busy === "render" ? (
           <div className="dr-progress">
             <Loader2 size={30} className="spin" />
-            <b>Rendering{provider && status && (status.providers || []).length > 1 ? ` with ${PROVIDER_LABEL[provider]}` : ""}&hellip; about 20 seconds</b>
+            <b>Making the AI render{provider && status && (status.providers || []).length > 1 ? ` with ${PROVIDER_LABEL[provider]}` : ""}&hellip; about 20 seconds</b>
             <span className="muted small">{secs}s · your drawing stays exactly as it is</span>
           </div>
         ) : shown ? (
@@ -348,8 +363,8 @@ export default function RenderPanel({ account, design, client, address, images, 
                 {latestAi && urls[latestAi.path] ? (
                   <>
                     <button className="dr-card-pic" onClick={() => setShowId(latestAi.id)} aria-label="Show the AI version"><img src={urls[latestAi.path]} alt="The AI's photo-real version" /></button>
-                    <b><Sparkles size={14} /> Photo-real{madeBy(latestAi.model) ? ` (${madeBy(latestAi.model)})` : ""}</b>
-                    <span className="muted small">The AI polished Crewly&rsquo;s water</span>
+                    <b><Sparkles size={14} /> AI render{madeBy(latestAi.model) ? ` (${madeBy(latestAi.model)})` : ""}</b>
+                    <span className="muted small">{/-kept\.jpg$/.test(latestAi.path) ? "Inside the spray areas" : "The whole yard, cleaned up"}</span>
                     {design.chosen_render_id === latestAi.id
                       ? <span className="dr-chosen"><Check size={15} /> Shown to the client</span>
                       : <button className="primary-sm" onClick={() => choose(latestAi)} disabled={!!busy} data-act="use-ai">{busy === `choose-${latestAi.id}` ? <Loader2 size={15} className="spin" /> : <Check size={15} />} Use this one</button>}
@@ -357,9 +372,9 @@ export default function RenderPanel({ account, design, client, address, images, 
                 ) : (
                   <div className="dr-card-empty">
                     <Sparkles size={22} />
-                    <b>Make it photo-real</b>
-                    <span className="muted small">The AI turns Crewly&rsquo;s water into a real-looking photo. Uses 1 AI render.</span>
-                    <button className="primary-sm" onClick={render} disabled={!!busy || notReady || left === 0} data-act="photo-real"><Sparkles size={15} /> Make it photo-real</button>
+                    <b>AI render</b>
+                    <span className="muted small">The AI turns this into a clean, professional photo of the yard. Uses 1 AI render.</span>
+                    <button className="primary-sm" onClick={render} disabled={!!busy || notReady || left === 0} data-act="photo-real"><Sparkles size={15} /> Make the AI render</button>
                   </div>
                 )}
               </div>
@@ -377,13 +392,14 @@ export default function RenderPanel({ account, design, client, address, images, 
               {opts.labels && <span className="muted small">Drag a label to move it.</span>}
             </div>
             <ZoneLegend data={design.data} />
-            <figcaption>{isWater(shown) ? WATER_NOTE : NOTE}{!isWater(shown) && madeBy(shown.model) ? ` Made with ${madeBy(shown.model)}.` : ""}{/-kept\.jpg$/.test(shown.path) ? <span className="dr-kept" data-act="kept-note"><Scissors size={12} /> Kept inside the spray areas</span> : null}</figcaption>
+            <figcaption>{isWater(shown) ? WATER_NOTE : NOTE}{!isWater(shown) && madeBy(shown.model) ? ` Made with ${madeBy(shown.model)}.` : ""}{/-kept\.jpg$/.test(shown.path) ? <span className="dr-kept" data-act="kept-note"><Scissors size={12} /> Kept inside the spray areas</span>
+              : /-clean\.jpg$/.test(shown.path) ? <span className="dr-kept" data-act="clean-note"><Scissors size={12} /> Made-up water taken out</span> : null}</figcaption>
             <div className="dr-acts">
               {design.chosen_render_id === shown.id
                 ? <span className="dr-chosen"><Check size={15} /> Shown to the client</span>
                 : <button className="primary-sm" onClick={() => (shown.live ? useLive() : choose(shown))} disabled={!!busy} data-act="use-shown">{busy === `choose-${shown.id}` ? <Loader2 size={15} className="spin" /> : <Check size={15} />} Use this one</button>}
               {isWater(shown)
-                ? <button className="ghost-sm" onClick={render} disabled={!!busy || notReady || left === 0} data-act="photo-real-2"><Sparkles size={15} /> Make it photo-real</button>
+                ? <button className="ghost-sm" onClick={render} disabled={!!busy || notReady || left === 0} data-act="photo-real-2"><Sparkles size={15} /> Make the AI render</button>
                 : <button className="ghost-sm" onClick={render} disabled={!!busy || notReady || left === 0}><RotateCcw size={15} /> Try again</button>}
               {!shown.live && <button className="ghost-sm danger" onClick={() => remove(shown)} disabled={!!busy}>{busy === `del-${shown.id}` ? <Loader2 size={15} className="spin" /> : <Trash2 size={15} />} Delete</button>}
             </div>
@@ -405,7 +421,7 @@ export default function RenderPanel({ account, design, client, address, images, 
               <button className="ghost-sm dr-find" onClick={onFindAreas} disabled={!!busy || notReady} data-act="panel-find"><Wand2 size={15} /> Find driveway &amp; lawn</button>
             )}
             <button className="primary" onClick={render} disabled={!!busy || notReady || left === 0 || !(design.data.heads || []).length}>
-              <Sparkles size={18} /> {(design.data.heads || []).length ? "Make it photo-real" : "Add some heads first"}
+              <Sparkles size={18} /> {(design.data.heads || []).length ? "Make the AI render" : "Add some heads first"}
             </button>
           </div>
         )}

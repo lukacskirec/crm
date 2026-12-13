@@ -29,6 +29,7 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
         </g>
       )}
       {showDry && <FenceLines data={data} k={k} selected={selected && selected.kind === "fence" ? selected.id : null} interactive={interactive} />}
+      {showDry && <PropertyLines data={data} k={k} selected={selected && selected.kind === "property" ? selected.id : null} />}
       {dryDraft && dryDraft.length > 0 && (
         <g style={{ pointerEvents: "none" }} className="dz-drydraft">
           <polyline points={dryDraft.map((q) => q.join(",")).join(" ")} fill="rgba(148,163,184,.25)" stroke="#e2e8f0" strokeWidth={2.5 * k} strokeDasharray={`${8 * k} ${6 * k}`} />
@@ -270,6 +271,25 @@ export function FenceLines({ data, k = 1, selected = null, interactive = false, 
             <polyline points={pts} fill="none" stroke="rgba(15,23,42,.6)" strokeWidth={7 * k} strokeLinecap="round" strokeLinejoin="round" />
             <polyline points={pts} fill="none" stroke={preview ? "#fbbf24" : on ? "#fff" : "#b45309"} strokeWidth={4 * k} strokeLinecap="round" strokeLinejoin="round" />
             {posts.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={2.8 * k} fill="#fde68a" stroke="#78350f" strokeWidth={1 * k} />)}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+// Property line outlines (editor only): a dashed white line around the client's property
+export function PropertyLines({ data, k = 1, selected = null }) {
+  const list = (data.property || []).filter((a) => a.pts && a.pts.length >= 3);
+  if (!list.length) return null;
+  return (
+    <g className="dz-property" style={{ pointerEvents: "none" }}>
+      {list.map((a) => {
+        const pts = a.pts.map((q) => q.join(",")).join(" ");
+        return (
+          <g key={a.id} data-kind="property" data-id={a.id}>
+            <polygon points={pts} fill="none" stroke="rgba(15,23,42,.55)" strokeWidth={6 * k} strokeLinejoin="round" />
+            <polygon points={pts} fill="none" stroke={selected === a.id ? "#fbbf24" : "#fff"} strokeWidth={3 * k} strokeDasharray={`${14 * k} ${8 * k}`} strokeLinejoin="round" />
           </g>
         );
       })}

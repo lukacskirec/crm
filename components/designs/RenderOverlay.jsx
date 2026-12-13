@@ -4,11 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { sprayPath } from "@/lib/designs";
 import { labelLayout } from "@/lib/designSheet";
 import { DryShapes, LawnShapes, BedShapes, FenceLines } from "@/components/DesignSvg";
+import { pipeKind } from "@/lib/designs";
+import { MAIN_COLOR, hasPipes, pipeLegend, legendText, legendCorner } from "@/lib/pipeOverlay";
 
 // The AI render with the app's own labels and spray coverage on top. Positions are picture pixels of the design's
 // base photo, stretched to the render (the AI keeps the same framing). Labels are HTML so the text never stretches;
 // drag one to move it (onMoveLabel(partId, [x, y]) when let go).
-export default function RenderOverlay({ src, alt, data, base, labels = true, coverage = true, dry = false, onMoveLabel }) {
+export default function RenderOverlay({ src, alt, data, base, labels = true, coverage = true, dry = false, pipes = false, onMoveLabel }) {
   const box = useRef(null);
   const [drag, setDrag] = useState(null); // { id, x, y }
   // on screen the labels are at least 11 px, so lay them out at the size they really show at
@@ -49,7 +51,7 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
   return (
     <div className="ro" ref={box} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
       <img src={src} alt={alt} draggable={false} />
-      {(coverage || dry || laid.length > 0) && (
+      {(coverage || dry || laid.length > 0 || (pipes && hasPipes(data))) && (
         <svg className="ro-svg" viewBox={`0 0 ${base.w} ${base.h}`} preserveAspectRatio="none" aria-hidden="true">
           {dry && <LawnShapes data={data} k={Math.max(base.w, base.h) / 320} />}
           {dry && <BedShapes data={data} k={Math.max(base.w, base.h) / 320} />}
@@ -59,13 +61,20 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
             ? <circle key={h.id} cx={h.x} cy={h.y} r={h.r} fill={col(h.zone)} fillOpacity={0.3} stroke={col(h.zone)} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
             : <path key={h.id} d={sprayPath(h)} fill={col(h.zone)} fillOpacity={0.28} stroke={col(h.zone)} strokeOpacity={0.95} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />))}
           {coverage && (data.heads || []).map((h) => <circle key={`d${h.id}`} cx={h.x} cy={h.y} r={Math.max(base.w, base.h) / 220} fill="#fff" stroke={col(h.zone)} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />)}
+          {pipes && <PipeShapes data={data} base={base} col={col} />}
           {laid.map((l) => (
             <g key={l.id}>
               <line x1={l.px} y1={l.py} x2={l.x} y2={l.y} stroke="#fff" strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
-              <circle cx={l.px} cy={l.py} r={Math.max(base.w, base.h) / 160} fill="#fff" />
+              {!(pipes && hasPipes(data)) && <circle cx={l.px} cy={l.py} r={Math.max(base.w, base.h) / 160} fill="#fff" />}
             </g>
           ))}
         </svg>
+      )}
+      {pipes && hasPipes(data) && (
+        <div className={`ro-pipes at-${legendCorner(data, base)}`} data-act="pipe-legend" aria-label="Pipes">
+          <b>Pipes</b>
+          {pipeLegend(data, base).map((r) => <span key={r.label}><i className={r.main ? "main" : ""} style={{ background: r.color }} />{legendText(r)}</span>)}
+        </div>
       )}
       {laid.map((l) => (
         <span key={l.id} className={`ro-label${onMoveLabel ? " movable" : ""}${drag && drag.id === l.id ? " dragging" : ""}`} data-part={l.type}
@@ -84,5 +93,45 @@ export function ZoneLegend({ data }) {
     <div className="ro-legend" aria-label="Zones">
       {used.map((z) => <span key={z.id}><i style={{ background: z.color }} />{z.name}</span>)}
     </div>
+  );
+}
+
+// The pipes and parts exactly as designed (same look as the saved copies: white edge, slightly see-through colour)
+function PipeShapes({ data, base, col }) {
+  const u = Math.max(base.w, base.h) / 700;
+  const pipes = (data.pipes || []).filter((p) => p.pts && p.pts.length >= 2);
+  const order = [...pipes.filter((p) => pipeKind(p) !== "main"), ...pipes.filter((p) => pipeKind(p) === "main")];
+  const s = 10 * u;
+  return (
+    <g className="ro-pipe-lines" data-act="pipe-lines">
+      {order.map((p) => {
+        const main = pipeKind(p) === "main";
+        const w = (main ? 7 : 4) * u;
+        const pts = p.pts.map((q) => q.join(",")).join(" ");
+        return (
+          <g key={p.id} strokeLinecap="round" strokeLinejoin="round" fill="none">
+            <polyline points={pts} stroke="#000" strokeOpacity={0.35} strokeWidth={w + 6.4 * u} />
+            <polyline points={pts} stroke="#fff" strokeOpacity={0.95} strokeWidth={w + 4.4 * u} />
+            <polyline points={pts} stroke={main ? MAIN_COLOR : col(p.zone)} strokeOpacity={0.88} strokeWidth={w} />
+            {main && <polyline points={pts} stroke="#93c5fd" strokeWidth={1.6 * u} strokeDasharray={`${8 * u} ${7 * u}`} />}
+          </g>
+        );
+      })}
+      {(data.parts || []).map((p) => {
+        const fill = { valvebox: "#166534", controller: "#0f172a", backflow: "#7c2d12", water: "#0369a1" }[p.type] || (p.type === "valve" ? col(p.zone) : null);
+        if (!fill) return null;
+        const letter = { valvebox: "VB", controller: "C", backflow: "B", valve: "V" }[p.type] || "";
+        return (
+          <g key={p.id} data-part={p.type}>
+            {p.type === "water"
+              ? <circle cx={p.x} cy={p.y} r={s * 1.1} fill={fill} stroke="#fff" strokeWidth={2 * u} />
+              : <rect x={p.x - (p.type === "valvebox" ? s * 1.3 : s)} y={p.y - s} width={p.type === "valvebox" ? s * 2.6 : s * 2} height={s * 2} rx={4 * u} fill={fill} stroke="#fff" strokeWidth={2 * u} />}
+            {p.type === "water"
+              ? <path d={`M ${p.x} ${p.y - 6.5 * u} C ${p.x - 5 * u} ${p.y - 0.5 * u}, ${p.x - 5 * u} ${p.y + 5 * u}, ${p.x} ${p.y + 5 * u} C ${p.x + 5 * u} ${p.y + 5 * u}, ${p.x + 5 * u} ${p.y - 0.5 * u}, ${p.x} ${p.y - 6.5 * u} Z`} fill="#fff" />
+              : <text x={p.x} y={p.y + (p.type === "valvebox" ? 3.8 : 4.5) * u} textAnchor="middle" fontSize={(p.type === "valvebox" ? 10.5 : 12.5) * u} fontWeight="800" fill="#fff" fontFamily="system-ui, sans-serif">{letter}</text>}
+          </g>
+        );
+      })}
+    </g>
   );
 }

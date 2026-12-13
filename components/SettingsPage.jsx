@@ -160,6 +160,7 @@ export default function SettingsPage() {
       ),
       designstudio: (
         <section className="panel">
+          <BusinessPhone />
           <label className="toggle-row big dr-look-opt">
             <input type="checkbox" data-act="auto-ai" checked={settings.designAutoAi !== false}
               onChange={(e) => save({ designAutoAi: e.target.checked }, e.target.checked ? "The AI render starts when you open AI render" : "The AI render waits for you to tap it")} />
@@ -578,5 +579,35 @@ function PlanSettings({ account }) {
       {!isOwner && cloud && <p className="muted small">Only the owner can change services and tools.</p>}
       {note && <p className="muted small">{note}</p>}
     </section>
+  );
+}
+
+// Settings → Design Studio: your business phone, printed on the client's copy of their layout (owner / manager)
+function BusinessPhone() {
+  const { account, refreshAccount } = useShell();
+  const company = (account && account.company) || {};
+  const can = !!(account && account.mode === "cloud" && isManager(account));
+  const [phone, setPhone] = useState(company.phone || "");
+  const [note, setNote] = useState("");
+  useEffect(() => { setPhone(company.phone || ""); }, [company.id, company.phone]);
+  if (!account || account.mode !== "cloud") return null;
+  async function save() {
+    const v = phone.trim().slice(0, 30);
+    if (v === (company.phone || "")) return;
+    const { error } = await supabase.from("companies").update({ phone: v }).eq("id", company.id);
+    setNote(error ? (/phone|schema cache|column/.test(error.message) ? "Run database update 063 first (Settings → Setup & updates)." : error.message) : "Phone saved");
+    if (!error) refreshAccount && refreshAccount();
+    setTimeout(() => setNote(""), 3000);
+  }
+  return (
+    <div className="biz-phone">
+      <label className="field">
+        <span>Your business phone <span className="muted small">(on the client&rsquo;s copy of their layout)</span></span>
+        <input type="tel" inputMode="tel" autoComplete="tel" value={phone} disabled={!can} placeholder="905-555-0123" data-act="biz-phone"
+          onChange={(e) => setPhone(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} style={{ fontSize: 16 }} />
+      </label>
+      {!can && <p className="muted small">Only the owner or a manager can change this.</p>}
+      {note && <p className={`auth-msg${/saved/.test(note) ? " ok" : ""}`}>{note}</p>}
+    </div>
   );
 }

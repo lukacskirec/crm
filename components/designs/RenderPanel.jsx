@@ -2,9 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info, Download, UserCheck, FileImage, Tag, Droplets, Minus, FileText, Ban, Scissors, Wand2, Paintbrush } from "lucide-react";
+import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info, Download, UserCheck, FileImage, Tag, Droplets, Minus, FileText, Ban, Scissors, Wand2, Paintbrush, Route, Send } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { renderPrompt, renderAspect, renderUrls } from "@/lib/designs";
+import { renderPrompt, renderAspect, renderUrls, shareLink, newShareToken } from "@/lib/designs";
+import { hasPipes, withFooter } from "@/lib/pipeOverlay";
+import { copyText } from "@/lib/copy";
 import { setupMsg } from "@/lib/dbUpdates";
 import RenderOverlay, { ZoneLegend } from "@/components/designs/RenderOverlay";
 import PlanSheet from "@/components/designs/PlanSheet";
@@ -31,7 +33,7 @@ async function fnError(error) {
 // account, client/address: for saving and the plan sheet. onData(fn) changes the design's data (label spots,
 // Labels/Coverage switches). onSheet(path) = a picture was saved for the client.
 // minimized: shown as a small chip at the bottom (onMinimize(true/false)); a render keeps going while minimized.
-export default function RenderPanel({ account, design, client, address, images, onChosen, onData, onSheet, onClose, minimized = false, onMinimize = () => {}, onFindAreas = null }) {
+export default function RenderPanel({ account, design, client, address, images, onChosen, onData, onSheet, onShared = () => {}, onClose, minimized = false, onMinimize = () => {}, onFindAreas = null }) {
   const [offerFind, setOfferFind] = useState(false); // "Find the driveway and lawn first?"
   const [status, setStatus] = useState(null); // { configured, used, limit }
   const [list, setList] = useState(null);
@@ -58,7 +60,7 @@ export default function RenderPanel({ account, design, client, address, images, 
   const inside = !!settings && settings.designAiLook === "inside";
   const hasDry = ["dry", "lawn", "beds", "fences"].some((k) => ((design.data && design.data[k]) || []).length > 0); // any outlines
   // Coverage starts off, so the first thing you see is the water itself
-  const opts = { labels: true, coverage: false, dry: false, water: "normal", ...((design.data && design.data.renderOpts) || {}) };
+  const opts = { labels: true, coverage: false, dry: false, pipes: false, water: "normal", ...((design.data && design.data.renderOpts) || {}) };
   const water = WATER[opts.water] ? opts.water : "normal";
   // "Crewly water": the photo (lightly sharpened) with water painted at every head, made right here, no AI
   const [live, setLive] = useState(null); // { url, painted, sharp, plain, W, H }
@@ -234,6 +236,39 @@ export default function RenderPanel({ account, design, client, address, images, 
     catch (e) { setErr(e.message || "Couldn't make the picture."); }
     setBusy("");
   }
+  // Send to client: makes this the picture on their link (and the link itself, the first time), then the iPhone
+  // share sheet with the link and the picture (pipes, labels and a footer with the address and your phone), or on a
+  // computer copies the link and message.
+  async function sendToClient() {
+    setBusy("send"); setErr(""); setMsg("");
+    try {
+      if (!shown.live && design.chosen_render_id !== shown.id) { await choose(shown); setBusy("send"); }
+      let token = design.share_token;
+      if (!token) {
+        token = newShareToken();
+        const patch = { share_token: token, shared_at: new Date().toISOString() };
+        const { error } = await supabase.from("designs").update(patch).eq("id", design.id);
+        if (error) throw new Error(/share_token|schema cache|column/.test(error.message) ? setupMsg("058") : error.message);
+        onShared(patch);
+      }
+      const link = shareLink(token);
+      const first = client ? client.trim().split(" ")[0] : "";
+      const text = `Hi${first ? ` ${first}` : ""}, here's the sprinkler layout for your property, with where the lines will run: ${link}`;
+      const co = (account && account.company) || {};
+      const pic = withFooter(await renderWithOverlay(srcOf(shown), design, { ...opts, labels: opts.labels !== false }), { client, address, company: co.name || "", phone: co.phone || "" });
+      const file = new File([await toBlob(pic, "image/jpeg", 0.9)], fileName(design, "sprinkler-layout", "jpg"), { type: "image/jpeg" });
+      const phone = /iPhone|iPad|Android/i.test(navigator.userAgent);
+      if (phone && navigator.share) {
+        const withFile = navigator.canShare && navigator.canShare({ files: [file] });
+        try { await navigator.share(withFile ? { files: [file], text, title: "Your sprinkler layout" } : { text, url: link, title: "Your sprinkler layout" }); setMsg("Sent."); }
+        catch (e) { if (!(e && e.name === "AbortError")) throw e; }
+      } else {
+        await copyText(text);
+        setMsg("Link and message copied. Paste it into a text or email to your client.");
+      }
+    } catch (e) { setErr(e.message || "Couldn't send it."); }
+    setBusy("");
+  }
   async function toClient() {
     setBusy("save"); setErr(""); setMsg("");
     try {
@@ -383,12 +418,13 @@ export default function RenderPanel({ account, design, client, address, images, 
           <figure className="dr-main">
             {srcOf(shown)
               ? <RenderOverlay src={srcOf(shown)} alt="AI picture of the property with the sprinkler system" data={design.data} base={design.base}
-                  labels={opts.labels} coverage={opts.coverage} dry={opts.dry} onMoveLabel={moveLabel} />
+                  labels={opts.labels} coverage={opts.coverage} dry={opts.dry} pipes={opts.pipes} onMoveLabel={moveLabel} />
               : <div className="dr-img-wait"><Loader2 className="spin" /></div>}
             <div className="dr-toggles" role="group" aria-label="Show on the picture">
               <button className={opts.labels ? "on" : ""} aria-pressed={opts.labels} onClick={() => setOpt("labels")} data-act="labels"><Tag size={14} /> Labels</button>
               <button className={opts.coverage ? "on" : ""} aria-pressed={opts.coverage} onClick={() => setOpt("coverage")} data-act="coverage"><Droplets size={14} /> Coverage</button>
               {hasDry && <button className={opts.dry ? "on" : ""} aria-pressed={opts.dry} onClick={() => setOpt("dry")} data-act="show-dry"><Ban size={14} /> Areas</button>}
+              {hasPipes(design.data) && <button className={opts.pipes ? "on" : ""} aria-pressed={opts.pipes} onClick={() => setOpt("pipes")} data-act="show-pipes"><Route size={14} /> Pipes</button>}
               {opts.labels && <span className="muted small">Drag a label to move it.</span>}
             </div>
             <ZoneLegend data={design.data} />
@@ -410,6 +446,7 @@ export default function RenderPanel({ account, design, client, address, images, 
                 : <button className="ghost-sm" onClick={toClient} disabled={!!busy || !srcOf(shown)} data-act="save">{busy === "save" ? <Loader2 size={15} className="spin" /> : <UserCheck size={15} />} Add to client&rsquo;s designs</button>}
               {design.customer_id && <button className="ghost-sm" onClick={() => setQuoteOpen(true)} disabled={!!busy || !srcOf(shown)} data-act="quote"><FileText size={15} /> Add to quote</button>}
               <button className="primary-sm" onClick={() => setSheetOpen(true)} disabled={!!busy || !srcOf(shown)} data-act="sheet"><FileImage size={15} /> Make plan sheet</button>
+              {account && account.mode === "cloud" && <button className="primary-sm" onClick={sendToClient} disabled={!!busy || !srcOf(shown)} data-act="send-client">{busy === "send" ? <Loader2 size={15} className="spin" /> : <Send size={15} />} Send to client</button>}
             </div>
             {msg && <p className="auth-msg ok"><Check size={15} /> {msg}</p>}
           </figure>

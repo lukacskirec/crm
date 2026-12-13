@@ -6,11 +6,12 @@ import { labelLayout } from "@/lib/designSheet";
 import { DryShapes, LawnShapes, BedShapes, FenceLines } from "@/components/DesignSvg";
 import { pipeKind } from "@/lib/designs";
 import { MAIN_COLOR, hasPipes, pipeLegend, legendText, legendCorner } from "@/lib/pipeOverlay";
+import { propertyView, BLANK_COLOR } from "@/lib/property";
 
 // The AI render with the app's own labels and spray coverage on top. Positions are picture pixels of the design's
 // base photo, stretched to the render (the AI keeps the same framing). Labels are HTML so the text never stretches;
 // drag one to move it (onMoveLabel(partId, [x, y]) when let go).
-export default function RenderOverlay({ src, alt, data, base, labels = true, coverage = true, dry = false, pipes = false, onMoveLabel }) {
+export default function RenderOverlay({ src, alt, data, base, labels = true, coverage = true, dry = false, pipes = false, property = undefined, propertyLook = "crop", onMoveLabel }) {
   const box = useRef(null);
   const [drag, setDrag] = useState(null); // { id, x, y }
   // on screen the labels are at least 11 px, so lay them out at the size they really show at
@@ -21,11 +22,14 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
     ro.observe(box.current);
     return () => ro.disconnect();
   }, []);
+  // "Just this property": crop to it, or fade / blank the neighbours (same as the saved pictures)
+  const view = propertyView(data, base, { property, propertyLook });
+  const crop = view && !view.crop.full ? view.crop : null;
   const scale = shownW ? shownW / base.w : 0;
   const fsPic = scale ? Math.min(13, Math.max(11, (Math.max(base.w, base.h) / 52) * scale)) / scale : 0;
   const zones = Object.fromEntries((data.zones || []).map((z) => [z.id, z.color]));
   const col = (z) => zones[z] || "#94a3b8";
-  const laid = labels && scale ? labelLayout(data, base, { fs: fsPic }).map((l) => (drag && drag.id === l.id ? { ...l, x: drag.x, y: drag.y } : l)) : [];
+  const laid = labels && scale ? labelLayout(data, base, { fs: fsPic, bounds: crop }).map((l) => (drag && drag.id === l.id ? { ...l, x: drag.x, y: drag.y } : l)) : [];
 
   const toPic = (e) => {
     const r = box.current.getBoundingClientRect();
@@ -49,10 +53,13 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
   };
 
   return (
-    <div className="ro" ref={box} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+    <div className={`ro${crop ? " cropped" : ""}`} style={crop ? { aspectRatio: `${crop.w} / ${crop.h}` } : undefined} data-property={view ? view.look : undefined}>
+    <div className="ro-in" ref={box} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+      style={crop ? { width: `${(base.w / crop.w) * 100}%`, left: `${(-crop.x / crop.w) * 100}%`, top: `${(-crop.y / crop.h) * 100}%` } : undefined}>
       <img src={src} alt={alt} draggable={false} />
-      {(coverage || dry || laid.length > 0 || (pipes && hasPipes(data))) && (
+      {(coverage || dry || laid.length > 0 || (pipes && hasPipes(data)) || view) && (
         <svg className="ro-svg" viewBox={`0 0 ${base.w} ${base.h}`} preserveAspectRatio="none" aria-hidden="true">
+          {view && <Outside view={view} base={base} src={src} />}
           {dry && <LawnShapes data={data} k={Math.max(base.w, base.h) / 320} />}
           {dry && <BedShapes data={data} k={Math.max(base.w, base.h) / 320} />}
           {dry && <DryShapes data={data} k={Math.max(base.w, base.h) / 320} />}
@@ -70,17 +77,18 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
           ))}
         </svg>
       )}
-      {pipes && hasPipes(data) && (
-        <div className={`ro-pipes at-${legendCorner(data, base)}`} data-act="pipe-legend" aria-label="Pipes">
-          <b>Pipes</b>
-          {pipeLegend(data, base).map((r) => <span key={r.label}><i className={r.main ? "main" : ""} style={{ background: r.color }} />{legendText(r)}</span>)}
-        </div>
-      )}
       {laid.map((l) => (
         <span key={l.id} className={`ro-label${onMoveLabel ? " movable" : ""}${drag && drag.id === l.id ? " dragging" : ""}`} data-part={l.type}
           style={{ left: `${(l.x / base.w) * 100}%`, top: `${(l.y / base.h) * 100}%`, fontSize: `${(l.fs * scale).toFixed(1)}px` }} onPointerDown={down(l)}
           title={onMoveLabel ? "Drag to move" : undefined}>{l.text}</span>
       ))}
+    </div>
+      {pipes && hasPipes(data) && (
+        <div className={`ro-pipes at-${legendCorner(data, base, crop)}`} data-act="pipe-legend" aria-label="Pipes">
+          <b>Pipes</b>
+          {pipeLegend(data, base).map((r) => <span key={r.label}><i className={r.main ? "main" : ""} style={{ background: r.color }} />{legendText(r)}</span>)}
+        </div>
+      )}
     </div>
   );
 }
@@ -132,6 +140,31 @@ function PipeShapes({ data, base, col }) {
           </g>
         );
       })}
+    </g>
+  );
+}
+
+// outside the property line: faded (blurred + lighter) or blank. In "crop" the corners left over are lightly faded.
+function Outside({ view, base, src }) {
+  const id = `ro-out-${Math.round(view.line.pts[0][0])}-${view.line.pts.length}`;
+  const poly = view.line.pts.map((q) => q.join(",")).join(" ");
+  const u = Math.max(base.w, base.h);
+  return (
+    <g className="ro-outside" data-act="property-outside">
+      <defs>
+        <mask id={`${id}-m`} maskUnits="userSpaceOnUse" x="0" y="0" width={base.w} height={base.h}>
+          <rect x="0" y="0" width={base.w} height={base.h} fill="#fff" />
+          <polygon points={poly} fill="#000" />
+        </mask>
+        <filter id={`${id}-b`} x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation={u / (view.look === "fade" ? 110 : 170)} /></filter>
+      </defs>
+      {view.look === "blank"
+        ? <rect x="0" y="0" width={base.w} height={base.h} fill={BLANK_COLOR} mask={`url(#${id}-m)`} />
+        : <g mask={`url(#${id}-m)`}>
+            <image href={src} x="0" y="0" width={base.w} height={base.h} preserveAspectRatio="none" filter={`url(#${id}-b)`} />
+            <rect x="0" y="0" width={base.w} height={base.h} fill="#fff" fillOpacity={view.look === "fade" ? 0.42 : 0.28} />
+          </g>}
+      <polygon points={poly} fill="none" stroke="#fff" strokeOpacity={0.55} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
     </g>
   );
 }

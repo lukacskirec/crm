@@ -5209,3 +5209,8 @@ html[data-themed] .dz-warns > b, html[data-themed] .dz-warn-line { color: #fb923
 /* client page: Save a copy / Download PDF */
 .dc-copy { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
 .dc-copy button { flex: 1 1 140px; justify-content: center; min-height: 44px; }
+/* "Just this property": cropped AI render (the inner picture is bigger and shifted; the frame cuts it) */
+.ro-in { position: relative; width: 100%; }
+.ro.cropped { overflow: hidden; border-radius: 14px; }
+.ro.cropped .ro-in { position: absolute; }
+.ro.cropped img { border-radius: 0; }

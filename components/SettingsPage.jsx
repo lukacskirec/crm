@@ -178,6 +178,19 @@ export default function SettingsPage() {
             ))}
             <p className="muted small">Applies to new renders on this phone or computer.</p>
           </div>
+          <div className="dr-look" role="radiogroup" aria-label="Outside the property">
+            <b>Just this property: outside the property line</b>
+            {[["crop", "Crop", "Zoom in on the property so the neighbours' houses are cut off."],
+              ["fade", "Fade", "Keep the whole picture, but soften and lighten everything outside the property."],
+              ["blank", "Blank", "Replace everything outside the property with a plain light background."]].map(([k, t, d]) => (
+              <label key={k} className="toggle-row big dr-look-opt">
+                <input type="radio" name="prop-look" data-act={`prop-${k}`} checked={(settings.designPropertyLook || "crop") === k}
+                  onChange={() => save({ designPropertyLook: k }, `Outside the property: ${t}`)} />
+                <span className="dr-set-text"><b>{t}</b><span className="muted small">{d}</span></span>
+              </label>
+            ))}
+            <p className="muted small">The property line comes from your property fence, a Property line outline, or everything you&rsquo;ve outlined. The client&rsquo;s link and copies look the same.</p>
+          </div>
         </section>
       ),
       weather: <WeatherSettings city={settings.weatherCity} onSave={(weatherCity) => save({ weatherCity }, weatherCity ? `Weather set to ${weatherCity}` : "Weather will use your location")} />,
@@ -602,11 +615,11 @@ function BusinessPhone() {
   return (
     <div className="biz-phone">
       <label className="field">
-        <span>Your business phone <span className="muted small">(on the client&rsquo;s copy of their layout)</span></span>
+        <span>Your business phone</span>
         <input type="tel" inputMode="tel" autoComplete="tel" value={phone} disabled={!can} placeholder="905-555-0123" data-act="biz-phone"
           onChange={(e) => setPhone(e.target.value)} onBlur={save} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} style={{ fontSize: 16 }} />
       </label>
-      {!can && <p className="muted small">Only the owner or a manager can change this.</p>}
+      <p className="muted small">Printed on the client&rsquo;s copy of their sprinkler layout.{!can ? " Only the owner or a manager can change it." : ""}</p>
       {note && <p className={`auth-msg${/saved/.test(note) ? " ok" : ""}`}>{note}</p>}
     </div>
   );

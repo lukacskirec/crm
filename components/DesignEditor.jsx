@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   ArrowLeft, Loader2, Hand, Plus, Minus, Maximize, Undo2, ListChecks, Trash2, Copy, X, Image as ImageIcon, Printer,
   FileText, Spline, Check, Pencil, Sparkles, Share2, Eye, Wrench, Grid3x3, Contrast, Ban, AlertTriangle, Sprout, Wand2, PenLine, Fence as FenceIcon, Flower2, Home, ChevronDown, ChevronUp,
+  Crop,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
@@ -41,9 +42,9 @@ const TOOLS = [
   { key: "outline", label: "Outline", icon: PenLine },
 ];
 // design data lists for each kind of selected outline
-const LIST = { dry: "dry", lawn: "lawn", bed: "beds", fence: "fences" };
-const SEL = { dry: "dry", lawn: "lawn", beds: "bed", fences: "fence" };
-const kindIcon = (key) => (key === "Fence" ? FenceIcon : key === "Garden bed" ? Flower2 : key === "Lawn" ? Sprout : key === "House" ? Home : Ban);
+const LIST = { dry: "dry", lawn: "lawn", bed: "beds", fence: "fences", property: "property" };
+const SEL = { dry: "dry", lawn: "lawn", beds: "bed", fences: "fence", property: "property" };
+const kindIcon = (key) => (key === "Fence" ? FenceIcon : key === "Garden bed" ? Flower2 : key === "Lawn" ? Sprout : key === "House" ? Home : key === "Property line" ? Crop : Ban);
 const ARCS = [90, 180, 270, 360];
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // finger-sized tap targets, in screen pixels (divided by the zoom to get picture pixels)
@@ -215,7 +216,7 @@ export default function DesignEditor({ id }) {
     if (pts.length < (list === "fences" ? 2 : 3)) return;
     const a = list === "fences" ? { id: uid(), label: "Fence", property: true, pts }
       : list === "beds" ? { id: uid(), label: "Garden bed", name: "", pts }
-      : list === "lawn" ? { id: uid(), label: "Lawn", pts } : { id: uid(), label: outlineKind, pts };
+      : list === "lawn" ? { id: uid(), label: "Lawn", pts } : list === "property" ? { id: uid(), label: "Property line", pts } : { id: uid(), label: outlineKind, pts };
     change((d) => ({ ...d, [list]: [...(d[list] || []), a] }));
   }
   // change what an outline is (Driveway → House, Lawn → Garden bed …): moves it to the right list
@@ -225,7 +226,7 @@ export default function DesignEditor({ id }) {
     const to = listOfKind(key);
     const pts = sel.pts;
     const item = to === "fences" ? { id: sel.id, label: "Fence", property: true, pts } : to === "beds" ? { id: sel.id, label: "Garden bed", name: sel.name || "", pts }
-      : to === "lawn" ? { id: sel.id, label: "Lawn", pts } : { id: sel.id, label: key, pts };
+      : to === "lawn" ? { id: sel.id, label: "Lawn", pts } : to === "property" ? { id: sel.id, label: "Property line", pts } : { id: sel.id, label: key, pts };
     change((d) => ({ ...d, [from]: (d[from] || []).filter((x) => x.id !== sel.id), [to]: [...(from === to ? (d[to] || []).filter((x) => x.id !== sel.id) : d[to] || []), item] }));
     setSelected({ kind: SEL[to], id: sel.id });
   }
@@ -324,10 +325,12 @@ export default function DesignEditor({ id }) {
     const inArea = (key) => (!nearest && mode === "move" ? [...(design.data[key] || [])].reverse().find((a) => a.pts && a.pts.length >= 3 && pointInPoly(wx, wy, a.pts)) : null);
     // fences first (a thin line), then dry areas, garden beds, lawn (dry areas and beds sit on top of the lawn)
     const fenceHit = !nearest && mode === "move" ? [...(design.data.fences || [])].reverse().find((f) => f.pts && f.pts.length >= 2 && distToLine(f.pts, wx, wy) <= PIPE_TAP / s) : null;
-    const dryHit = !fenceHit && inArea("dry");
+    // the property line: only its edge (it goes around everything)
+    const propHit = !fenceHit && !nearest && mode === "move" ? [...(design.data.property || [])].reverse().find((a) => a.pts && a.pts.length >= 3 && distToLine([...a.pts, a.pts[0]], wx, wy) <= PIPE_TAP / s) : null;
+    const dryHit = !fenceHit && !propHit && inArea("dry");
     const bedHit = !fenceHit && !dryHit && inArea("beds");
     const lawnHit = !fenceHit && !dryHit && !bedHit && inArea("lawn");
-    const area = fenceHit ? { kind: "fence", id: fenceHit.id } : dryHit ? { kind: "dry", id: dryHit.id } : bedHit ? { kind: "bed", id: bedHit.id } : lawnHit ? { kind: "lawn", id: lawnHit.id } : null;
+    const area = fenceHit ? { kind: "fence", id: fenceHit.id } : propHit ? { kind: "property", id: propHit.id } : dryHit ? { kind: "dry", id: dryHit.id } : bedHit ? { kind: "bed", id: bedHit.id } : lawnHit ? { kind: "lawn", id: lawnHit.id } : null;
     const target = nearest && nearest.kind === "pipe" ? { kind: "pipe", id: nearest.id } : area;
     if (canWrite && (mode === "pipe" || HEAD_TYPES[mode])) setSnap(snapAt(wx, wy));
     gesture.current = { type: "tap", target, sx: e.clientX, sy: e.clientY, v0: { ...viewRef.current }, moved: false };

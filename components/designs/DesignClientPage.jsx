@@ -82,6 +82,7 @@ export default function DesignClientPage({ token }) {
             <RenderOverlay src={renderUrl} alt="How your yard will look with the sprinkler system" data={data} base={base}
               labels={!data.renderOpts || data.renderOpts.labels !== false} coverage={!data.renderOpts || data.renderOpts.coverage !== false}
               pipes={!!(data.renderOpts && data.renderOpts.pipes)}
+              heads={data.renderOpts ? data.renderOpts.heads : undefined}
               property={data.renderOpts ? data.renderOpts.property : undefined} propertyLook={(data.renderOpts && data.renderOpts.propertyLook) || "crop"} />
             <ZoneLegend data={data} />
             <figcaption>AI picture for illustration. The exact layout is in the drawing below.</figcaption>

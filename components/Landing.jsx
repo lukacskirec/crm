@@ -326,7 +326,7 @@ function Kinetic() {
 
 function Merge() {
   const ref = useRef(null);
-  const v = useInView(ref, 0.45);
+  const v = useInView(ref, 0.6);
   return (
     <section className={`cx-merge ${v ? "in" : ""}`} ref={ref}>
       <div className="cx-head">

@@ -210,7 +210,7 @@ export function ScrRain({ on }) {
 export function ScrJob({ on }) {
   const items = ["Exterior glass", "Screens washed", "Sills wiped", "Photos taken"];
   return (
-    <div className={`cx-scr sx-job ${on ? "on" : ""}`}>
+    <div className={`cx-scr sx-work ${on ? "on" : ""}`}>
       <Top title="Sarah M. · Windows" right={<Camera size={13} />} />
       <div className="sx-ba">
         <div className="sx-win dirty" />

@@ -1,0 +1,146 @@
+/* ============================================================
+   The Crewly look (default theme): the website's style across the whole app.
+   Everything here is scoped to html.theme-default, so the other themes are untouched.
+   ============================================================ */
+
+:root.theme-default {
+  --ink: #f8fafc;
+  --muted: rgba(226, 232, 240, .62);
+  --line: rgba(255, 255, 255, .09);
+  --cw-bg: #04060c;
+  --cw-grad: linear-gradient(100deg, #60a5fa 0%, #a78bfa 35%, #f472b6 62%, #fbbf24 100%);
+  --cw-btn: linear-gradient(135deg, #3b82f6, #6366f1 50%, #a855f7);
+  --cw-surface: linear-gradient(180deg, rgba(255,255,255,.05), rgba(255,255,255,.022));
+  --cw-edge: inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 0 rgba(255,255,255,.06);
+  --cw-lift: 0 24px 60px -34px rgba(0,0,0,.9);
+}
+:root.theme-default, :root.theme-default body { background: var(--cw-bg); }
+:root.theme-default body { -webkit-font-smoothing: antialiased; }
+:root.theme-default ::selection { background: rgba(139,92,246,.45); }
+:root.theme-default * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.14) transparent; }
+
+/* ---------- backdrop ---------- */
+.cw-scene { position: absolute; inset: 0; overflow: hidden; background: var(--cw-bg, #04060c); }
+.cw-orb { position: absolute; border-radius: 50%; filter: blur(80px); mix-blend-mode: screen; opacity: .55; will-change: transform; }
+.cw-orb.o1 { width: 52vmax; height: 52vmax; left: -12vmax; top: -22vmax; background: radial-gradient(circle, rgba(59,130,246,.55), transparent 65%); animation: cwDrift1 26s ease-in-out infinite alternate; }
+.cw-orb.o2 { width: 46vmax; height: 46vmax; right: -14vmax; top: -8vmax; background: radial-gradient(circle, rgba(168,85,247,.45), transparent 65%); animation: cwDrift2 32s ease-in-out infinite alternate; }
+.cw-orb.o3 { width: 40vmax; height: 40vmax; left: 28%; bottom: -26vmax; background: radial-gradient(circle, rgba(34,197,94,.26), transparent 65%); animation: cwDrift1 38s ease-in-out infinite alternate-reverse; }
+@keyframes cwDrift1 { to { transform: translate(10vmax, 8vmax) scale(1.12); } }
+@keyframes cwDrift2 { to { transform: translate(-9vmax, 10vmax) scale(.9); } }
+.cw-dots { position: absolute; inset: 0; opacity: .5;
+  background-image: radial-gradient(circle, rgba(148,163,184,.22) 1px, transparent 1.4px); background-size: 34px 34px;
+  -webkit-mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, #000 10%, transparent 75%); mask-image: radial-gradient(ellipse 90% 60% at 50% 0%, #000 10%, transparent 75%); }
+.cw-grain { position: absolute; inset: 0; opacity: .05; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+:root.theme-default .dash-bg { display: none; }
+:root.theme-default .dash { background: none; }
+:root.theme-default .theme-bg { background: var(--cw-bg); }
+
+/* ---------- type ---------- */
+:root.theme-default .page-top h1, :root.theme-default .dash-top h1, :root.theme-default .onb-step h1 {
+  font-weight: 850; letter-spacing: -.035em; text-shadow: none; }
+:root.theme-default .page-top h1 { font-size: 28px; }
+:root.theme-default .dash-top h1 { font-size: 32px; }
+@media (max-width: 480px) { :root.theme-default .page-top h1 { font-size: 25px; } :root.theme-default .dash-top h1 { font-size: 27px; } }
+:root.theme-default .panel h2 { font-size: 17px; font-weight: 800; letter-spacing: -.015em; }
+:root.theme-default .cw-grad-text { background: var(--cw-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* pages ease in (backwards fill only, so nothing stays transformed afterwards) */
+:root.theme-default .shell-main .page > *, :root.theme-default .shell-main .dash-top {
+  animation: cwIn .55s cubic-bezier(.2,.8,.2,1) backwards; }
+:root.theme-default .shell-main .page > :nth-child(2) { animation-delay: .05s; }
+:root.theme-default .shell-main .page > :nth-child(3) { animation-delay: .1s; }
+:root.theme-default .shell-main .page > :nth-child(4) { animation-delay: .15s; }
+:root.theme-default .shell-main .page > :nth-child(5) { animation-delay: .2s; }
+:root.theme-default .shell-main .page > :nth-child(n+6) { animation-delay: .25s; }
+@keyframes cwIn { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } }
+
+/* ---------- surfaces ---------- */
+:root.theme-default .panel {
+  border: 0; border-radius: 22px; box-shadow: var(--cw-edge), var(--cw-lift);
+  background: radial-gradient(420px circle at var(--mx, -999px) var(--my, -999px), rgba(var(--accent-rgb), .11), transparent 45%), var(--cw-surface);
+  backdrop-filter: blur(10px) saturate(1.3); -webkit-backdrop-filter: blur(10px) saturate(1.3); }
+:root.theme-default .dash-card {
+  border: 0; box-shadow: var(--cw-edge), var(--cw-lift);
+  background: radial-gradient(380px circle at var(--mx, -999px) var(--my, -999px), rgba(var(--accent-rgb), .12), transparent 45%), var(--cw-surface);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+:root.theme-default .glass { background: var(--glass); border-color: var(--line); box-shadow: 0 18px 50px -20px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.06);
+  backdrop-filter: blur(20px) saturate(1.5); -webkit-backdrop-filter: blur(20px) saturate(1.5); }
+
+/* dashboard widgets: dark glass with a coloured wash and glow, like the website's phone */
+:root.theme-default .w-revenue_month, :root.theme-default .w-revenue_year { --w: 34,197,94; }
+:root.theme-default .w-owed { --w: 245,158,11; }
+:root.theme-default .w-quotes_pending { --w: 59,130,246; }
+:root.theme-default .w-doors_sold { --w: 236,72,153; }
+:root.theme-default .w-profit { --w: 20,184,166; }
+:root.theme-default .w-map { --w: 22,163,74; }
+:root.theme-default .w-revenue_month, :root.theme-default .w-revenue_year, :root.theme-default .w-owed, :root.theme-default .w-quotes_pending,
+:root.theme-default .w-doors_sold, :root.theme-default .w-profit {
+  background: radial-gradient(380px circle at var(--mx, -999px) var(--my, -999px), rgba(var(--w), .2), transparent 45%),
+    linear-gradient(155deg, rgba(var(--w), .34), rgba(var(--w), .08) 55%, rgba(255,255,255,.02));
+  box-shadow: inset 0 0 0 1px rgba(var(--w), .32), inset 0 1px 0 rgba(255,255,255,.1), 0 24px 50px -26px rgba(var(--w), .7); }
+:root.theme-default .w-quote { background: linear-gradient(135deg, rgba(59,130,246,.22), rgba(139,92,246,.2) 50%, rgba(236,72,153,.16)); }
+:root.theme-default .stat-value, :root.theme-default .pw-value { letter-spacing: -.035em; font-weight: 850; text-shadow: none; }
+:root.theme-default .dash-grid:not(.editing) .dash-card:hover { box-shadow: var(--cw-edge), 0 30px 70px -30px rgba(var(--accent-rgb), .55); }
+:root.theme-default .dash-grid:not(.editing) .w-revenue_month:hover, :root.theme-default .dash-grid:not(.editing) .w-revenue_year:hover,
+:root.theme-default .dash-grid:not(.editing) .w-owed:hover, :root.theme-default .dash-grid:not(.editing) .w-quotes_pending:hover,
+:root.theme-default .dash-grid:not(.editing) .w-doors_sold:hover, :root.theme-default .dash-grid:not(.editing) .w-profit:hover {
+  box-shadow: inset 0 0 0 1px rgba(var(--w), .5), inset 0 1px 0 rgba(255,255,255,.12), 0 30px 70px -26px rgba(var(--w), .85); }
+
+/* ---------- buttons ---------- */
+:root.theme-default .primary, :root.theme-default .dash-done, :root.theme-default .hub-plus {
+  position: relative; overflow: hidden; isolation: isolate; color: #fff; background: var(--cw-btn);
+  box-shadow: 0 12px 34px -12px rgba(99,102,241,.75), inset 0 1px 0 rgba(255,255,255,.28);
+  transition: transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .25s, opacity .2s; }
+:root.theme-default .primary::after, :root.theme-default .dash-done::after, :root.theme-default .hub-plus::after {
+  content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,.38) 50%, transparent 70%); transform: translateX(-120%); }
+:root.theme-default .primary:not(:disabled):hover { box-shadow: 0 18px 46px -12px rgba(139,92,246,.9), inset 0 1px 0 rgba(255,255,255,.3); }
+:root.theme-default .primary:not(:disabled):hover::after, :root.theme-default .dash-done:hover::after, :root.theme-default .hub-plus:hover::after { animation: cwSheen .9s ease; }
+@keyframes cwSheen { to { transform: translateX(120%); } }
+:root.theme-default .ghost, :root.theme-default .ghost-sm, :root.theme-default .dash-icon {
+  border-color: rgba(255,255,255,.1); background: rgba(255,255,255,.04); transition: background .2s, border-color .2s, transform .12s; }
+:root.theme-default .ghost:hover, :root.theme-default .ghost-sm:hover, :root.theme-default .dash-icon:hover { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.18); }
+
+/* ---------- inputs ---------- */
+:root.theme-default .field input, :root.theme-default .field textarea, :root.theme-default .field select {
+  background: rgba(255,255,255,.035); border-color: rgba(255,255,255,.1); border-radius: 14px; transition: border-color .2s, box-shadow .2s, background .2s; }
+:root.theme-default .field input:focus, :root.theme-default .field textarea:focus, :root.theme-default .field select:focus {
+  border-color: rgba(129,140,248,.8); background: rgba(255,255,255,.05); box-shadow: 0 0 0 4px rgba(99,102,241,.2); outline: none; }
+
+/* ---------- sidebar ---------- */
+:root.theme-default .side {
+  background: linear-gradient(180deg, rgba(59,130,246,.07), transparent 220px), rgba(5,7,14,.72);
+  border-right: 1px solid rgba(255,255,255,.07); backdrop-filter: blur(24px) saturate(1.5); -webkit-backdrop-filter: blur(24px) saturate(1.5); }
+:root.theme-default .side-brand b { font-size: 18px; letter-spacing: -.02em; }
+:root.theme-default .side-logo { background: var(--cw-btn); box-shadow: 0 8px 22px -6px rgba(99,102,241,.8); }
+:root.theme-default .side-link, :root.theme-default .side-group-btn { color: rgba(226,232,240,.58); border-radius: 12px; }
+:root.theme-default .side-group-btn { font-size: 11.5px; letter-spacing: .14em; color: rgba(226,232,240,.38); font-weight: 800; }
+:root.theme-default .side-link:hover { background: rgba(255,255,255,.05); color: #fff; }
+:root.theme-default .side-link svg { transition: color .2s, transform .2s; }
+:root.theme-default .side-link:hover svg { transform: scale(1.08); }
+:root.theme-default .side-link.on { color: #fff;
+  background: linear-gradient(90deg, rgba(99,102,241,.26), rgba(99,102,241,.06)); box-shadow: inset 2px 0 0 #818cf8, inset 0 0 0 1px rgba(129,140,248,.18); }
+:root.theme-default .side-link.on svg { color: #a5b4fc; filter: drop-shadow(0 0 6px rgba(129,140,248,.8)); }
+:root.theme-default .side-bottom { border-top-color: rgba(255,255,255,.07); }
+@media (max-width: 899px) {
+  :root.theme-default .side-burger { background: rgba(5,7,14,.6); border-color: rgba(255,255,255,.1); }
+  :root.theme-default .tabbar { background: rgba(5,7,14,.78); border-top-color: rgba(255,255,255,.07); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6); }
+  :root.theme-default .tab { position: relative; }
+  :root.theme-default .tab.on { color: #fff; }
+  :root.theme-default .tab.on svg { color: #a5b4fc; filter: drop-shadow(0 0 8px rgba(129,140,248,.9)); }
+  :root.theme-default .tab.on::before { content: ""; position: absolute; top: 0; left: 28%; right: 28%; height: 2px; border-radius: 0 0 4px 4px; background: var(--cw-grad); box-shadow: 0 0 12px rgba(167,139,250,.9); }
+}
+
+/* ---------- lists, rows, chips ---------- */
+:root.theme-default .members li, :root.theme-default .results button { border-bottom-color: rgba(255,255,255,.06); }
+:root.theme-default .role-tag { background: rgba(255,255,255,.07); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+:root.theme-default .avatar { background: var(--cw-btn); box-shadow: 0 6px 18px -6px rgba(99,102,241,.7); }
+:root.theme-default .card { background: rgba(255,255,255,.035); border-color: rgba(255,255,255,.08); }
+:root.theme-default .card.on { border-color: #818cf8; background: rgba(99,102,241,.16); box-shadow: 0 0 0 4px rgba(99,102,241,.15); }
+:root.theme-default .progress div { background: var(--cw-grad); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cw-orb { animation: none; }
+  :root.theme-default .shell-main .page > *, :root.theme-default .shell-main .dash-top { animation: none; }
+}

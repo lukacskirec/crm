@@ -10,10 +10,21 @@ export function ThemeScene({ theme, small = false }) {
   if (t.backdrop === "neon") return <NeonNights />;
   if (t.backdrop === "storm") return <StormDrop />;
   if (t.backdrop === "image" && t.image) return <PictureScene src={small && t.thumb ? t.thumb : t.image} lazy={small} />;
-  return null; // "sky": each screen draws the default look itself
+  return <CrewlyScene />; // the default look: same dark aurora as the website
 }
 
-// Behind every screen. The default theme draws nothing here (pages keep their own sky).
+// Default theme: near-black with slow-drifting colour glows, a faint grid of "doors" and film grain.
+function CrewlyScene() {
+  return (
+    <div className="cw-scene">
+      <i className="cw-orb o1" /><i className="cw-orb o2" /><i className="cw-orb o3" />
+      <div className="cw-dots" />
+      <div className="cw-grain" />
+    </div>
+  );
+}
+
+// Behind every screen.
 export default function ThemeBackdrop({ theme }) {
   const scene = ThemeScene({ theme });
   if (!scene) return null;

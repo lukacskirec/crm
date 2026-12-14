@@ -1,5 +1,6 @@
 import "mapbox-gl/dist/mapbox-gl.css";
 import "./globals.css";
+import "./crewly.css";
 import LocationSharer from "@/components/LocationSharer";
 import QuoteCelebrator from "@/components/QuoteCelebrator";
 import ThemeRoot from "@/components/ThemeRoot";

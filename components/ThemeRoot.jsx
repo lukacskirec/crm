@@ -57,6 +57,26 @@ export default function ThemeRoot() {
     };
   }, []);
 
+  // Cards light up where the pointer is (like the website). One listener for the whole app.
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia("(hover: hover)").matches) return;
+    let last = null, raf = 0, ev = null;
+    const tick = () => {
+      raf = 0;
+      const card = ev.target instanceof Element ? ev.target.closest(".panel, .dash-card, .cw-glow") : null;
+      if (last && last !== card) last.style.removeProperty("--mx");
+      if (card) {
+        const r = card.getBoundingClientRect();
+        card.style.setProperty("--mx", `${ev.clientX - r.left}px`);
+        card.style.setProperty("--my", `${ev.clientY - r.top}px`);
+      }
+      last = card;
+    };
+    const onMove = (e) => { ev = e; if (!raf) raf = requestAnimationFrame(tick); };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => { window.removeEventListener("pointermove", onMove); cancelAnimationFrame(raf); };
+  }, []);
+
   if (isPublic || !theme) return null;
   return <ThemeBackdrop theme={theme} />;
 }

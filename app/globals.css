@@ -5233,3 +5233,6 @@ html[data-themed] .dz-warns > b, html[data-themed] .dz-warn-line { color: #fb923
 .ro-pipes b + b, .ro-pipes span + b { margin-top: 3px; }
 .ro-head-card.left { transform: translate(-24px, calc(-100% - 22px)); }
 .ro-head-card.left.below { transform: translate(-24px, 22px); }
+/* AI render panel: nothing in the scrolling column gets squashed (the earlier-renders strip was cut to a sliver) */
+.dr-sheet > *, .dr-share > * { flex-shrink: 0; }
+.dr-strip { min-height: 72px; }

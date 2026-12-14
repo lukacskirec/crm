@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info, Download, UserCheck, FileImage, Tag, Droplets, Minus, FileText, Ban, Scissors, Wand2, Paintbrush, Route, Send, Crop } from "lucide-react";
+import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, Info, Download, UserCheck, FileImage, Tag, Droplets, Minus, FileText, Ban, Scissors, Wand2, Paintbrush, Route, Send, Crop, CircleDot } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { renderPrompt, renderAspect, renderUrls, shareLink, newShareToken } from "@/lib/designs";
 import { hasPipes, withFooter } from "@/lib/pipeOverlay";
 import { propertyLine, PROPERTY_LOOKS } from "@/lib/property";
+import { hasHeads, headsOn } from "@/lib/headMarkers";
 import { copyText } from "@/lib/copy";
 import { setupMsg } from "@/lib/dbUpdates";
 import RenderOverlay, { ZoneLegend } from "@/components/designs/RenderOverlay";
@@ -91,6 +92,8 @@ export default function RenderPanel({ account, design, client, address, images, 
   }, [liveKey]);
   const setOpt = (k) => onData((d) => ({ ...d, renderOpts: { ...opts, [k]: !opts[k] } }));
   const setProperty = () => onData((d) => ({ ...d, renderOpts: { ...opts, property: !propOn } }));
+  const headsShown = headsOn(opts);
+  const setHeads = () => onData((d) => ({ ...d, renderOpts: { ...opts, heads: !headsShown } }));
   useEffect(() => {
     if (!settings || ((design.data && design.data.renderOpts) || {}).propertyLook === propLook) return;
     onData((d) => ({ ...d, renderOpts: { ...((d && d.renderOpts) || {}), propertyLook: propLook } }));
@@ -430,13 +433,14 @@ export default function RenderPanel({ account, design, client, address, images, 
           <figure className="dr-main">
             {srcOf(shown)
               ? <RenderOverlay src={srcOf(shown)} alt="AI picture of the property with the sprinkler system" data={design.data} base={design.base}
-                  labels={opts.labels} coverage={opts.coverage} dry={opts.dry} pipes={opts.pipes} property={opts.property} propertyLook={propLook} onMoveLabel={moveLabel} />
+                  labels={opts.labels} coverage={opts.coverage} dry={opts.dry} pipes={opts.pipes} heads={opts.heads} property={opts.property} propertyLook={propLook} onMoveLabel={moveLabel} />
               : <div className="dr-img-wait"><Loader2 className="spin" /></div>}
             <div className="dr-toggles" role="group" aria-label="Show on the picture">
               <button className={opts.labels ? "on" : ""} aria-pressed={opts.labels} onClick={() => setOpt("labels")} data-act="labels"><Tag size={14} /> Labels</button>
               <button className={opts.coverage ? "on" : ""} aria-pressed={opts.coverage} onClick={() => setOpt("coverage")} data-act="coverage"><Droplets size={14} /> Coverage</button>
               {hasDry && <button className={opts.dry ? "on" : ""} aria-pressed={opts.dry} onClick={() => setOpt("dry")} data-act="show-dry"><Ban size={14} /> Areas</button>}
               {hasPipes(design.data) && <button className={opts.pipes ? "on" : ""} aria-pressed={opts.pipes} onClick={() => setOpt("pipes")} data-act="show-pipes"><Route size={14} /> Pipes</button>}
+              {hasHeads(design.data) && <button className={headsShown ? "on" : ""} aria-pressed={headsShown} onClick={setHeads} data-act="show-heads"><CircleDot size={14} /> Heads</button>}
               {propLine && <button className={propOn ? "on" : ""} aria-pressed={propOn} onClick={setProperty} data-act="show-property"><Crop size={14} /> Just this property</button>}
               {opts.labels && <span className="muted small">Drag a label to move it.</span>}
               {!propLine && <span className="muted small" data-act="property-hint">To leave out the neighbours, outline the property: Outline → Property line (or draw the property fence).</span>}

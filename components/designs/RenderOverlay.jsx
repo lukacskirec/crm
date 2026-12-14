@@ -7,11 +7,12 @@ import { DryShapes, LawnShapes, BedShapes, FenceLines } from "@/components/Desig
 import { pipeKind } from "@/lib/designs";
 import { MAIN_COLOR, hasPipes, pipeLegend, legendText, legendCorner } from "@/lib/pipeOverlay";
 import { propertyView, BLANK_COLOR } from "@/lib/property";
+import { hasHeads, headsOn, markerRadius, markerLayout, headCard, headCounts, arrowFor } from "@/lib/headMarkers";
 
 // The AI render with the app's own labels and spray coverage on top. Positions are picture pixels of the design's
 // base photo, stretched to the render (the AI keeps the same framing). Labels are HTML so the text never stretches;
 // drag one to move it (onMoveLabel(partId, [x, y]) when let go).
-export default function RenderOverlay({ src, alt, data, base, labels = true, coverage = true, dry = false, pipes = false, property = undefined, propertyLook = "crop", onMoveLabel }) {
+export default function RenderOverlay({ src, alt, data, base, labels = true, coverage = true, dry = false, pipes = false, heads: headsOpt = undefined, property = undefined, propertyLook = "crop", onMoveLabel }) {
   const box = useRef(null);
   const [drag, setDrag] = useState(null); // { id, x, y }
   // on screen the labels are at least 11 px, so lay them out at the size they really show at
@@ -26,6 +27,18 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
   const view = propertyView(data, base, { property, propertyLook });
   const crop = view && !view.crop.full ? view.crop : null;
   const scale = shownW ? shownW / base.w : 0;
+  // "Heads": numbered markers (at least ~22 px across on screen), tap one for its details
+  const showHeads = headsOn({ heads: headsOpt, pipes }) && hasHeads(data);
+  const R = markerRadius(base, scale, 11);
+  const marks = showHeads && scale ? markerLayout(data, R) : [];
+  const [card, setCard] = useState(null); // head id
+  const [keySmall, setKeySmall] = useState(false); // the legend, shrunk out of the way
+  useEffect(() => {
+    if (!card) return undefined;
+    const close = () => setCard(null);
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, [card]);
   const fsPic = scale ? Math.min(13, Math.max(11, (Math.max(base.w, base.h) / 52) * scale)) / scale : 0;
   const zones = Object.fromEntries((data.zones || []).map((z) => [z.id, z.color]));
   const col = (z) => zones[z] || "#94a3b8";
@@ -57,7 +70,7 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
     <div className="ro-in" ref={box} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
       style={crop ? { width: `${(base.w / crop.w) * 100}%`, left: `${(-crop.x / crop.w) * 100}%`, top: `${(-crop.y / crop.h) * 100}%` } : undefined}>
       <img src={src} alt={alt} draggable={false} />
-      {(coverage || dry || laid.length > 0 || (pipes && hasPipes(data)) || view) && (
+      {(coverage || dry || laid.length > 0 || (pipes && hasPipes(data)) || view || marks.length > 0) && (
         <svg className="ro-svg" viewBox={`0 0 ${base.w} ${base.h}`} preserveAspectRatio="none" aria-hidden="true">
           {view && <Outside view={view} base={base} src={src} />}
           {dry && <LawnShapes data={data} k={Math.max(base.w, base.h) / 320} />}
@@ -69,6 +82,7 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
             : <path key={h.id} d={sprayPath(h)} fill={col(h.zone)} fillOpacity={0.28} stroke={col(h.zone)} strokeOpacity={0.95} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />))}
           {coverage && (data.heads || []).map((h) => <circle key={`d${h.id}`} cx={h.x} cy={h.y} r={Math.max(base.w, base.h) / 220} fill="#fff" stroke={col(h.zone)} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />)}
           {pipes && <PipeShapes data={data} base={base} col={col} />}
+          {marks.length > 0 && <HeadMarks marks={marks} R={R} col={col} />}
           {laid.map((l) => (
             <g key={l.id}>
               <line x1={l.px} y1={l.py} x2={l.x} y2={l.y} stroke="#fff" strokeWidth={2.5} vectorEffect="non-scaling-stroke" />
@@ -82,11 +96,32 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
           style={{ left: `${(l.x / base.w) * 100}%`, top: `${(l.y / base.h) * 100}%`, fontSize: `${(l.fs * scale).toFixed(1)}px` }} onPointerDown={down(l)}
           title={onMoveLabel ? "Drag to move" : undefined}>{l.text}</span>
       ))}
+      {marks.map((m) => (
+        <button key={m.h.id} type="button" className={`ro-head-hit${card === m.h.id ? " on" : ""}`} data-act={`head-${m.n}`} aria-label={headCard(data, base, m.h, m.n)}
+          style={{ left: `${(m.bx / base.w) * 100}%`, top: `${(m.by / base.h) * 100}%` }}
+          onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); setCard(card === m.h.id ? null : m.h.id); }} />
+      ))}
+      {(() => {
+        const m = card && marks.find((x) => x.h.id === card);
+        if (!m) return null;
+        const below = m.by / base.h < 0.35, right = m.bx / base.w > 0.6, left = m.bx / base.w < 0.35;
+        return (
+          <div className={`ro-head-card${below ? " below" : ""}${right ? " right" : left ? " left" : ""}`} data-act="head-card" role="status"
+            style={{ left: `${(m.bx / base.w) * 100}%`, top: `${(m.by / base.h) * 100}%` }} onClick={() => setCard(null)}>
+            {headCard(data, base, m.h, m.n)}
+          </div>
+        );
+      })()}
     </div>
-      {pipes && hasPipes(data) && (
-        <div className={`ro-pipes at-${legendCorner(data, base, crop)}`} data-act="pipe-legend" aria-label="Pipes">
-          <b>Pipes</b>
-          {pipeLegend(data, base).map((r) => <span key={r.label}><i className={r.main ? "main" : ""} style={{ background: r.color }} />{legendText(r)}</span>)}
+      {((pipes && hasPipes(data)) || showHeads) && (
+        <div className={`ro-pipes at-${legendCorner(data, base, crop)}${keySmall ? " small" : ""}`} data-act="pipe-legend" role="button" tabIndex={0}
+          aria-label={keySmall ? "Show the key" : "Hide the key"} title={keySmall ? "Show the key" : "Tap to shrink"}
+          onPointerDown={(e) => e.stopPropagation()} onClick={() => setKeySmall(!keySmall)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setKeySmall(!keySmall); } }}>
+          {keySmall && <b data-act="key-small">Key</b>}
+          {!keySmall && pipes && hasPipes(data) && <b>Pipes</b>}
+          {!keySmall && pipes && hasPipes(data) && pipeLegend(data, base).map((r) => <span key={r.label}><i className={r.main ? "main" : ""} style={{ background: r.color }} />{legendText(r)}</span>)}
+          {!keySmall && showHeads && <b data-act="heads-legend">Heads</b>}
+          {!keySmall && showHeads && headCounts(data).map((c) => <span key={c.type}><em className={`hg ${c.type}`} />{c.label}: {c.count}</span>)}
         </div>
       )}
     </div>
@@ -165,6 +200,46 @@ function Outside({ view, base, src }) {
             <rect x="0" y="0" width={base.w} height={base.h} fill="#fff" fillOpacity={view.look === "fade" ? 0.42 : 0.28} />
           </g>}
       <polygon points={poly} fill="none" stroke="#fff" strokeOpacity={0.55} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+    </g>
+  );
+}
+
+// numbered head markers (zone colour, white edge, soft shadow), type shape, and a direction arrow for part circles
+function HeadMarks({ marks, R, col }) {
+  const u = R / 10;
+  return (
+    <g className="ro-heads" data-act="head-marks">
+      {marks.map((m) => {
+        const c = col(m.h.zone);
+        const ar = !m.moved ? arrowFor({ ...m.h, x: m.x, y: m.y }, R) : null;
+        const tx = m.bx + R * 0.78, ty = m.by + R * 0.78, ts = R * 0.38;
+        return (
+          <g key={m.h.id} data-head={m.n} data-type={m.h.type}>
+            {ar && (
+              <g data-act="head-arrow">
+                <line x1={ar.s[0]} y1={ar.s[1]} x2={ar.e[0]} y2={ar.e[1]} stroke="#fff" strokeWidth={4.4 * u} strokeLinecap="round" />
+                <line x1={ar.s[0]} y1={ar.s[1]} x2={ar.e[0]} y2={ar.e[1]} stroke={c} strokeWidth={2.4 * u} strokeLinecap="round" />
+                <polygon points={ar.head.map((q) => q.join(",")).join(" ")} fill={c} stroke="#fff" strokeWidth={1.4 * u} strokeLinejoin="round" />
+              </g>
+            )}
+            {m.moved && (
+              <g>
+                <line x1={m.x} y1={m.y} x2={m.bx} y2={m.by} stroke="#fff" strokeWidth={2 * u} />
+                <circle cx={m.x} cy={m.y} r={3.4 * u} fill={c} stroke="#fff" strokeWidth={1.5 * u} />
+              </g>
+            )}
+            <circle cx={m.bx} cy={m.by + 1.2 * u} r={R + 1.6 * u} fill="#000" fillOpacity={0.35} />
+            <circle cx={m.bx} cy={m.by} r={R} fill={c} stroke="#fff" strokeWidth={2.2 * u} />
+            <text x={m.bx - 0.6 * u} y={m.by + R * 0.4} textAnchor="middle" fontSize={R * (m.n > 9 ? 0.95 : 1.1)} fontWeight="800" fill="#fff" fontFamily="system-ui, -apple-system, sans-serif">{m.n}</text>
+            <circle cx={tx} cy={ty} r={ts * 1.25} fill="#fff" />
+            {m.h.type === "rotor"
+              ? <path d={`M ${tx + Math.sin(0.7) * ts * 0.72} ${ty - Math.cos(0.7) * ts * 0.72} A ${ts * 0.72} ${ts * 0.72} 0 1 1 ${tx - Math.sin(0.7) * ts * 0.72} ${ty - Math.cos(0.7) * ts * 0.72}`} fill="none" stroke={c} strokeWidth={ts * 0.5} />
+              : m.h.type === "drip"
+                ? <rect x={tx - ts * 0.72} y={ty - ts * 0.72} width={ts * 1.44} height={ts * 1.44} fill={c} />
+                : <circle cx={tx} cy={ty} r={ts * 0.8} fill={c} />}
+          </g>
+        );
+      })}
     </g>
   );
 }

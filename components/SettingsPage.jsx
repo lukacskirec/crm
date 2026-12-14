@@ -1,8 +1,10 @@
 "use client";
 
+import PushCard from "@/components/PushCard";
+import CardSettings from "@/components/CardSettings";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat, BookOpen, PhoneMissed, BellRing, Upload, Star, Gift, Inbox as InboxIcon, Compass, PenTool } from "lucide-react";
+import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat, BookOpen, PhoneMissed, BellRing, Upload, Star, Gift, Inbox as InboxIcon, Compass, PenTool, Bell, IdCard } from "lucide-react";
 import { PLANS, FEATURE_SWITCHES } from "@/lib/plans";
 import { SERVICES } from "@/lib/services";
 import { supabase } from "@/lib/supabase";
@@ -44,6 +46,8 @@ const SECTIONS = [
   { key: "account", group: "You", label: "Account", icon: UserRound, color: "#64748b", words: "name email phone mobile password sign out log out profile security face id lock passkey touch id fingerprint devices" },
   { key: "themes", group: "You", label: "Themes", icon: Palette, color: "#a855f7", words: "theme colour color background picture scene dark accent look wallpaper appearance pull down who's working whos working" },
   { key: "bottombar", group: "You", label: "Bottom bar", icon: PanelBottom, color: "#0ea5e9", words: "pin tabs menu bottom navigation favourite pages" },
+  { key: "notifications", group: "You", label: "Notifications", icon: Bell, color: "#f97316", words: "notifications push alerts buzz phone booking signed quote texts", cloud: true },
+  { key: "card", group: "You", label: "My business card", icon: IdCard, color: "#14b8a6", words: "business card digital card share link qr reviews photos before after vcard contact", cloud: true },
   { key: "celebrations", group: "You", label: "Sounds & celebrations", icon: PartyPopper, color: "#f43f5e", words: "confetti party horn sound approve celebrate" },
   { key: "weather", group: "You", label: "Weather", icon: CloudSun, color: "#38bdf8", words: "weather city location forecast" },
   { key: "help", group: "You", label: "Help & tour", icon: Compass, color: "#0891b2", words: "help tour guide walkthrough tutorial what's new whats new how to learn show me around start over", cloud: true },
@@ -195,6 +199,8 @@ export default function SettingsPage() {
       ),
       weather: <WeatherSettings city={settings.weatherCity} onSave={(weatherCity) => save({ weatherCity }, weatherCity ? `Weather set to ${weatherCity}` : "Weather will use your location")} />,
       location: <LocationSettings />,
+      notifications: <PushCard account={account} />,
+      card: <CardSettings account={account} />,
       plan: <PlanSettings account={account} />,
       paid: <PaymentSettings account={account} />,
       crew: <CrewSettings account={account} />,

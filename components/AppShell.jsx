@@ -7,7 +7,7 @@ import {
   MessagesSquare, MessageCircle,
   LayoutGrid, Clock, Timer, Target, CalendarDays, Contact, MapPin, Users, Settings as Cog, LogOut, Menu, X,
   ChevronDown, Briefcase, TrendingUp, FileText, Navigation, Hammer, Receipt, Lock, Code2, Sparkles,
-  Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat, Tag, ShieldCheck, Lightbulb, Columns3, PencilRuler,
+  Wallet, PiggyBank, ReceiptText, CalendarRange, Repeat, Tag, ShieldCheck, Lightbulb, Columns3, PencilRuler, Trophy, QrCode,
 } from "lucide-react";
 import { supabase, getAccount, setCrewPreviewMode } from "@/lib/supabase";
 import OfflineManager from "@/components/offline/OfflineManager";
@@ -45,6 +45,8 @@ export const PAGE_ICONS = {
   pipeline: Columns3,
   map: MapPin,
   pricing: Tag,
+  doorstats: Trophy,
+  flyers: QrCode,
   designs: PencilRuler,
   lights: Lightbulb,
   livemap: Navigation,
@@ -58,7 +60,7 @@ export const PAGE_ICONS = {
 const GROUPS = [
   { key: "work", label: "Work", icon: Briefcase, items: ["today", "hours", "goals", "calendar", "schedule"] },
   { key: "clients", label: "Clients", icon: Contact, items: ["customers", "inbox", "quotes", "jobs", "maintenance", "invoices"] },
-  { key: "sales", label: "Sales", icon: TrendingUp, items: ["pipeline", "map", "pricing", "designs", "lights"] },
+  { key: "sales", label: "Sales", icon: TrendingUp, items: ["pipeline", "map", "doorstats", "pricing", "flyers", "designs", "lights"] },
   { key: "people", label: "Team", icon: Users, items: ["livemap", "team", "chat"] },
   { key: "money", label: "Money", icon: Wallet, items: ["expenses", "finances"] },
 ];

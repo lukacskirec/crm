@@ -1,5 +1,6 @@
 "use client";
 
+import PushCard from "@/components/PushCard";
 import GettingStarted from "@/components/GettingStarted";
 import { TourCard } from "@/components/tour/Tour";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -566,6 +567,7 @@ export default function Dashboard() {
       {!editing && account.mode === "cloud" && (role === "owner" || role === "manager") && <div className="dash-clock"><WhosWorking account={account} compact /></div>}
 
       {!editing && account.mode === "cloud" && (role === "owner" || role === "manager") && <GettingStarted account={account} />}
+      {!editing && account.mode === "cloud" && <PushCard account={account} nudge />}
 
       {editing && <p className="dash-hint">Drag to move. Tap a widget for its size, minimize and more. <X size={13} /> removes, <Maximize2 size={13} /> changes size.</p>}
 

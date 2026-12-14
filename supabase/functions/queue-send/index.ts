@@ -6,6 +6,7 @@
 // Emails: sent through Resend when RESEND_API_KEY is set (EMAIL_FROM optional); otherwise they wait in the queue.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { toE164, withOptOut, consentAllows } from "../_shared/sms.js";
+import webpush from "npm:web-push@3.6.7";
 
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
 
@@ -46,6 +47,39 @@ Deno.serve(async (req) => {
   const { count } = await admin.from("message_queue").select("id", { count: "exact", head: true })
     .eq("status", "queued").eq("channel", "email").lte("send_after", new Date().toISOString());
   out.waiting_email = count || 0;
+  // push notifications to phones/computers (docs/PUSH_SETUP.md). Free; needs VAPID keys.
+  const VPUB = Deno.env.get("VAPID_PUBLIC_KEY") || "";
+  const VPRIV = Deno.env.get("VAPID_PRIVATE_KEY") || "";
+  (out as any).push = { sent: 0, failed: 0, on: !!(VPUB && VPRIV) };
+  if (VPUB && VPRIV) {
+    try {
+      webpush.setVapidDetails(Deno.env.get("VAPID_SUBJECT") || "mailto:support@crewly.app", VPUB, VPRIV);
+      await admin.from("push_queue").update({ status: "skipped", error: "Too old" }).eq("status", "queued").lt("created_at", new Date(Date.now() - 6 * 3600000).toISOString());
+      const { data: pushes } = await admin.from("push_queue").select("*").eq("status", "queued").order("created_at").limit(100);
+      for (const p of pushes || []) {
+        const { data: claimed } = await admin.from("push_queue").update({ status: "sent", sent_at: new Date().toISOString() }).eq("id", p.id).eq("status", "queued").select("id");
+        if (!claimed || !claimed.length) continue;
+        const { data: subs } = await admin.from("push_subscriptions").select("*").eq("user_id", p.user_id);
+        let ok = 0;
+        for (const sub of subs || []) {
+          try {
+            await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+              JSON.stringify({ title: p.title, body: p.body, url: p.url, tag: p.tag }), { TTL: 3600 });
+            ok++;
+            await admin.from("push_subscriptions").update({ last_ok_at: new Date().toISOString() }).eq("id", sub.id);
+          } catch (e) {
+            const code = (e && (e as any).statusCode) || 0;
+            if (code === 404 || code === 410) await admin.from("push_subscriptions").delete().eq("id", sub.id); // phone unsubscribed
+          }
+        }
+        if (ok) (out as any).push.sent++;
+        else { (out as any).push.failed++; await admin.from("push_queue").update({ status: "failed", error: "No device took it" }).eq("id", p.id); }
+      }
+    } catch (e) {
+      (out as any).push.error = String((e as any)?.message || e);
+    }
+  }
+
   if (!out.texting) return json(out); // nothing to do until Twilio is connected
 
   const { data: due } = await admin.from("message_queue").select("*")

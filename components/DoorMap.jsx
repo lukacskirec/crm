@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Search, SlidersHorizontal, Info, Route, Plus, Sparkles, Layers,
   LocateFixed, X, Trash2, Phone, Clock, MapPin, LogOut, Users, LayoutGrid, Box,
-  Mail, DollarSign, CalendarClock, Wrench, User, Crosshair, CalendarCheck, FileText, Loader2, Check, UsersRound, Hexagon,
+  Mail, DollarSign, CalendarClock, Wrench, User, Crosshair, CalendarCheck, FileText, Loader2, Check, UsersRound, Hexagon, Flame,
 } from "lucide-react";
 import { STATUSES, STATUS_BY_KEY, RANGES, inRange, distanceM, timeAgo } from "@/lib/statuses";
 import { SERVICES, SERVICE_BY_KEY, STATUS_PATHS } from "@/lib/services";
@@ -183,6 +183,40 @@ export default function DoorMap() {
   const [drawPts, setDrawPts] = useState(null); // territory being drawn: [[lng, lat], ...]
   const drawRef = useRef(false);
   const [terrVisible, setTerrVisible] = useState(true);
+  const [heatOn, setHeatOn] = useState(false); // heat map of where you sell
+  useEffect(() => {
+    if (typeof window !== "undefined" && new URLSearchParams(window.location.search).get("heat")) setHeatOn(true);
+  }, []);
+  // Heat map: sales glow hottest, "come back" a little, misses a touch.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !mapReady) return;
+    const W = { sold: 1, client: 1, come_back: 0.35, not_interested: 0.08, not_home: 0.04 };
+    const data = {
+      type: "FeatureCollection",
+      features: heatOn ? pins.filter((p) => W[p.status]).map((p) => ({ type: "Feature", geometry: { type: "Point", coordinates: [p.lng, p.lat] }, properties: { w: W[p.status] } })) : [],
+    };
+    const draw = () => {
+      if (map.getSource("heat")) map.getSource("heat").setData(data);
+      else map.addSource("heat", { type: "geojson", data });
+      if (!map.getLayer("heat")) {
+        map.addLayer({
+          id: "heat", type: "heatmap", source: "heat", maxzoom: 20,
+          paint: {
+            "heatmap-weight": ["get", "w"],
+            "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 10, 0.8, 17, 2.2],
+            "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 10, 14, 15, 30, 18, 60],
+            "heatmap-opacity": 0.78,
+            "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"],
+              0, "rgba(0,0,0,0)", 0.15, "rgba(59,130,246,0.55)", 0.35, "rgba(34,197,94,0.75)", 0.6, "rgba(250,204,21,0.85)", 0.85, "rgba(249,115,22,0.92)", 1, "rgba(239,68,68,1)"],
+          },
+        }, map.getLayer("clusters") ? "clusters" : undefined);
+      }
+    };
+    draw();
+    map.on("style.load", draw);
+    return () => map.off("style.load", draw);
+  }, [heatOn, pins, mapReady]);
   const terr = useTerritories(account);
   useEffect(() => { drawRef.current = drawPts !== null; }, [drawPts]);
 
@@ -864,6 +898,9 @@ export default function DoorMap() {
         </button>
         <button className="fab glass" onClick={() => setSheet(sheet === "info" ? null : "info")} aria-label="Legend">
           <Info size={22} />
+        </button>
+        <button className={`fab glass ${heatOn ? "on heat" : ""}`} onClick={() => { setHeatOn((h) => !h); flash(heatOn ? "Heat map off" : "Heat map: where you sell the most"); }} aria-label="Heat map">
+          <Flame size={22} />
         </button>
         {account && account.mode === "cloud" && (
           <button className={`fab glass ${sheet === "terr" ? "on" : ""}`} onClick={() => setSheet(sheet === "terr" ? null : "terr")} aria-label="Territories">

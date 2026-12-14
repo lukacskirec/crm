@@ -63,7 +63,7 @@ export default function ThemeRoot() {
     let last = null, raf = 0, ev = null;
     const tick = () => {
       raf = 0;
-      const card = ev.target instanceof Element ? ev.target.closest(".panel, .dash-card, .cw-glow") : null;
+      const card = ev.target instanceof Element ? ev.target.closest(".panel, .dash-card, .crows li, .cw-glow") : null;
       if (last && last !== card) last.style.removeProperty("--mx");
       if (card) {
         const r = card.getBoundingClientRect();

@@ -21,10 +21,10 @@
 
 /* ---------- backdrop ---------- */
 .cw-scene { position: absolute; inset: 0; overflow: hidden; background: var(--cw-bg, #04060c); }
-.cw-orb { position: absolute; border-radius: 50%; filter: blur(80px); mix-blend-mode: screen; opacity: .55; will-change: transform; }
-.cw-orb.o1 { width: 52vmax; height: 52vmax; left: -12vmax; top: -22vmax; background: radial-gradient(circle, rgba(59,130,246,.55), transparent 65%); animation: cwDrift1 26s ease-in-out infinite alternate; }
-.cw-orb.o2 { width: 46vmax; height: 46vmax; right: -14vmax; top: -8vmax; background: radial-gradient(circle, rgba(168,85,247,.45), transparent 65%); animation: cwDrift2 32s ease-in-out infinite alternate; }
-.cw-orb.o3 { width: 40vmax; height: 40vmax; left: 28%; bottom: -26vmax; background: radial-gradient(circle, rgba(34,197,94,.26), transparent 65%); animation: cwDrift1 38s ease-in-out infinite alternate-reverse; }
+.cw-orb { position: absolute; border-radius: 50%; filter: blur(70px); mix-blend-mode: screen; opacity: .9; will-change: transform; }
+.cw-orb.o1 { width: 52vmax; height: 52vmax; left: -6vmax; top: -18vmax; background: radial-gradient(circle, rgba(59,130,246,.6), transparent 65%); animation: cwDrift1 26s ease-in-out infinite alternate; }
+.cw-orb.o2 { width: 46vmax; height: 46vmax; right: -10vmax; top: -6vmax; background: radial-gradient(circle, rgba(168,85,247,.5), transparent 65%); animation: cwDrift2 32s ease-in-out infinite alternate; }
+.cw-orb.o3 { width: 40vmax; height: 40vmax; left: 28%; bottom: -20vmax; background: radial-gradient(circle, rgba(34,197,94,.3), transparent 65%); animation: cwDrift1 38s ease-in-out infinite alternate-reverse; }
 @keyframes cwDrift1 { to { transform: translate(10vmax, 8vmax) scale(1.12); } }
 @keyframes cwDrift2 { to { transform: translate(-9vmax, 10vmax) scale(.9); } }
 .cw-dots { position: absolute; inset: 0; opacity: .5;
@@ -139,6 +139,25 @@
 :root.theme-default .card { background: rgba(255,255,255,.035); border-color: rgba(255,255,255,.08); }
 :root.theme-default .card.on { border-color: #818cf8; background: rgba(99,102,241,.16); box-shadow: 0 0 0 4px rgba(99,102,241,.15); }
 :root.theme-default .progress div { background: var(--cw-grad); }
+
+/* ---------- segmented controls and filter chips: indigo glow instead of plain white ---------- */
+:root.theme-default .seg, :root.theme-default .segx { background: rgba(255,255,255,.035); box-shadow: inset 0 0 0 1px rgba(255,255,255,.07); border: 0; }
+:root.theme-default .seg button.on, :root.theme-default .qseg button.on, :root.theme-default .gal-sizes button.on,
+:root.theme-default .segx a.on, :root.theme-default .segx button.on, :root.theme-default .qfilters button.on {
+  color: #fff; background: linear-gradient(135deg, rgba(99,102,241,.55), rgba(139,92,246,.42));
+  box-shadow: inset 0 0 0 1px rgba(165,180,252,.45), 0 8px 24px -8px rgba(99,102,241,.8); }
+:root.theme-default .qfilters button.on span { background: rgba(255,255,255,.2); }
+:root.theme-default .qfilters button:not(.on) { background: rgba(255,255,255,.04); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); border-color: transparent; }
+:root.theme-default .qfilters button:not(.on):hover { background: rgba(255,255,255,.08); }
+
+/* ---------- search, rows, small tiles ---------- */
+:root.theme-default .search-box { background: rgba(255,255,255,.035); border: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.09); transition: box-shadow .2s, background .2s; }
+:root.theme-default .search-box:focus-within { background: rgba(255,255,255,.05); box-shadow: inset 0 0 0 1px rgba(129,140,248,.8), 0 0 0 4px rgba(99,102,241,.18); }
+:root.theme-default .crows li { border: 0; background: radial-gradient(300px circle at var(--mx, -999px) var(--my, -999px), rgba(var(--accent-rgb), .1), transparent 50%), var(--cw-surface);
+  box-shadow: var(--cw-edge); transition: transform .2s cubic-bezier(.2,.8,.2,1), box-shadow .2s; }
+:root.theme-default .crows li:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14), 0 14px 34px -18px rgba(var(--accent-rgb), .6); }
+:root.theme-default .crows li.picked { box-shadow: inset 0 0 0 1px rgba(129,140,248,.7), 0 0 0 3px rgba(99,102,241,.15); background: rgba(99,102,241,.12); }
+:root.theme-default .cstats > div, :root.theme-default .fin-tiles > div, :root.theme-default .fin-tiles > a { border: 0; background: var(--cw-surface); box-shadow: var(--cw-edge); }
 
 @media (prefers-reduced-motion: reduce) {
   .cw-orb { animation: none; }

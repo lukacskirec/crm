@@ -14,7 +14,8 @@
   --cw-edge: inset 0 0 0 1px rgba(255,255,255,.08), inset 0 1px 0 rgba(255,255,255,.06);
   --cw-lift: 0 24px 60px -34px rgba(0,0,0,.9);
 }
-:root.theme-default, :root.theme-default body { background: var(--cw-bg); }
+:root.theme-default { background: var(--cw-bg); }
+:root.theme-default body { background: transparent; }
 :root.theme-default body { -webkit-font-smoothing: antialiased; }
 :root.theme-default ::selection { background: rgba(139,92,246,.45); }
 :root.theme-default * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.14) transparent; }

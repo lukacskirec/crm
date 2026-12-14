@@ -134,3 +134,35 @@ async function precache(urls) {
   }
   await trim(code);
 }
+
+// ---------- push notifications (new bookings, signed quotes, texts, alerts) ----------
+self.addEventListener("push", (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { title: "Crewly", body: e.data ? e.data.text() : "" }; }
+  const title = d.title || "Crewly";
+  e.waitUntil(self.registration.showNotification(title, {
+    body: d.body || "",
+    icon: "/icons/icon-192.png",
+    badge: "/icons/icon-192.png",
+    tag: d.tag || undefined,
+    renotify: !!d.tag,
+    data: { url: d.url || "/dashboard" },
+    vibrate: [80, 40, 80],
+  }));
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || "/dashboard", self.location.origin).href;
+  e.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const w of wins) {
+      if (w.url.startsWith(self.location.origin)) {
+        await w.focus();
+        if ("navigate" in w) return w.navigate(url);
+        return;
+      }
+    }
+    return self.clients.openWindow(url);
+  })());
+});

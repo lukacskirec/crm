@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   ArrowLeft, Loader2, Hand, Plus, Minus, Maximize, Undo2, ListChecks, Trash2, Copy, X, Image as ImageIcon, Printer,
   FileText, Spline, Check, Pencil, Sparkles, Share2, Eye, Wrench, Grid3x3, Contrast, Ban, AlertTriangle, Sprout, Wand2, PenLine, Fence as FenceIcon, Flower2, Home, ChevronDown, ChevronUp,
-  Crop,
+  Crop, ChevronLeft, ChevronRight,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
@@ -24,6 +24,8 @@ import EquipmentSheet from "@/components/designs/EquipmentSheet";
 import DeleteDesign from "@/components/designs/DeleteDesign";
 import DesignTourOffer from "@/components/designs/DesignTourOffer";
 import AddToQuote from "@/components/designs/AddToQuote";
+import { planDryFix } from "@/lib/dryFix";
+import { DRIP_DEFAULTS, DRIP_SIZES, DRIP_SPACINGS, DRIP_FLOWS, dripOf, dripInfo, dripZones, dripWarnings, dripGapWarnings, bedDrip } from "@/lib/drip";
 import { overspray, headNumbers, pointInPoly, drawDry, drawLawn, drawBeds, drawFences, drawHeadNumbers, editMaskPng, lawnCoverage, parseAreas, foundSummary, OUTLINE_KINDS, MORE_KINDS, listOfKind, kindOf, bedWatering, distToLine, lineLength } from "@/lib/designAccuracy";
 
 const TOOLS = [
@@ -33,6 +35,7 @@ const TOOLS = [
   { key: "drip", label: "Drip" },
   { key: "pipe:main", label: "Main line", icon: Spline },
   { key: "pipe:lateral", label: "Lateral", icon: Spline },
+  { key: "pipe:drip", label: "Drip line", icon: Spline },
   { key: "valve", label: "Valve" },
   { key: "valvebox", label: "Valve box" },
   { key: "controller", label: "Controller (timer)" },
@@ -53,6 +56,24 @@ const PIPE_TAP = 16;   // a pipe
 const SNAP = 18;       // joining a new pipe or head onto a line
 const PULL_OFF = 44;   // drag a head on a line this far away from it to pull it off
 const POINT_BIAS = 5;  // heads and parts win over a line this much closer (they sit on top of lines)
+
+const pickDrip = (p) => Object.fromEntries(["size", "spacing", "gph"].filter((k) => p[k] != null).map((k) => [k, p[k]]));
+
+// "Add 3 spray heads: near head 4, near head 3 (2)"
+function addGroups(adds) {
+  const by = new Map();
+  for (const a of adds) {
+    const t = a.head.type === "rotor" ? "rotor" : "spray head";
+    if (!by.has(t)) by.set(t, new Map());
+    const where = a.text.replace(/^Add 1 (rotor|spray head) /, "");
+    by.get(t).set(where, (by.get(t).get(where) || 0) + 1);
+  }
+  return [...by.entries()].map(([t, m]) => {
+    const n = [...m.values()].reduce((s, v) => s + v, 0);
+    const where = [...m.entries()].map(([w, c]) => (c > 1 ? `${w} (${c})` : w)).join(", ");
+    return { key: t, n, text: n === 1 ? `Add 1 ${t} ${where}` : `Add ${n} ${t}s: ${where}` };
+  });
+}
 
 export default function DesignEditor({ id }) {
   const account = useAccount();
@@ -78,6 +99,9 @@ export default function DesignEditor({ id }) {
   const [panelMin, setPanelMin] = useState(false); // edit panel shrunk to its title bar (kept while you edit)
   const [find, setFind] = useState(null); // Find driveway & lawn: { busy } | { dry, lawn } (preview) | { error }
   const [spot, setSpot] = useState(null); // a dry spot jumped to from the coverage list
+  const [tour, setTour] = useState(null); // "Show me": { i } — stepping through the dry spots
+  const [fix, setFix] = useState(null); // "Adjust": the planned head changes, previewed until Apply / Cancel
+  const [fixUndo, setFixUndo] = useState(null); // after Apply: { data } for a while
   const [snap, setSnap] = useState(null); // highlight: what a tap here would join
   const [pipeKindNow, setPipeKindNow] = useState("lateral"); // main line or lateral, for the pipe being drawn
   const [view, setView] = useState({ s: 1, tx: 0, ty: 0 });
@@ -253,7 +277,7 @@ export default function DesignEditor({ id }) {
       // a lateral that starts on a zoned lateral takes its zone
       const parent = from && from.kind === "pipe" ? design.data.pipes.find((x) => x.id === from.id) : null;
       const zone = pipeKindNow === "main" ? null : parent && parent.kind !== "main" && parent.zone ? parent.zone : zoneId;
-      const p = { id: uid(), kind: pipeKindNow, zone, pts: draft, ...(from ? { from } : {}), ...(to ? { to } : {}) };
+      const p = { id: uid(), kind: pipeKindNow, zone, pts: draft, ...(from ? { from } : {}), ...(to ? { to } : {}), ...(pipeKindNow === "drip" ? DRIP_DEFAULTS : {}) };
       change((d) => ({ ...d, pipes: [...d.pipes, p] })); // drawn; tap it later to change it
     }
     setDraft(mode === "pipe" ? [] : null);
@@ -536,6 +560,9 @@ export default function DesignEditor({ id }) {
     stage.current.scrollIntoView({ block: "center", behavior: "smooth" });
   }
   const bedWater = useMemo(() => (design ? bedWatering(design.data) : {}), [design && design.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bedDripInfo = useMemo(() => (design ? bedDrip(design.data, design.base) : {}), [design && design.data, design && design.base]); // eslint-disable-line react-hooks/exhaustive-deps
+  // drip: a zone mixing drip with sprays/rotors, and garden bed areas too far from the drip line
+  const dripWarns = useMemo(() => (design ? [...dripWarnings(design.data, design.base), ...dripGapWarnings(design.data, design.base)] : []), [design && design.data, design && design.base]); // eslint-disable-line react-hooks/exhaustive-deps
   const cover = useMemo(() => (design ? lawnCoverage(design.data, design.base) : null), [design && design.data, design && design.base]); // eslint-disable-line react-hooks/exhaustive-deps
   function jumpToSpot(sp) {
     if (!stage.current) return;
@@ -545,7 +572,52 @@ export default function DesignEditor({ id }) {
     setSpot(sp);
     stage.current.scrollIntoView({ block: "center", behavior: "smooth" }); // the list is below the picture
   }
-  useEffect(() => { if (!spot) return; const t = setTimeout(() => setSpot(null), 3500); return () => clearTimeout(t); }, [spot]);
+  useEffect(() => { if (!spot || tour) return; const t = setTimeout(() => setSpot(null), 3500); return () => clearTimeout(t); }, [spot, tour]);
+  // "Show me": zoom to a dry spot so it fills about half the picture
+  function showSpot(sp) {
+    if (!stage.current || !sp) return;
+    const r = stage.current.getBoundingClientRect();
+    const xs = sp.pts.map((q) => q[0]), ys = sp.pts.map((q) => q[1]);
+    const sw = Math.max(20, Math.max(...xs) - Math.min(...xs)), sh = Math.max(20, Math.max(...ys) - Math.min(...ys));
+    setSelected(null);
+    setView((v) => {
+      const s2 = Math.min(Math.max(v.s, Math.min((r.width * 0.5) / sw, (r.height * 0.45) / sh)), v.s * 3);
+      return { ...v, s: s2, tx: r.width / 2 - sp.x * s2, ty: r.height * 0.42 - sp.y * s2 };
+    });
+    setSpot(sp);
+  }
+  function startTour() {
+    if (!cover || !cover.spots.length) return;
+    setFix(null);
+    setTour({ i: 0 });
+    showSpot(cover.spots[0]);
+    stage.current && stage.current.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+  function tourGo(d) {
+    if (!tour || !cover) return;
+    const i = Math.max(0, Math.min(cover.spots.length - 1, tour.i + d));
+    setTour({ i }); showSpot(cover.spots[i]);
+  }
+  function endTour() { setTour(null); setSpot(null); }
+  // "Adjust": work out the changes, preview them
+  function startFix() {
+    setTour(null); setSpot(null); setBusy("fixing");
+    setTimeout(() => {
+      try { setFix(planDryFix(design.data, design.base) || { changes: [], adds: [], unfixed: [], before: cover ? cover.pct : 100, after: cover ? cover.pct : 100 }); }
+      catch { setFix({ error: true }); }
+      setBusy("");
+      stage.current && stage.current.scrollIntoView({ block: "center", behavior: "smooth" });
+    }, 30);
+  }
+  function applyFix() {
+    if (!fix || !fix.newData) return;
+    const before = design.data;
+    change(() => fix.newData);
+    setFixUndo({ data: before });
+    setFix(null);
+  }
+  function undoFix() { if (!fixUndo) return; change(() => fixUndo.data); setFixUndo(null); }
+  useEffect(() => { if (!fixUndo) return; const t = setTimeout(() => setFixUndo(null), 20000); return () => clearTimeout(t); }, [fixUndo]);
 
   // ---------- Find driveway & lawn: the AI outlines them, you check them, then Keep ----------
   async function findAreas() {
@@ -763,8 +835,9 @@ export default function DesignEditor({ id }) {
           {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} crossOrigin={imgUrl.startsWith("data:") ? undefined : "anonymous"}
             style={photoFade < 1 ? { opacity: photoFade } : undefined} /> : <div className="dz-noimg" />}
           {gridOn && <DrawGrid base={design.base} k={k} />}
-          <DesignSvg data={design.data} base={design.base} k={k} selected={selected} draft={draft} draftKind={pipeKindNow} draftSnaps={draftSnaps} snap={snap} interactive editing={canWrite}
-            showDry dryDraft={dryDraft} warn={warnSet} preview={find && find.dry ? find : null} spot={spot} />
+          <DesignSvg data={fix && fix.newData ? fix.newData : design.data} base={design.base} k={k} selected={selected} draft={draft} draftKind={pipeKindNow} draftSnaps={draftSnaps} snap={snap} interactive editing={canWrite}
+            showDry dryDraft={dryDraft} warn={warnSet} preview={find && find.dry ? find : null} spot={spot}
+            glow={fix && fix.newData ? new Set([...fix.changes.map((c) => c.id), ...fix.adds.map((a) => a.head.id)]) : null} />
         </div>
         <div className="dz-zoom dz-overlay-ui">
           <button onClick={() => zoomCenter(1.3)} aria-label="Zoom in"><Plus size={18} /></button>
@@ -782,9 +855,47 @@ export default function DesignEditor({ id }) {
             <button className="dz-eq-btn" data-tour="dz-equipment" onClick={() => setSheet("equipment")} aria-label="Equipment"><Wrench size={17} /><span> Equipment</span></button>
           </div>
         )}
+        {tour && cover && cover.spots[tour.i] && (() => {
+          const sp = cover.spots[tour.i];
+          return (
+            <div className="dz-spot-card dz-overlay-ui" data-act="spot-card" role="status">
+              <span><b>Dry spot {tour.i + 1} of {cover.spots.length}</b> · {sp.text}{sp.near && sp.near.length ? ` · nearest head${sp.near.length > 1 ? "s" : ""} ${sp.near.join(" and ")}` : ""}</span>
+              <span className="dz-spot-nav">
+                <button className="ghost-sm" onClick={() => tourGo(-1)} disabled={tour.i === 0} aria-label="Back" data-act="spot-prev"><ChevronLeft size={16} /></button>
+                <button className="ghost-sm" onClick={() => tourGo(1)} disabled={tour.i >= cover.spots.length - 1} aria-label="Next" data-act="spot-next"><ChevronRight size={16} /></button>
+                <button className="primary-sm" onClick={endTour} data-act="spot-done">Done</button>
+              </span>
+            </div>
+          );
+        })()}
+        {fix && (
+          <div className="dz-fix-card dz-overlay-ui" data-act="fix-card" role="dialog" aria-label="Adjust heads">
+            {fix.error ? <p className="small">Couldn&rsquo;t work out the changes. Try again.</p> : (
+              <>
+                <b data-act="fix-pct">Lawn covered {fix.before}% &rarr; {fix.after}%</b>
+                {fix.changes.length + fix.adds.length === 0 && !fix.unfixed.length && <p className="small">Nothing to change.</p>}
+                <ul className="dz-fix-list">
+                  {fix.changes.map((c) => <li key={c.id} data-act="fix-change">{c.text}</li>)}
+                  {addGroups(fix.adds).map((g) => <li key={g.key} data-act="fix-add">{g.text}</li>)}
+                  {fix.unfixed.map((u) => <li key={u.spot} className="warn" data-act="fix-unfixed"><button className="link" onClick={() => jumpToSpot({ x: u.x, y: u.y })}>{u.text}</button></li>)}
+                </ul>
+              </>
+            )}
+            <span className="dz-spot-nav">
+              <button className="ghost-sm" onClick={() => setFix(null)} data-act="fix-cancel">Cancel</button>
+              {fix.newData && fix.changes.length + fix.adds.length > 0 && <button className="primary-sm" onClick={applyFix} data-act="fix-apply"><Check size={15} /> Apply</button>}
+            </span>
+          </div>
+        )}
+        {fixUndo && !fix && (
+          <div className="dz-fix-undo dz-overlay-ui" role="status" data-act="fix-undo-bar">
+            <span>Heads adjusted.</span>
+            <button className="ghost-sm" onClick={undoFix} data-act="fix-undo"><Undo2 size={15} /> Undo</button>
+          </div>
+        )}
         {draft && (
           <div className="dz-pipe-bar dz-overlay-ui">
-            <span>{draft.length === 0 ? (pipeKindNow === "lateral" ? "Tap the main line, a valve box or a lateral to start" : "Tap the water source to start") : draft.length < 2 ? "Tap to add pipe points" : `${draft.length} points${ft(pipeLength(draft)) != null ? ` · ~${ft(pipeLength(draft))} ft` : ""}`}</span>
+            <span>{draft.length === 0 ? (pipeKindNow === "lateral" ? "Tap the main line, a valve box or a lateral to start" : pipeKindNow === "drip" ? "Tap the main line or a valve to start the drip line" : "Tap the water source to start") : draft.length < 2 ? "Tap to add pipe points" : `${draft.length} points${ft(pipeLength(draft)) != null ? ` · ~${ft(pipeLength(draft))} ft` : ""}`}</span>
             <button className="ghost-sm" onClick={() => { setDraft(mode === "pipe" ? [] : null); setDraftSnaps([]); setSnap(null); }}>Cancel</button>
             <button className="primary-sm" onClick={finishPipe} disabled={draft.length < 2}><Check size={15} /> Done</button>
           </div>
@@ -864,7 +975,11 @@ export default function DesignEditor({ id }) {
                   <>
                     <label className="dz-field"><span>Name (optional)</span>
                       <input value={sel.name || ""} placeholder="Front bed, Vegetable garden…" maxLength={40} onFocus={() => patchSel({}, true)} onChange={(e) => patchSel({ name: e.target.value }, false)} data-act="bed-name" /></label>
-                    <p className="small dz-joined" data-act="bed-watered">{(bedWater[sel.id] || []).length ? `Watered by: head${bedWater[sel.id].length === 1 ? "" : "s"} ${bedWater[sel.id].join(", ")}` : "Not watered yet"}</p>
+                    <p className="small dz-joined" data-act="bed-watered">{(() => {
+                      const hs = bedWater[sel.id] || [], dl = (bedDripInfo[sel.id] && bedDripInfo[sel.id].lines) || [];
+                      const bits = [...dl.map((l) => `${l.label}${l.ft != null ? `, ~${l.ft} ft` : ""}`), ...(hs.length ? [`head${hs.length === 1 ? "" : "s"} ${hs.join(", ")}`] : [])];
+                      return bits.length ? `Watered by: ${bits.join(" · ")}` : "Not watered yet";
+                    })()}</p>
                   </>
                 )}
                 {selected.kind === "fence" && (
@@ -893,11 +1008,30 @@ export default function DesignEditor({ id }) {
                 <span>Pipe type</span>
                 <div className="dz-arcs">
                   {Object.entries(PIPE_KINDS).map(([kk, v]) => (
-                    <button key={kk} className={pipeKind(sel) === kk ? "on" : ""} onClick={() => { patchSel(kk === "main" ? { kind: kk, zone: null } : { kind: kk, zone: sel.zone || zoneId }); setSelected(null); }}>{v.label}</button>
+                    <button key={kk} className={pipeKind(sel) === kk ? "on" : ""} onClick={() => { patchSel(kk === "main" ? { kind: kk, zone: null } : kk === "drip" ? { ...DRIP_DEFAULTS, ...pickDrip(sel), kind: kk, zone: sel.zone || zoneId } : { kind: kk, zone: sel.zone || zoneId }); setSelected(null); }}>{v.label}</button>
                   ))}
                 </div>
               </div>
             )}
+            {selected.kind === "pipe" && pipeKind(sel) === "drip" && (() => {
+              const d = dripOf(sel), info = dripInfo(sel, design.base);
+              return (
+                <div className="dz-drip" data-act="drip-settings">
+                  <div className="dz-row"><span>Hose size</span>
+                    <div className="dz-arcs">{Object.entries(DRIP_SIZES).map(([k2, v]) => <button key={k2} className={d.size === k2 ? "on" : ""} onClick={() => patchSel({ size: k2 })} data-act={`drip-size-${k2.replace("/", "-")}`}>{v}</button>)}</div>
+                  </div>
+                  <div className="dz-row"><span>Hole spacing</span>
+                    <div className="dz-arcs">{DRIP_SPACINGS.map((v) => <button key={v} className={d.spacing === v ? "on" : ""} onClick={() => patchSel({ spacing: v })} data-act={`drip-spacing-${v}`}>{v}&Prime;</button>)}</div>
+                  </div>
+                  <div className="dz-row"><span>Flow per hole</span>
+                    <div className="dz-arcs">{DRIP_FLOWS.map((v) => <button key={v} className={d.gph === v ? "on" : ""} onClick={() => patchSel({ gph: v })} data-act={`drip-gph-${String(v).replace(".", "-")}`}>{v} GPH</button>)}</div>
+                  </div>
+                  <p className="small dz-joined" data-act="drip-info">
+                    {info.ft != null ? `~${info.ft} ft · ${info.holes} holes · ${info.gph} GPH (${Math.round((info.gph / 60) * 100) / 100} GPM)` : "Length isn't measured on a photo with no scale."}
+                  </p>
+                </div>
+              );
+            })()}
             {selected.kind === "part" && sel.type === "valvebox" && (
               <div className="dz-row">
                 <span>Valves in this box</span>
@@ -950,7 +1084,7 @@ export default function DesignEditor({ id }) {
             {TOOLS.map((t) => {
               const Icon = t.icon;
               return (
-                <button key={t.key} data-tour={`dz-tool-${t.key.replace("pipe:", "")}`} className={mode === t.key || (mode === "pipe" && t.key === `pipe:${pipeKindNow}`) ? "on" : ""} onClick={() => pickTool(t.key)}>
+                <button key={t.key} data-tour={`dz-tool-${t.key === "pipe:drip" ? "dripline" : t.key.replace("pipe:", "")}`} className={mode === t.key || (mode === "pipe" && t.key === `pipe:${pipeKindNow}`) ? "on" : ""} onClick={() => pickTool(t.key)}>
                   {Icon ? <Icon size={16} /> : <ToolGlyph type={t.key} color={curZone ? curZone.color : "#3b82f6"} />}
                   {t.label}
                 </button>
@@ -983,6 +1117,7 @@ export default function DesignEditor({ id }) {
           <p className="dz-hint muted small">
             {mode === "move" ? "Drag heads to move them. Tap a head, part or pipe to change it. One finger moves the picture, two fingers zoom."
               : mode === "pipe" ? (pipeKindNow === "main" ? "Tap from the water source along the main line to the valve box, then Done. Taps on a head, part or line join to it."
+                : pipeKindNow === "drip" ? "Start on the main line or a valve, then tap along the garden bed, hedge or planter row, then Done. Tap the drip line later to set its hose size, hole spacing and flow."
                 : "Start on the main line, a valve box or another lateral, tap along to the heads, then Done. Taps on a line, head or valve box join to it (green dot).")
               : mode === "outline" ? (isFence ? "Tap along the fence, then Done. Heads that spray past it get an orange warning."
                 : outlineKind === "Lawn" ? "Tap around the lawn (roughly is fine), then tap the first point or Done. It's used for the Lawn covered check and tells the AI where water lands."
@@ -999,10 +1134,24 @@ export default function DesignEditor({ id }) {
               ))}
             </div>
           )}
+          {dripWarns.length > 0 && (
+            <div className="dz-warns dz-drip-warns" role="list" aria-label="Drip line warnings">
+              <b><AlertTriangle size={15} /> Drip line</b>
+              {dripWarns.map((w) => (
+                <button key={w.text} role="listitem" data-act="drip-warn" onClick={() => w.at && jumpToSpot({ x: w.at[0], y: w.at[1] })}>{w.text}</button>
+              ))}
+            </div>
+          )}
           {cover && (
             <div className="dz-cover" data-tour="dz-cover" aria-label="Lawn coverage">
               <b className={cover.pct >= 95 ? "good" : ""} data-act="lawn-covered"><Sprout size={15} /> Lawn covered: about {cover.pct}%</b>
               {cover.spots.length > 0 && <span className="muted small" data-act="dry-spots">Dry spots: {cover.spots.length}</span>}
+              {cover.spots.length > 0 && canWrite && (
+                <span className="dz-cover-acts">
+                  <button className="primary-sm" onClick={startTour} data-act="dry-show"><Eye size={14} /> Show me</button>
+                  <button className="ghost-sm" onClick={startFix} disabled={busy === "fixing"} data-act="dry-adjust">{busy === "fixing" ? <Loader2 size={14} className="spin" /> : <Wand2 size={14} />} Adjust</button>
+                </span>
+              )}
               {cover.spots.slice(0, 5).map((sp, i) => (
                 <button key={i} onClick={() => jumpToSpot(sp)} data-act="spot">Dry spot {i + 1}: {sp.text}</button>
               ))}
@@ -1026,6 +1175,13 @@ export default function DesignEditor({ id }) {
               <div><b>{counts.valvesTotal}</b><span>Zone valves{counts.boxValves ? ` (${counts.boxValves} in boxes)` : ""}</span></div>
               {counts.mainFt != null && <div><b>~{counts.mainFt}</b><span>Feet of main line</span></div>}
               {counts.lateralFt != null && <div><b>~{counts.lateralFt}</b><span>Feet of lateral</span></div>}
+              {counts.drip.lines > 0 && <>
+                {counts.dripFt != null && <div data-act="count-drip-ft"><b>~{counts.dripFt}</b><span>Feet of drip line</span></div>}
+                <div><b>{counts.drip.regulators}</b><span>Drip pressure regulators</span></div>
+                <div><b>{counts.drip.filters}</b><span>Drip filters</span></div>
+                <div><b>{counts.drip.endCaps}</b><span>Drip end caps</span></div>
+                {counts.drip.stakes > 0 && <div><b>{counts.drip.stakes}</b><span>Drip line stakes</span></div>}
+              </>}
               <div><b>{counts.tees}</b><span>Tees / fittings</span></div>
             </div>
             {Object.keys(counts.byZone).length > 0 && (

@@ -71,9 +71,9 @@ export default function RenderPanel({ account, design, client, address, images, 
   const water = WATER[opts.water] ? opts.water : "normal";
   // "Crewly water": the photo (lightly sharpened) with water painted at every head, made right here, no AI
   const [live, setLive] = useState(null); // { url, painted, sharp, plain, W, H }
-  const liveKey = JSON.stringify([design.data && design.data.heads, design.data && design.data.dry, design.data && design.data.fences, design.base && design.base.path, water]);
+  const liveKey = JSON.stringify([design.data && design.data.heads, design.data && design.data.dry, design.data && design.data.fences, design.data && (design.data.pipes || []).filter((p) => p.kind === "drip"), design.base && design.base.path, water]);
   useEffect(() => {
-    if (!(design.data.heads || []).length) { setLive(null); return; }
+    if (!(design.data.heads || []).length && !(design.data.pipes || []).some((p) => p.kind === "drip")) { setLive(null); return; }
     let dead = false;
     const t = setTimeout(async () => {
       try {

@@ -5438,3 +5438,29 @@ html[data-themed] .dz-warns > b, html[data-themed] .dz-warn-line { color: #fb923
 .cp-zoom img { max-width: 100%; max-height: 80dvh; border-radius: 14px; }
 .cp-zoom p { color: #fff; margin: 0; }
 .cp-zoom .icon-plain { position: absolute; top: calc(var(--top) + 14px); right: 14px; color: #fff; }
+/* drip line: legend swatch (hose with holes) and the Heads legend shape */
+.ro-pipes i.drip { background-image: radial-gradient(circle, #7dd3fc 1.2px, transparent 1.6px) !important; background-size: 5px 4px; background-repeat: repeat-x; background-position: center; height: 4px; }
+.ro-pipes .hg.dripline::before { width: 12px; height: 3px; border-radius: 2px; background: #a16207; box-shadow: inset 0 0 0 1px rgba(125,211,252,.6); }
+/* drip line settings in the editor */
+.dz-drip { display: flex; flex-direction: column; gap: 6px; }
+/* dry spots: Show me / Adjust */
+.dz-cover-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.dz-cover-acts button { min-height: 36px; }
+.dz-spot-shape polygon { animation: dz-spot-pulse 1.4s ease-in-out infinite; }
+@keyframes dz-spot-pulse { 0%, 100% { fill-opacity: .9; stroke-opacity: 1; } 50% { fill-opacity: .35; stroke-opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .dz-spot-shape polygon { animation: none; } }
+.dz-glow circle { animation: dz-glow 1.2s ease-in-out infinite; }
+@keyframes dz-glow { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: .35; } }
+.dz-spot-card, .dz-fix-card, .dz-fix-undo { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: 8px; padding: 9px 11px; border-radius: 14px; background: rgba(15, 23, 42, .92); color: #fff;
+  border: 1px solid rgba(255, 255, 255, .22); box-shadow: 0 8px 24px rgba(0, 0, 0, .4); font-size: 13.5px; line-height: 1.35; }
+.dz-fix-card { flex-direction: column; flex-wrap: nowrap; align-items: stretch; max-height: 62%; }
+.dz-fix-card .dz-fix-list { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding-right: 4px; }
+.dz-fix-card > b, .dz-fix-card > .dz-spot-nav { flex: none; }
+.dz-fix-card b { font-size: 14.5px; }
+.dz-fix-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; }
+.dz-fix-list li.warn { color: #fdba74; list-style: "⚠ "; }
+.dz-fix-list .link { background: none; border: 0; padding: 0; color: inherit; text-align: left; font: inherit; text-decoration: underline; cursor: pointer; }
+.dz-spot-nav { display: flex; gap: 6px; margin-left: auto; }
+.dz-spot-nav button { min-height: 36px; min-width: 40px; }
+@media (min-width: 900px) { .dz-spot-card, .dz-fix-card, .dz-fix-undo { left: auto; right: 12px; bottom: 12px; width: 420px; } }

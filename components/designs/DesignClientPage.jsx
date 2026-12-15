@@ -63,6 +63,7 @@ export default function DesignClientPage({ token }) {
     c.parts.water && [c.parts.water, "Water source tie-in"],
     c.mainFt && [`~${c.mainFt} ft`, "Main line pipe"],
     c.lateralFt && [`~${c.lateralFt} ft`, "Lateral pipe"],
+    c.dripFt && [`~${c.dripFt} ft`, "Drip line"],
   ].filter(Boolean);
 
   return (

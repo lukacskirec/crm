@@ -1,4 +1,5 @@
 import { sprayPath, pipeKind } from "@/lib/designs";
+import { dripHoles, DRIP_COLOR } from "@/lib/drip";
 import { joints } from "@/lib/designGeo";
 import { polyCenter } from "@/lib/designAccuracy";
 
@@ -8,7 +9,7 @@ import { polyCenter } from "@/lib/designAccuracy";
 // showDry: dry areas (driveways, walkways…), only in the editor and where they're switched on. dryDraft: one being
 // outlined. warn: ids of heads that spray a dry area (a small orange "!").
 export default function DesignSvg({ data, base, k = 1, selected, draft, draftKind = "lateral", draftSnaps = [], snap = null, interactive = false, editing = false, focusZone = null,
-  showDry = false, dryDraft = null, warn = null, preview = null, spot = null }) {
+  showDry = false, dryDraft = null, warn = null, preview = null, spot = null, glow = null }) {
   const zones = Object.fromEntries((data.zones || []).map((z) => [z.id, z]));
   const col = (zid) => (zones[zid] ? zones[zid].color : "#94a3b8");
   const sel = (kind, id) => selected && selected.kind === kind && selected.id === id;
@@ -40,6 +41,15 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
       {(data.pipes || []).map((p) => {
         const main = pipeKind(p) === "main";
         const pts = p.pts.map((q) => q.join(",")).join(" ");
+        if (pipeKind(p) === "drip") return (
+          <g key={p.id} data-kind="pipe" data-id={p.id} data-drip="1" style={hit} opacity={dim(p.zone)}>
+            <polyline points={pts} fill="none" stroke="rgba(255,255,255,.75)" strokeWidth={6.5 * k} strokeLinecap="round" strokeLinejoin="round" />
+            <polyline points={pts} fill="none" stroke={DRIP_COLOR} strokeWidth={(3.6 * k) + (sel("pipe", p.id) ? 2 * k : 0)} strokeLinecap="round" strokeLinejoin="round" />
+            <polyline points={pts} fill="none" stroke={col(p.zone)} strokeOpacity={0.55} strokeWidth={1.2 * k} strokeLinecap="round" strokeLinejoin="round" />
+            {dripHoles(p, base, 300).map(([x, y], i) => <circle key={i} cx={x} cy={y} r={1.5 * k} fill="#7dd3fc" stroke={DRIP_COLOR} strokeWidth={0.6 * k} />)}
+            {interactive && <polyline points={pts} fill="none" stroke="transparent" strokeWidth={22 * k} />}
+          </g>
+        );
         return (
         <g key={p.id} data-kind="pipe" data-id={p.id} style={hit} opacity={main ? 1 : dim(p.zone)}>
           <polyline points={pts} fill="none" stroke="rgba(0,0,0,.5)" strokeWidth={(main ? 12 : 7) * k} strokeLinecap="round" strokeLinejoin="round" />
@@ -51,7 +61,7 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
         );
       })}
       {draft && draft.length > 0 && (
-        <polyline points={draft.map((q) => q.join(",")).join(" ")} fill="none" stroke="#fff" strokeWidth={(draftKind === "main" ? 6 : 3) * k} strokeDasharray={`${8 * k} ${6 * k}`} strokeLinecap="round" />
+        <polyline points={draft.map((q) => q.join(",")).join(" ")} fill="none" stroke={draftKind === "drip" ? "#d6b48a" : "#fff"} strokeWidth={(draftKind === "main" ? 6 : 3) * k} strokeDasharray={`${8 * k} ${6 * k}`} strokeLinecap="round" />
       )}
       {draft && draft.map((q, i) => draftSnaps[i]
         ? <circle key={i} cx={q[0]} cy={q[1]} r={6 * k} fill="#22c55e" stroke="#fff" strokeWidth={2 * k} />
@@ -145,7 +155,18 @@ export default function DesignSvg({ data, base, k = 1, selected, draft, draftKin
         <circle key={`dv${i}`} cx={q[0]} cy={q[1]} r={7 * k} fill="#fff" stroke="#0f172a" strokeWidth={2.5 * k} className="dz-vertex" />
       )))}
       {/* a dry spot jumped to from the coverage list */}
-      {spot && (
+      {spot && spot.pts && spot.pts.length >= 3 && (
+        <g style={{ pointerEvents: "none" }} className="dz-spot-shape" data-act="spot-outline">
+          <polygon points={spot.pts.map((q) => q.join(",")).join(" ")} fill="rgba(239,68,68,.22)" stroke="#ef4444" strokeWidth={3 * k} strokeLinejoin="round" />
+        </g>
+      )}
+      {/* Adjust preview: the heads that change (and any added head) glow */}
+      {glow && (data.heads || []).filter((h) => glow.has(h.id)).map((h) => (
+        <g key={`gl-${h.id}`} style={{ pointerEvents: "none" }} className="dz-glow" data-act="head-glow" data-id={h.id}>
+          <circle cx={h.x} cy={h.y} r={16 * k} fill="rgba(250,204,21,.28)" stroke="#facc15" strokeWidth={3 * k} />
+        </g>
+      ))}
+      {spot && !(spot.pts && spot.pts.length >= 3) && (
         <g style={{ pointerEvents: "none" }} className="dz-spot">
           <circle cx={spot.x} cy={spot.y} r={26 * k} fill="rgba(249,115,22,.18)" stroke="#f97316" strokeWidth={3 * k} strokeDasharray={`${6 * k} ${4 * k}`} />
           <circle cx={spot.x} cy={spot.y} r={4 * k} fill="#f97316" />

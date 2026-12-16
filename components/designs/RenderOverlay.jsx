@@ -5,6 +5,7 @@ import { sprayPath } from "@/lib/designs";
 import { labelLayout } from "@/lib/designSheet";
 import { DryShapes, LawnShapes, BedShapes, FenceLines } from "@/components/DesignSvg";
 import { pipeKind } from "@/lib/designs";
+import { isDrip, dripHoles, DRIP_COLOR } from "@/lib/drip";
 import { MAIN_COLOR, hasPipes, pipeLegend, legendText, legendCorner } from "@/lib/pipeOverlay";
 import { propertyView, BLANK_COLOR } from "@/lib/property";
 import { hasHeads, headsOn, markerRadius, markerLayout, headCard, headCounts, arrowFor } from "@/lib/headMarkers";
@@ -28,7 +29,7 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
   const crop = view && !view.crop.full ? view.crop : null;
   const scale = shownW ? shownW / base.w : 0;
   // "Heads": numbered markers (at least ~22 px across on screen), tap one for its details
-  const showHeads = headsOn({ heads: headsOpt, pipes }) && hasHeads(data);
+  const showHeads = headsOn({ heads: headsOpt, pipes }) && (hasHeads(data) || (data.pipes || []).some(isDrip));
   const R = markerRadius(base, scale, 11);
   const marks = showHeads && scale ? markerLayout(data, R) : [];
   const [card, setCard] = useState(null); // head id
@@ -82,6 +83,7 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
             : <path key={h.id} d={sprayPath(h)} fill={col(h.zone)} fillOpacity={0.28} stroke={col(h.zone)} strokeOpacity={0.95} strokeWidth={1.5} vectorEffect="non-scaling-stroke" />))}
           {coverage && (data.heads || []).map((h) => <circle key={`d${h.id}`} cx={h.x} cy={h.y} r={Math.max(base.w, base.h) / 220} fill="#fff" stroke={col(h.zone)} strokeWidth={2.5} vectorEffect="non-scaling-stroke" />)}
           {pipes && <PipeShapes data={data} base={base} col={col} />}
+          {!pipes && showHeads && <PipeShapes data={data} base={base} col={col} onlyDrip />}
           {marks.length > 0 && <HeadMarks marks={marks} R={R} col={col} />}
           {laid.map((l) => (
             <g key={l.id}>
@@ -119,9 +121,9 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
           onPointerDown={(e) => e.stopPropagation()} onClick={() => setKeySmall(!keySmall)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setKeySmall(!keySmall); } }}>
           {keySmall && <b data-act="key-small">Key</b>}
           {!keySmall && pipes && hasPipes(data) && <b>Pipes</b>}
-          {!keySmall && pipes && hasPipes(data) && pipeLegend(data, base).map((r) => <span key={r.label}><i className={r.main ? "main" : ""} style={{ background: r.color }} />{legendText(r)}</span>)}
+          {!keySmall && pipes && hasPipes(data) && pipeLegend(data, base).map((r) => <span key={r.label}><i className={r.main ? "main" : r.drip ? "drip" : ""} style={{ background: r.color }} />{legendText(r)}</span>)}
           {!keySmall && showHeads && <b data-act="heads-legend">Heads</b>}
-          {!keySmall && showHeads && headCounts(data).map((c) => <span key={c.type}><em className={`hg ${c.type}`} />{c.label}: {c.count}</span>)}
+          {!keySmall && showHeads && headCounts(data, base).map((c) => <span key={c.type}><em className={`hg ${c.type}`} />{c.label}: {c.count}</span>)}
         </div>
       )}
     </div>
@@ -140,14 +142,26 @@ export function ZoneLegend({ data }) {
 }
 
 // The pipes and parts exactly as designed (same look as the saved copies: white edge, slightly see-through colour)
-function PipeShapes({ data, base, col }) {
+function PipeShapes({ data, base, col, onlyDrip = false }) {
   const u = Math.max(base.w, base.h) / 700;
-  const pipes = (data.pipes || []).filter((p) => p.pts && p.pts.length >= 2);
+  const pipes = (data.pipes || []).filter((p) => p.pts && p.pts.length >= 2 && (!onlyDrip || isDrip(p)));
   const order = [...pipes.filter((p) => pipeKind(p) !== "main"), ...pipes.filter((p) => pipeKind(p) === "main")];
   const s = 10 * u;
   return (
     <g className="ro-pipe-lines" data-act="pipe-lines">
       {order.map((p) => {
+        if (isDrip(p)) {
+          const pts = p.pts.map((q) => q.join(",")).join(" ");
+          const w = 3.6 * u;
+          return (
+            <g key={p.id} data-drip="1" strokeLinecap="round" strokeLinejoin="round" fill="none">
+              <polyline points={pts} stroke="#000" strokeOpacity={0.35} strokeWidth={w + 6.4 * u} />
+              <polyline points={pts} stroke="#fff" strokeOpacity={0.95} strokeWidth={w + 4.4 * u} />
+              <polyline points={pts} stroke={DRIP_COLOR} strokeOpacity={0.95} strokeWidth={w} />
+              {dripHoles(p, base, 300).map(([x, y], i) => <circle key={i} cx={x} cy={y} r={1.4 * u} fill="#7dd3fc" stroke="none" />)}
+            </g>
+          );
+        }
         const main = pipeKind(p) === "main";
         const w = (main ? 7 : 4) * u;
         const pts = p.pts.map((q) => q.join(",")).join(" ");
@@ -160,7 +174,7 @@ function PipeShapes({ data, base, col }) {
           </g>
         );
       })}
-      {(data.parts || []).map((p) => {
+      {(onlyDrip ? [] : data.parts || []).map((p) => {
         const fill = { valvebox: "#166534", controller: "#0f172a", backflow: "#7c2d12", water: "#0369a1" }[p.type] || (p.type === "valve" ? col(p.zone) : null);
         if (!fill) return null;
         const letter = { valvebox: "VB", controller: "C", backflow: "B", valve: "V" }[p.type] || "";

@@ -39,14 +39,27 @@ const b64ToBytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCode
 const strip = (s: unknown) => String(s || "").replace(/^data:image\/\w+;base64,/, "");
 
 // The clean base picture (to draw the design on): the same aerial redrawn sharp, in exactly the same place
-const CLEAN_RULES = "Keep the exact same framing, camera angle (straight down), scale and position as image 1: every roof edge, building, driveway, walkway, patio, deck, pool, fence, tree, lawn edge and garden bed stays exactly where it is, the same size and the same shape, right to the edges of the picture. Don't add, remove or move anything. No sprinklers, no water, no people, no cars, no text, no labels, no arrows, no watermark.";
+const CLEAN_RULES = "Keep the exact same framing, camera angle (straight down), scale and position as image 1: every roof edge, building, driveway, walkway, fence, tree, lawn edge and garden bed stays exactly where it is, the same size and the same shape, right to the edges of the picture. Only draw what is really in image 1: never add a swimming pool, hot tub, pond, patio, deck, shed, play structure or any other feature that isn't there. If you can't tell what something is, keep it plain and as it looks in image 1. No sprinklers, no water, no people, no cars, no text, no labels, no arrows, no watermark.";
 const CLEAN_PROMPT: Record<string, string> = {
-  photo: "Image 1 is a blurry, low-detail satellite photo of a home and its yard. Redraw it as a crisp, sharp, high-resolution aerial photo taken straight down on a clear day: clean roof lines and ridges, sharp edges on the driveway, walkways and patio, clear fence lines, healthy even green lawn, well-defined garden beds and tree canopies, natural colours, no haze, no blur, no compression noise. " + CLEAN_RULES,
-  plan: "Image 1 is a blurry satellite photo of a home and its yard. Redraw it as a clean, simple, flat landscape-plan illustration seen straight down, like a professional landscape design plan: the roof as a light grey-beige shape with thin ridge lines and a soft shadow, driveway and walkways light grey concrete, patio and deck tan or wood, pool blue, lawn flat even green, garden beds brown mulch with small round shrubs, trees as round green canopies with soft shadows, fences as thin dark lines, neighbouring properties simplified in the same style. " + CLEAN_RULES,
+  photo: "Image 1 is a blurry, low-detail satellite photo of a home and its yard. Redraw it as a crisp, sharp, high-resolution aerial photo taken straight down on a clear day: clean roof lines and ridges, sharp edges on the driveway and walkways, clear fence lines, healthy even green lawn, well-defined garden beds and tree canopies, natural colours, no haze, no blur, no compression noise. " + CLEAN_RULES,
+  plan: "Image 1 is a blurry satellite photo of a home and its yard. Redraw it as a clean, simple, flat landscape-plan illustration seen straight down, like a professional landscape design plan: the roof as a light grey-beige shape with thin ridge lines and a soft shadow, driveway and walkways light grey concrete, lawn flat even green, garden beds brown mulch with small round shrubs, trees as round green canopies with soft shadows, fences as thin dark lines, neighbouring properties simplified in the same style. " + CLEAN_RULES,
 };
 
-// when the owner roughly outlined the yard first (image 2 = the same photo with the outlines drawn on)
-const CLEAN_GUIDE = "Image 2 is the same photo with the owner's rough outlines drawn on it: each area is a solid colour with its name (House, Driveway, Walkway, Patio, Deck, Pool, Lawn, Garden bed) and fences and the property line are coloured lines. Use image 2 to know exactly what each area is and where its edges are, and draw clean, straight, crisp edges along those outlines. The house roof fills the House outline exactly. The driveway, walkways, patio and deck are hard surfaces (asphalt, concrete, pavers or wood) exactly inside their outlines. Lawn is even green grass inside the Lawn outlines. Garden beds are mulch with plants inside their outlines. A pool is blue water inside its outline. Fences are clear fence lines exactly where they are drawn. Do not draw the outline lines, the colours or the names from image 2: they're only a guide. Where nothing is outlined, keep it as it is in image 1. Keep image 1's framing exactly.";
+// when the owner roughly outlined the yard first (image 2 = the same photo with the outlines drawn on). Only the kinds
+// actually outlined are described, so nothing (like a pool) gets suggested that isn't there.
+const GUIDE_KINDS: [RegExp, string][] = [
+  [/^(House|Garage)\b/m, "The house roof fills the House outline exactly."],
+  [/^(Driveway|Walkway|Road|Patio|Deck)\b/m, "Each outlined driveway, walkway, patio or deck is a hard surface (asphalt, concrete, pavers or wood) exactly inside its outline."],
+  [/^Lawn\b/m, "Lawn is even green grass inside the Lawn outlines."],
+  [/^Garden bed\b/m, "Garden beds are mulch with plants inside their outlines."],
+  [/^Pool\b/m, "The outlined pool is blue water inside its outline (only there)."],
+  [/^Fence\b/m, "Fences are clear fence lines exactly where they are drawn."],
+];
+function cleanGuide(outlines: string) {
+  const said = GUIDE_KINDS.filter(([re]) => re.test(outlines)).map(([, t]) => t).join(" ");
+  return "Image 2 is the same photo with the owner's rough outlines drawn on it: each outlined area is a solid colour with its name, and fences and the property line are coloured lines. Use image 2 to know exactly what each outlined area is and where its edges are, and draw clean, straight, crisp edges along those outlines. " + said +
+    " Do not draw the outline lines, the colours or the names from image 2: they're only a guide. Where nothing is outlined, keep it as it is in image 1, and don't add any feature that isn't in image 1 (no swimming pool unless one is outlined). Keep image 1's framing exactly.";
+}
 
 async function gemini(prompt: string, plain: string, drawn: string, aspect: string) {
   const key = Deno.env.get("GEMINI_API_KEY") || "";
@@ -254,7 +267,7 @@ Deno.serve(async (req) => {
     const guide = strip(input.drawn);
     if (guide && guide.length > MAX_IMAGE_B64) return json({ error: "The outline picture is too big. Try again." }, 400);
     const outlines = String(input.outlines || "").slice(0, 4000);
-    const prompt = guide ? `${CLEAN_PROMPT[look]}\n\n${CLEAN_GUIDE}${outlines ? `\nThe outlines:\n${outlines}` : ""}` : CLEAN_PROMPT[look];
+    const prompt = guide ? `${CLEAN_PROMPT[look]}\n\n${cleanGuide(outlines)}${outlines ? `\nThe outlines:\n${outlines}` : ""}` : CLEAN_PROMPT[look];
     const asked = String(input.provider || "") as Provider;
     const which = providers.includes(asked) ? asked : defaultProvider!;
     let out;

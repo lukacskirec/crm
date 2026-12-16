@@ -45,6 +45,9 @@ const CLEAN_PROMPT: Record<string, string> = {
   plan: "Image 1 is a blurry satellite photo of a home and its yard. Redraw it as a clean, simple, flat landscape-plan illustration seen straight down, like a professional landscape design plan: the roof as a light grey-beige shape with thin ridge lines and a soft shadow, driveway and walkways light grey concrete, patio and deck tan or wood, pool blue, lawn flat even green, garden beds brown mulch with small round shrubs, trees as round green canopies with soft shadows, fences as thin dark lines, neighbouring properties simplified in the same style. " + CLEAN_RULES,
 };
 
+// when the owner roughly outlined the yard first (image 2 = the same photo with the outlines drawn on)
+const CLEAN_GUIDE = "Image 2 is the same photo with the owner's rough outlines drawn on it: each area is a solid colour with its name (House, Driveway, Walkway, Patio, Deck, Pool, Lawn, Garden bed) and fences and the property line are coloured lines. Use image 2 to know exactly what each area is and where its edges are, and draw clean, straight, crisp edges along those outlines. The house roof fills the House outline exactly. The driveway, walkways, patio and deck are hard surfaces (asphalt, concrete, pavers or wood) exactly inside their outlines. Lawn is even green grass inside the Lawn outlines. Garden beds are mulch with plants inside their outlines. A pool is blue water inside its outline. Fences are clear fence lines exactly where they are drawn. Do not draw the outline lines, the colours or the names from image 2: they're only a guide. Where nothing is outlined, keep it as it is in image 1. Keep image 1's framing exactly.";
+
 async function gemini(prompt: string, plain: string, drawn: string, aspect: string) {
   const key = Deno.env.get("GEMINI_API_KEY") || "";
   const model = Deno.env.get("GEMINI_IMAGE_MODEL") || "gemini-3.1-flash-image";
@@ -247,13 +250,18 @@ Deno.serve(async (req) => {
     const photo = strip(input.plain);
     if (!photo || photo.length > MAX_IMAGE_B64) return json({ error: "The photo didn't come through. Try again." }, 400);
     const look = input.look === "plan" ? "plan" : "photo";
+    // the owner's rough outlines (optional): a guide picture and a list
+    const guide = strip(input.drawn);
+    if (guide && guide.length > MAX_IMAGE_B64) return json({ error: "The outline picture is too big. Try again." }, 400);
+    const outlines = String(input.outlines || "").slice(0, 4000);
+    const prompt = guide ? `${CLEAN_PROMPT[look]}\n\n${CLEAN_GUIDE}${outlines ? `\nThe outlines:\n${outlines}` : ""}` : CLEAN_PROMPT[look];
     const asked = String(input.provider || "") as Provider;
     const which = providers.includes(asked) ? asked : defaultProvider!;
     let out;
     try {
       out = which === "openai"
-        ? await openai(CLEAN_PROMPT[look], photo, "", String(input.aspect || "1:1"))
-        : await gemini(CLEAN_PROMPT[look], photo, "", String(input.aspect || "1:1"));
+        ? await openai(prompt, photo, guide || "", String(input.aspect || "1:1"))
+        : await gemini(prompt, photo, guide || "", String(input.aspect || "1:1"));
     } catch (e) { return json({ error: (e as Error).message }, 502); }
     const ext = out.mime.includes("jpeg") || out.mime.includes("jpg") ? "jpg" : out.mime.includes("webp") ? "webp" : "png";
     const path = `${me.company_id}/designs/${design.id}/base/${crypto.randomUUID()}-ai.${ext}`;
@@ -261,7 +269,7 @@ Deno.serve(async (req) => {
     if (up.error) return json({ error: `Couldn't save the picture: ${up.error.message}` }, 500);
     await sb.from("design_ai_uses").insert({ company_id: me.company_id, design_id: design.id, kind: "clean_base", model: out.model, created_by: u.user.id });
     const { data: signed } = await sb.storage.from(BUCKET).createSignedUrl(path, 60 * 60);
-    return json({ path, url: signed ? signed.signedUrl : "", model: out.model, look });
+    return json({ path, url: signed ? signed.signedUrl : "", model: out.model, look, guided: !!guide });
   }
 
   const plain = strip(input.plain);

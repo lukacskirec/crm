@@ -26,6 +26,7 @@ import DesignTourOffer from "@/components/designs/DesignTourOffer";
 import AddToQuote from "@/components/designs/AddToQuote";
 import { planDryFix } from "@/lib/dryFix";
 import { makeCleanBase, dropCleanBase, CLEAN_LOOKS } from "@/lib/cleanBase";
+import { outlineSummary, outlinesOf } from "@/lib/cleanGuide";
 import { DRIP_DEFAULTS, DRIP_SIZES, DRIP_SPACINGS, DRIP_FLOWS, dripOf, dripInfo, dripZones, dripWarnings, dripGapWarnings, bedDrip } from "@/lib/drip";
 import { overspray, headNumbers, pointInPoly, drawDry, drawLawn, drawBeds, drawFences, drawHeadNumbers, editMaskPng, lawnCoverage, parseAreas, foundSummary, OUTLINE_KINDS, MORE_KINDS, listOfKind, kindOf, bedWatering, distToLine, lineLength } from "@/lib/designAccuracy";
 
@@ -90,6 +91,8 @@ export default function DesignEditor({ id }) {
   const [cleanMix, setCleanMix] = useState(1); // 1 = clean picture, 0 = satellite photo (view only)
   const [clean, setClean] = useState(null); // the sheet: { step: "pick" | "making" | "preview" | "manage", look, made, error }
   const [cleanOfferOff, setCleanOfferOff] = useState(false);
+  const [outlineFlash, setOutlineFlash] = useState(false); // after "Use this": the outlines glow for a moment
+  useEffect(() => { if (!outlineFlash) return; const t = setTimeout(() => setOutlineFlash(false), 4500); return () => clearTimeout(t); }, [outlineFlash]);
   const [client, setClient] = useState(null);
   const [mode, setMode] = useState("move");
   const [zoneId, setZoneId] = useState(null);
@@ -701,6 +704,7 @@ export default function DesignEditor({ id }) {
     if (old && old !== made.path) await dropCleanBase(old);
     setCleanMix(1);
     setClean(null);
+    if (outlinesOf(design.data).length) setOutlineFlash(true); // so you can see they match
   }
   async function cancelClean() {
     if (clean && clean.made) await dropCleanBase(clean.made.path);
@@ -897,7 +901,7 @@ export default function DesignEditor({ id }) {
         </div>
       )}
 
-      <div className="dz-stage" data-tour="dz-stage" ref={stage} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      <div className={`dz-stage${outlineFlash ? " dz-outline-flash" : ""}`} data-tour="dz-stage" ref={stage} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp} onWheel={onWheel} data-mode={mode}>
         <div className="dz-world" style={{ width: design.base.w, height: design.base.h, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` }}>
           {usesClean(design.base) && origUrl && cleanMix < 1 && (
@@ -1263,6 +1267,17 @@ export default function DesignEditor({ id }) {
                     {usesClean(design.base) && <p className="muted small">The fade is only for drawing on this screen.</p>}
                   </div>
                 )}
+                {(() => {
+                  const sum = outlineSummary(design.data);
+                  return (
+                    <div className={`dz-clean-outlines${sum ? "" : " none"}`} data-act="clean-outlines">
+                      {sum
+                        ? <span><b>The AI will follow your outlines:</b> {sum}</span>
+                        : <span><b>Tip:</b> roughly outline the house, driveway, lawn and fences first, and the AI will follow them. A few taps per shape is fine.</span>}
+                      <button className="ghost-sm" onClick={() => { setClean(null); pickTool("outline"); stage.current && stage.current.scrollIntoView({ block: "center", behavior: "smooth" }); }} data-act="clean-outline-first"><PenLine size={14} /> Outline more first</button>
+                    </div>
+                  );
+                })()}
                 <div className="dz-row"><span>Look</span>
                   <div className="dz-arcs">
                     {Object.entries(CLEAN_LOOKS).map(([k2, v]) => <button key={k2} className={clean.look === k2 ? "on" : ""} onClick={() => setClean((c) => ({ ...c, look: k2 }))} data-act={`clean-look-${k2}`}>{v}</button>)}
@@ -1282,7 +1297,7 @@ export default function DesignEditor({ id }) {
               <>
                 <div className="dz-clean-compare">
                   <figure><img src={origUrl || imgUrl} alt="Satellite photo" crossOrigin="anonymous" /><figcaption>Satellite photo</figcaption></figure>
-                  <figure><img src={clean.made.url} alt="Clean picture" data-act="clean-preview" /><figcaption>{CLEAN_LOOKS[clean.look]}{clean.made.fit && clean.made.fit.moved ? " · lined up" : ""}</figcaption></figure>
+                  <figure><img src={clean.made.url} alt="Clean picture" data-act="clean-preview" /><figcaption>{CLEAN_LOOKS[clean.look]}{clean.made.guided ? " · followed your outlines" : ""}{clean.made.fit && clean.made.fit.moved ? " · lined up" : ""}</figcaption></figure>
                 </div>
                 <div className="dz-spot-nav">
                   <button className="ghost-sm" onClick={cancelClean} data-act="clean-cancel">Cancel</button>

@@ -5482,3 +5482,12 @@ html[data-themed] .dz-warns > b, html[data-themed] .dz-warn-line { color: #fb923
 .dz-zoom button small { font-size: 9px; display: block; line-height: 1; }
 @media (max-width: 420px) { .dz-clean-compare { grid-template-columns: 1fr 1fr; } }
 .dz-bigacts .ghost-sm.on { border-color: rgba(124, 58, 237, .7); background: rgba(124, 58, 237, .18); }
+/* clean base picture: your outlines guide the AI */
+.dz-clean-outlines { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 11px; border-radius: 12px;
+  background: rgba(34, 197, 94, .12); border: 1px solid rgba(34, 197, 94, .4); font-size: 13.5px; line-height: 1.35; }
+.dz-clean-outlines.none { background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .45); }
+/* after "Use this": the outlines glow for a moment so you can see they match the clean picture */
+.dz-outline-flash .dz-svg [data-kind="dry"] *, .dz-outline-flash .dz-svg [data-kind="lawn"] *, .dz-outline-flash .dz-svg [data-kind="bed"] *,
+.dz-outline-flash .dz-svg [data-kind="fence"] *, .dz-outline-flash .dz-svg [data-kind="property"] * { animation: dz-outline-glow 1.1s ease-in-out 4; }
+@keyframes dz-outline-glow { 0%, 100% { stroke-opacity: 1; } 50% { stroke-opacity: .25; stroke: #fde047; } }
+@media (prefers-reduced-motion: reduce) { .dz-outline-flash .dz-svg * { animation: none !important; } }

@@ -18,6 +18,9 @@
 //      asks the AI to outline the driveway, road, walkways, patio, pool, deck, house, garden beds, lawn and fences. `text` is the AI's
 //      JSON reply as it came back (the app reads and checks it). Counts toward the daily limit (database update 061).
 //      Optional secrets: GEMINI_VISION_MODEL (default "gemini-2.5-flash"), OPENAI_VISION_MODEL (default "gpt-4.1-mini")
+//   { action: "clean_base", design_id, plain, look: "photo" | "plan", aspect, provider? } -> { path, url, model }
+//      a clean, sharp redraw of the blurry aerial photo to draw on (same framing). Saved next to the design, not in the
+//      list of AI renders; counts toward the daily limit (logged in design_ai_uses as "clean_base").
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const cors = {
@@ -35,6 +38,13 @@ const MAX_IMAGE_B64 = 4_000_000; // ~3 MB per image is plenty for a 1280 px JPEG
 const b64ToBytes = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 const strip = (s: unknown) => String(s || "").replace(/^data:image\/\w+;base64,/, "");
 
+// The clean base picture (to draw the design on): the same aerial redrawn sharp, in exactly the same place
+const CLEAN_RULES = "Keep the exact same framing, camera angle (straight down), scale and position as image 1: every roof edge, building, driveway, walkway, patio, deck, pool, fence, tree, lawn edge and garden bed stays exactly where it is, the same size and the same shape, right to the edges of the picture. Don't add, remove or move anything. No sprinklers, no water, no people, no cars, no text, no labels, no arrows, no watermark.";
+const CLEAN_PROMPT: Record<string, string> = {
+  photo: "Image 1 is a blurry, low-detail satellite photo of a home and its yard. Redraw it as a crisp, sharp, high-resolution aerial photo taken straight down on a clear day: clean roof lines and ridges, sharp edges on the driveway, walkways and patio, clear fence lines, healthy even green lawn, well-defined garden beds and tree canopies, natural colours, no haze, no blur, no compression noise. " + CLEAN_RULES,
+  plan: "Image 1 is a blurry satellite photo of a home and its yard. Redraw it as a clean, simple, flat landscape-plan illustration seen straight down, like a professional landscape design plan: the roof as a light grey-beige shape with thin ridge lines and a soft shadow, driveway and walkways light grey concrete, patio and deck tan or wood, pool blue, lawn flat even green, garden beds brown mulch with small round shrubs, trees as round green canopies with soft shadows, fences as thin dark lines, neighbouring properties simplified in the same style. " + CLEAN_RULES,
+};
+
 async function gemini(prompt: string, plain: string, drawn: string, aspect: string) {
   const key = Deno.env.get("GEMINI_API_KEY") || "";
   const model = Deno.env.get("GEMINI_IMAGE_MODEL") || "gemini-3.1-flash-image";
@@ -51,7 +61,7 @@ async function gemini(prompt: string, plain: string, drawn: string, aspect: stri
           parts: [
             { text: prompt },
             { inline_data: { mime_type: "image/jpeg", data: plain } },
-            { inline_data: { mime_type: "image/jpeg", data: drawn } },
+            ...(drawn ? [{ inline_data: { mime_type: "image/jpeg", data: drawn } }] : []),
           ],
         }],
         generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: RATIOS.includes(aspect) ? aspect : "1:1" } },
@@ -91,7 +101,7 @@ async function openai(prompt: string, plain: string, drawn: string, aspect: stri
   form.append("quality", quality);
   form.append("n", "1");
   form.append("image[]", new Blob([b64ToBytes(plain)], { type: "image/jpeg" }), "aerial.jpg");
-  form.append("image[]", new Blob([b64ToBytes(drawn)], { type: "image/jpeg" }), "aerial-with-plan.jpg");
+  if (drawn) form.append("image[]", new Blob([b64ToBytes(drawn)], { type: "image/jpeg" }), "aerial-with-plan.jpg");
   // where it may paint: see-through in the spray areas, solid elsewhere (applies to the first picture, the photo)
   if (mask) form.append("mask", new Blob([b64ToBytes(mask)], { type: "image/png" }), "spray-areas.png");
   const ctl = new AbortController();
@@ -210,7 +220,7 @@ Deno.serve(async (req) => {
 
   if (input.action === "status") return json({ configured, providers, default: defaultProvider, used: Number(used) || 0, limit });
   if (!configured) return json({ error: "AI render isn't set up yet. See docs/DESIGN_AI_SETUP.md.", code: "setup" }, 503);
-  if (input.action !== "render" && input.action !== "find_areas") return json({ error: "Unknown action" }, 400);
+  if (input.action !== "render" && input.action !== "find_areas" && input.action !== "clean_base") return json({ error: "Unknown action" }, 400);
   if (!["owner", "manager", "rep"].includes(me.role)) return json({ error: "Only owners, managers and sales reps can make AI renders." }, 403);
   if ((Number(used) || 0) >= limit) return json({ error: `You've made ${limit} AI renders in the last 24 hours. That's the daily limit, so try again tomorrow.`, code: "limit" }, 429);
 
@@ -230,6 +240,28 @@ Deno.serve(async (req) => {
     // counts toward the daily limit (if database update 061 hasn't been run, it just isn't counted)
     await sb.from("design_ai_uses").insert({ company_id: me.company_id, design_id: design.id, kind: "find_areas", model: res.model, created_by: u.user.id });
     return json({ text: res.text.slice(0, 60000), model: res.model });
+  }
+
+  // A clean base picture: the same aerial, redrawn crisp (or as a plan drawing) to draw the design on
+  if (input.action === "clean_base") {
+    const photo = strip(input.plain);
+    if (!photo || photo.length > MAX_IMAGE_B64) return json({ error: "The photo didn't come through. Try again." }, 400);
+    const look = input.look === "plan" ? "plan" : "photo";
+    const asked = String(input.provider || "") as Provider;
+    const which = providers.includes(asked) ? asked : defaultProvider!;
+    let out;
+    try {
+      out = which === "openai"
+        ? await openai(CLEAN_PROMPT[look], photo, "", String(input.aspect || "1:1"))
+        : await gemini(CLEAN_PROMPT[look], photo, "", String(input.aspect || "1:1"));
+    } catch (e) { return json({ error: (e as Error).message }, 502); }
+    const ext = out.mime.includes("jpeg") || out.mime.includes("jpg") ? "jpg" : out.mime.includes("webp") ? "webp" : "png";
+    const path = `${me.company_id}/designs/${design.id}/base/${crypto.randomUUID()}-ai.${ext}`;
+    const up = await sb.storage.from(BUCKET).upload(path, out.bytes, { contentType: out.mime, upsert: false });
+    if (up.error) return json({ error: `Couldn't save the picture: ${up.error.message}` }, 500);
+    await sb.from("design_ai_uses").insert({ company_id: me.company_id, design_id: design.id, kind: "clean_base", model: out.model, created_by: u.user.id });
+    const { data: signed } = await sb.storage.from(BUCKET).createSignedUrl(path, 60 * 60);
+    return json({ path, url: signed ? signed.signedUrl : "", model: out.model, look });
   }
 
   const plain = strip(input.plain);

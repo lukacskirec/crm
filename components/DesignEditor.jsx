@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import {
   ArrowLeft, Loader2, Hand, Plus, Minus, Maximize, Undo2, ListChecks, Trash2, Copy, X, Image as ImageIcon, Printer,
   FileText, Spline, Check, Pencil, Sparkles, Share2, Eye, Wrench, Grid3x3, Contrast, Ban, AlertTriangle, Sprout, Wand2, PenLine, Fence as FenceIcon, Flower2, Home, ChevronDown, ChevronUp,
-  Crop, ChevronLeft, ChevronRight,
+  Crop, ChevronLeft, ChevronRight, RotateCcw,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
@@ -16,7 +16,7 @@ import DesignSvg from "@/components/DesignSvg";
 import { hitTest, project, resolve, toLink } from "@/lib/designGeo";
 import {
   HEAD_TYPES, PART_TYPES, PIPE_KINDS, pipeKind, ZONE_COLORS, uid, blankData, defaultRadius, pxToFt, countDesign, pipeLength,
-  getDesign, saveDesign, baseImageUrl,
+  getDesign, saveDesign, baseImageUrl, usesClean,
 } from "@/lib/designs";
 import RenderPanel from "@/components/designs/RenderPanel";
 import ShareDesign from "@/components/designs/ShareDesign";
@@ -25,6 +25,7 @@ import DeleteDesign from "@/components/designs/DeleteDesign";
 import DesignTourOffer from "@/components/designs/DesignTourOffer";
 import AddToQuote from "@/components/designs/AddToQuote";
 import { planDryFix } from "@/lib/dryFix";
+import { makeCleanBase, dropCleanBase, CLEAN_LOOKS } from "@/lib/cleanBase";
 import { DRIP_DEFAULTS, DRIP_SIZES, DRIP_SPACINGS, DRIP_FLOWS, dripOf, dripInfo, dripZones, dripWarnings, dripGapWarnings, bedDrip } from "@/lib/drip";
 import { overspray, headNumbers, pointInPoly, drawDry, drawLawn, drawBeds, drawFences, drawHeadNumbers, editMaskPng, lawnCoverage, parseAreas, foundSummary, OUTLINE_KINDS, MORE_KINDS, listOfKind, kindOf, bedWatering, distToLine, lineLength } from "@/lib/designAccuracy";
 
@@ -84,6 +85,11 @@ export default function DesignEditor({ id }) {
   const [design, setDesign] = useState(null);
   const [missing, setMissing] = useState("");
   const [imgUrl, setImgUrl] = useState(null);
+  // the clean base picture: the photo underneath (origUrl), a view-only blend, and the sheet that makes / switches it
+  const [origUrl, setOrigUrl] = useState(null);
+  const [cleanMix, setCleanMix] = useState(1); // 1 = clean picture, 0 = satellite photo (view only)
+  const [clean, setClean] = useState(null); // the sheet: { step: "pick" | "making" | "preview" | "manage", look, made, error }
+  const [cleanOfferOff, setCleanOfferOff] = useState(false);
   const [client, setClient] = useState(null);
   const [mode, setMode] = useState("move");
   const [zoneId, setZoneId] = useState(null);
@@ -131,6 +137,8 @@ export default function DesignEditor({ id }) {
       setDesign({ ...d, data });
       setZoneId(data.zones[0] ? data.zones[0].id : null);
       setImgUrl(await baseImageUrl(d.base));
+      setOrigUrl(d.base && d.base.clean && d.base.clean.path ? await baseImageUrl(d.base, { original: true }) : null);
+      try { setCleanOfferOff(!!localStorage.getItem(`crewly_clean_offer_off:${id}`)); } catch { /* private mode */ }
       if (d.customer_id) {
         if (!cloud) setClient(localList("customers").find((c) => c.id === d.customer_id) || null);
         else {
@@ -663,6 +671,53 @@ export default function DesignEditor({ id }) {
   };
 
   // ---------- zones ----------
+  // ---------- clean base picture ----------
+  async function setBase(nb) {
+    setDesign((d) => ({ ...d, base: nb }));
+    const err = await saveDesign(account, design.id, { base: nb });
+    if (err) setMsg(`Couldn't save: ${err}`);
+    setImgUrl(await baseImageUrl(nb));
+    setOrigUrl(nb.clean && nb.clean.path ? await baseImageUrl(nb, { original: true }) : null);
+  }
+  async function makeClean(look) {
+    const prev = clean && clean.made;
+    setClean((c) => ({ ...(c || {}), step: "making", look, error: "" }));
+    try {
+      if (prev) await dropCleanBase(prev.path);
+      let provider = "";
+      try { provider = localStorage.getItem("design_ai_provider") || ""; } catch { /* private mode */ }
+      const made = await makeCleanBase({ account, design, look, provider });
+      setClean({ step: "preview", look, made, error: "" });
+    } catch (e) {
+      setClean({ step: "pick", look, error: e.message || "Couldn't make the clean picture." });
+    }
+  }
+  async function useCleanPic() {
+    const made = clean && clean.made;
+    if (!made) return;
+    const old = design.base.clean && design.base.clean.path;
+    const { url, ...keep } = made; // eslint-disable-line no-unused-vars
+    await setBase({ ...design.base, clean: keep, useClean: true });
+    if (old && old !== made.path) await dropCleanBase(old);
+    setCleanMix(1);
+    setClean(null);
+  }
+  async function cancelClean() {
+    if (clean && clean.made) await dropCleanBase(clean.made.path);
+    setClean(null);
+  }
+  const drawOnClean = (on) => setBase({ ...design.base, useClean: on });
+  async function removeClean() {
+    const old = design.base.clean && design.base.clean.path;
+    await setBase({ ...design.base, clean: null, useClean: false });
+    if (old) await dropCleanBase(old);
+    setClean(null);
+  }
+  function offCleanOffer() {
+    setCleanOfferOff(true);
+    try { localStorage.setItem(`crewly_clean_offer_off:${design.id}`, "1"); } catch { /* private mode */ }
+  }
+
   function addZone() {
     const n = design.data.zones.length;
     const z = { id: uid(), name: `Zone ${n + 1}`, color: ZONE_COLORS[n % ZONE_COLORS.length] };
@@ -823,17 +878,35 @@ export default function DesignEditor({ id }) {
       {cloud && canWrite && (
         <div className="dz-bigacts">
           <button className="dz-ai" data-tour="dz-ai" onClick={() => { setAiOpen(true); setAiMin(false); }} disabled={!imgUrl}><Sparkles size={17} /> AI render</button>
+          {imgUrl && (
+            <button className={`ghost-sm${usesClean(design.base) ? " on" : ""}`} onClick={() => setClean({ step: design.base.clean ? "manage" : "pick", look: (design.base.clean && design.base.clean.look) || "photo" })}
+              title="Clean base picture" data-act="clean-base"><Wand2 size={16} /> {design.base.clean ? (usesClean(design.base) ? "Clean picture" : "Satellite photo") : "Clean picture"}</button>
+          )}
           <button className="ghost-sm" data-tour="dz-share" onClick={() => setSheet("share")}><Share2 size={16} /> {design.share_token ? "Shared with client" : "Share with client"}</button>
           {design.client_opened_at && <span className="muted small dz-opened"><Eye size={14} /> Opened {new Date(design.client_opened_at).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}</span>}
         </div>
       )}
       {msg && <p className="auth-msg">{msg}</p>}
+      {cloud && canWrite && imgUrl && !design.base.clean && !cleanOfferOff && !(design.data.heads || []).length && !(design.data.pipes || []).length && design.base.source !== "photo" && (
+        <div className="dz-clean-offer" data-act="clean-offer">
+          <span><b>Satellite photo blurry?</b> Let the AI draw a clean, clear picture of the house to draw on. It lines up exactly.</span>
+          <span className="dz-spot-nav">
+            <button className="ghost-sm" onClick={offCleanOffer} data-act="clean-offer-x">No thanks</button>
+            <button className="primary-sm" onClick={() => setClean({ step: "pick", look: "photo" })} data-act="clean-offer-go"><Wand2 size={14} /> Make a clean base picture</button>
+          </span>
+        </div>
+      )}
 
       <div className="dz-stage" data-tour="dz-stage" ref={stage} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp} onWheel={onWheel} data-mode={mode}>
         <div className="dz-world" style={{ width: design.base.w, height: design.base.h, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` }}>
+          {usesClean(design.base) && origUrl && cleanMix < 1 && (
+            <img src={origUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} crossOrigin="anonymous" className="dz-base-under" data-act="base-photo"
+              style={photoFade < 1 ? { opacity: photoFade } : undefined} />
+          )}
           {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} crossOrigin={imgUrl.startsWith("data:") ? undefined : "anonymous"}
-            style={photoFade < 1 ? { opacity: photoFade } : undefined} /> : <div className="dz-noimg" />}
+            className={usesClean(design.base) ? "dz-base-clean" : undefined} data-act={usesClean(design.base) ? "base-clean" : undefined}
+            style={(photoFade < 1 || (usesClean(design.base) && cleanMix < 1)) ? { opacity: photoFade * (usesClean(design.base) ? cleanMix : 1) } : undefined} /> : <div className="dz-noimg" />}
           {gridOn && <DrawGrid base={design.base} k={k} />}
           <DesignSvg data={fix && fix.newData ? fix.newData : design.data} base={design.base} k={k} selected={selected} draft={draft} draftKind={pipeKindNow} draftSnaps={draftSnaps} snap={snap} interactive editing={canWrite}
             showDry dryDraft={dryDraft} warn={warnSet} preview={find && find.dry ? find : null} spot={spot}
@@ -1160,6 +1233,66 @@ export default function DesignEditor({ id }) {
         </div>
       ) : (
         <p className="muted small">View only. Owners, managers and sales reps can edit designs.</p>
+      )}
+
+      {/* clean base picture sheet */}
+      {clean && (
+        <div className="dash-overlay" onClick={() => { if (clean.step === "pick" || clean.step === "manage") setClean(null); }}>
+          <div className="dash-sheet glass dz-clean-sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Clean base picture" data-act="clean-sheet">
+            <div className="grab" />
+            {clean.step !== "making" && <button type="button" className="icon-plain sheet-x" onClick={() => (clean.step === "preview" ? cancelClean() : setClean(null))} aria-label="Close"><X size={22} /></button>}
+            <h2><Wand2 size={18} /> Clean base picture</h2>
+            {(clean.step === "pick" || clean.step === "manage") && (
+              <>
+                {clean.step === "manage" && (
+                  <div className="dz-clean-manage">
+                    <div className="dz-row"><span>Draw on</span>
+                      <div className="dz-arcs">
+                        <button className={usesClean(design.base) ? "on" : ""} onClick={() => drawOnClean(true)} data-act="base-use-clean">Clean picture</button>
+                        <button className={!usesClean(design.base) ? "on" : ""} onClick={() => drawOnClean(false)} data-act="base-use-photo">Satellite photo</button>
+                      </div>
+                    </div>
+                    <p className="muted small">This also picks the picture used for AI renders, the plan sheet and the client&rsquo;s link.</p>
+                    {usesClean(design.base) && (
+                      <label className="dz-clean-blend">
+                        <span>Satellite</span>
+                        <input type="range" min={0} max={100} step={5} value={Math.round(cleanMix * 100)} onChange={(e) => setCleanMix(Number(e.target.value) / 100)} data-act="base-blend" aria-label="Fade between the satellite photo and the clean picture" />
+                        <span>Clean</span>
+                      </label>
+                    )}
+                    {usesClean(design.base) && <p className="muted small">The fade is only for drawing on this screen.</p>}
+                  </div>
+                )}
+                <div className="dz-row"><span>Look</span>
+                  <div className="dz-arcs">
+                    {Object.entries(CLEAN_LOOKS).map(([k2, v]) => <button key={k2} className={clean.look === k2 ? "on" : ""} onClick={() => setClean((c) => ({ ...c, look: k2 }))} data-act={`clean-look-${k2}`}>{v}</button>)}
+                  </div>
+                </div>
+                <p className="muted small">{clean.look === "plan" ? "A simple, flat landscape-plan drawing: clear roof, driveway, walkways, lawn, beds, trees and fences." : "A sharp, realistic aerial picture of the same yard: clear roof lines, driveway, fences, trees, lawn and beds."} Same framing and scale, so everything you draw lines up. No sprinklers, water, cars or text.</p>
+                {clean.error && <p className="auth-msg" data-act="clean-error">{clean.error}</p>}
+                <div className="dz-spot-nav">
+                  {clean.step === "manage" && <button className="ghost-sm danger" onClick={removeClean} data-act="clean-remove">Remove clean picture</button>}
+                  <button className="primary-sm" onClick={() => makeClean(clean.look)} data-act="clean-make"><Sparkles size={15} /> {clean.step === "manage" ? "Make a new one" : "Make a clean base picture"}</button>
+                </div>
+                <p className="muted small">Uses 1 AI render.</p>
+              </>
+            )}
+            {clean.step === "making" && <p className="dz-clean-busy" data-act="clean-busy"><Loader2 size={18} className="spin" /> Making the clean picture&hellip; about 20 seconds</p>}
+            {clean.step === "preview" && clean.made && (
+              <>
+                <div className="dz-clean-compare">
+                  <figure><img src={origUrl || imgUrl} alt="Satellite photo" crossOrigin="anonymous" /><figcaption>Satellite photo</figcaption></figure>
+                  <figure><img src={clean.made.url} alt="Clean picture" data-act="clean-preview" /><figcaption>{CLEAN_LOOKS[clean.look]}{clean.made.fit && clean.made.fit.moved ? " · lined up" : ""}</figcaption></figure>
+                </div>
+                <div className="dz-spot-nav">
+                  <button className="ghost-sm" onClick={cancelClean} data-act="clean-cancel">Cancel</button>
+                  <button className="ghost-sm" onClick={() => makeClean(clean.look)} data-act="clean-again"><RotateCcw size={15} /> Try again</button>
+                  <button className="primary-sm" onClick={useCleanPic} data-act="clean-use"><Check size={15} /> Use this</button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
       )}
 
       {/* counts sheet */}

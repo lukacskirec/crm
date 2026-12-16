@@ -40,7 +40,14 @@ export default function DesignClientPage({ token }) {
       if (error || !data) { setPage(null); return; }
       setPage(data);
       const b = data.base || {};
-      if (b.source === "satellite") setBaseUrl(satelliteUrl(b));
+      // the clean base picture when the design uses it (needs database update 066 for visitors), otherwise the photo
+      let cleanUrl = "";
+      if (b.clean && b.clean.path && b.useClean !== false) {
+        const { data: u } = await supabase.storage.from("property-photos").createSignedUrl(b.clean.path, 60 * 60 * 6);
+        if (u && u.signedUrl) cleanUrl = u.signedUrl;
+      }
+      if (cleanUrl) setBaseUrl(cleanUrl);
+      else if (b.source === "satellite") setBaseUrl(satelliteUrl(b));
       else if (b.path) { const { data: u } = await supabase.storage.from("property-photos").createSignedUrl(b.path, 60 * 60 * 6); if (u) setBaseUrl(u.signedUrl); }
       if (data.render_path) { const { data: u } = await supabase.storage.from("property-photos").createSignedUrl(data.render_path, 60 * 60 * 6); if (u) setRenderUrl(u.signedUrl); }
       if (data.sheet_path) { const { data: u } = await supabase.storage.from("property-photos").createSignedUrl(data.sheet_path, 60 * 60 * 6); if (u) setSheetUrl(u.signedUrl); }

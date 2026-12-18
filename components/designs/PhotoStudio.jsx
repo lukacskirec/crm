@@ -1,0 +1,365 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  ArrowLeft, Sparkles, Plus, Minus, Maximize, Undo2, Redo2, Hand, PenLine, Eraser, Check, X, Trash2, ListChecks,
+} from "lucide-react";
+import { saveDesign, baseImageUrl, uid } from "@/lib/designs";
+import { STUDIOS, PEN, toolOf, toolFor, shapeText } from "@/lib/studios";
+import StudioSvg from "@/components/designs/StudioSvg";
+import StudioRender from "@/components/designs/StudioRender";
+import { STUDIO_ICON } from "@/components/DesignsSection";
+
+const TAP = 8; // px a finger can move and still be a tap
+const distSeg = (p, a, b) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const l = dx * dx + dy * dy;
+  const t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
+  return Math.hypot(p[0] - (a[0] + t * dx), p[1] - (a[1] + t * dy));
+};
+const inside = (p, pts) => {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    if ((pts[i][1] > p[1]) !== (pts[j][1] > p[1]) && p[0] < ((pts[j][0] - pts[i][0]) * (p[1] - pts[i][1])) / (pts[j][1] - pts[i][1]) + pts[i][0]) c = !c;
+  }
+  return c;
+};
+
+// Landscaping, fence & deck and Christmas lights: draw on the photo with pen and marker tools, then let the AI render 3 options.
+export default function PhotoStudio({ account, initial, client, backHref, fromList, canWrite }) {
+  const kind = (initial.data && initial.data.studio) || initial.kind || "landscape";
+  const S = STUDIOS[kind];
+  const Icon = STUDIO_ICON[kind];
+  const cloud = account && account.mode === "cloud";
+  const [design, setDesign] = useState(() => ({ ...initial, data: { shapes: [], ...initial.data, studio: kind } }));
+  const [imgUrl, setImgUrl] = useState(null);
+  const [view, setView] = useState({ s: 1, tx: 0, ty: 0 });
+  const [tool, setTool] = useState(canWrite ? (S.groups[0].tools[0]) : "select");
+  const [draft, setDraft] = useState(null); // { tool, pts } while drawing an area or a line
+  const [selId, setSelId] = useState(null);
+  const [saveState, setSaveState] = useState("saved");
+  const [msg, setMsg] = useState("");
+  const [aiOpen, setAiOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const [group, setGroup] = useState(0); // which tool group shows under the picture
+  const [, bump] = useState(0);
+  const stage = useRef(null);
+  const pointers = useRef(new Map());
+  const gesture = useRef(null);
+  const past = useRef([]);
+  const future = useRef([]);
+  const firstSave = useRef(true);
+  const viewRef = useRef(view);
+  viewRef.current = view;
+
+  const data = design.data;
+  const shapes = data.shapes || [];
+  const sel = shapes.find((x) => x.id === selId) || null;
+
+  useEffect(() => { baseImageUrl(initial.base).then(setImgUrl); }, [initial.base]);
+
+  const fit = useCallback(() => {
+    if (!stage.current) return;
+    const r = stage.current.getBoundingClientRect();
+    const s = Math.min(r.width / design.base.w, r.height / design.base.h);
+    setView({ s, tx: (r.width - design.base.w * s) / 2, ty: (r.height - design.base.h * s) / 2 });
+  }, [design.base.w, design.base.h]);
+  useEffect(() => { fit(); window.addEventListener("resize", fit); return () => window.removeEventListener("resize", fit); }, [fit]);
+
+  // autosave
+  useEffect(() => {
+    if (!canWrite) return;
+    if (firstSave.current) { firstSave.current = false; return; }
+    setSaveState("saving");
+    const t = setTimeout(async () => {
+      const err = await saveDesign(account, design.id, { name: design.name, data: design.data });
+      setSaveState(err ? "error" : "saved");
+      setMsg(err || "");
+    }, 700);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [design.data, design.name]);
+
+  const change = (fn, remember = true) => {
+    setDesign((d) => {
+      if (remember) { past.current = [...past.current.slice(-59), d.data]; future.current = []; }
+      return { ...d, data: fn(d.data) };
+    });
+  };
+  const undo = () => {
+    if (draft && draft.pts.length) { setDraft((dr) => ({ ...dr, pts: dr.pts.slice(0, -1) })); return; }
+    const prev = past.current.pop(); if (!prev) return;
+    setDesign((d) => { future.current = [d.data, ...future.current]; return { ...d, data: prev }; });
+    setSelId(null); bump((n) => n + 1);
+  };
+  const redo = () => {
+    const next = future.current.shift(); if (!next) return;
+    setDesign((d) => { past.current = [...past.current, d.data]; return { ...d, data: next }; });
+    bump((n) => n + 1);
+  };
+
+  // ---------- coordinates ----------
+  const toWorld = (cx, cy) => {
+    const r = stage.current.getBoundingClientRect();
+    const v = viewRef.current;
+    return [(cx - r.left - v.tx) / v.s, (cy - r.top - v.ty) / v.s];
+  };
+  const zoomAt = (f, cx, cy) => setView((v) => {
+    const s = Math.min(Math.max(v.s * f, 0.05), 12);
+    const k = s / v.s;
+    return { s, tx: cx - (cx - v.tx) * k, ty: cy - (cy - v.ty) * k };
+  });
+  const zoomCenter = (f) => { const r = stage.current.getBoundingClientRect(); zoomAt(f, r.width / 2, r.height / 2); };
+  const onWheel = (e) => { const r = stage.current.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX - r.left, e.clientY - r.top); };
+
+  // the shape under a point (top-most first); tol in picture pixels
+  const hit = (p) => {
+    const tol = 16 / viewRef.current.s;
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      const s = shapes[i], t = toolFor(kind, s);
+      if (t.shape === "point") { if (Math.hypot(p[0] - s.pts[0][0], p[1] - s.pts[0][1]) < tol * 1.4) return s; continue; }
+      if (t.shape === "area" && s.pts.length >= 3 && !t.outline && inside(p, s.pts)) return s;
+      const ring = t.shape === "area" ? [...s.pts, s.pts[0]] : s.pts;
+      for (let k = 1; k < ring.length; k++) if (distSeg(p, ring[k - 1], ring[k]) < tol) return s;
+    }
+    return null;
+  };
+
+  const newShape = (toolKey, pts) => {
+    const t = toolKey === "pen" ? PEN : toolOf(kind, toolKey);
+    const style = Object.fromEntries((t.styles || []).map((o) => [o.key, o.options[0]]));
+    return { id: uid(), tool: toolKey, pts, style, note: "" };
+  };
+  const addShape = (shape) => { change((d) => ({ ...d, shapes: [...(d.shapes || []), shape] })); if (shape.tool !== "pen") setSelId(shape.id); };
+  const finishDraft = () => {
+    if (!draft) return;
+    const t = toolOf(kind, draft.tool);
+    const need = t.shape === "area" ? 3 : 2;
+    if (draft.pts.length >= need) addShape(newShape(draft.tool, draft.pts));
+    setDraft(null);
+  };
+  const cur = tool === "pen" ? PEN : toolOf(kind, tool);
+
+  function pick(key) {
+    if (draft) finishDraft();
+    setTool(key);
+    setSelId(null);
+  }
+
+  // ---------- pointer: one finger draws / taps / drags; two fingers zoom and pan ----------
+  function onPointerDown(e) {
+    if (e.target.closest(".dz-overlay-ui")) return;
+    stage.current.setPointerCapture(e.pointerId);
+    pointers.current.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+      gesture.current = { type: "pinch", d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
+      return;
+    }
+    const p = toWorld(e.clientX, e.clientY);
+    const g = { type: "tap", start: [e.clientX, e.clientY], last: [e.clientX, e.clientY], p, moved: false };
+    if (canWrite && tool === "pen") { g.type = "pen"; g.pts = [p]; setDraft({ tool: "pen", pts: [p] }); }
+    else if (canWrite && tool === "select") {
+      // drag a corner of the selected shape, or the whole shape
+      if (sel) {
+        const tol = 18 / viewRef.current.s;
+        const vi = sel.pts.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < tol);
+        if (vi >= 0 && toolFor(kind, sel).shape !== "point") { g.type = "vertex"; g.id = sel.id; g.vi = vi; g.from = sel.pts; }
+      }
+      if (g.type === "tap") {
+        const h = hit(p);
+        if (h) { g.type = "move"; g.id = h.id; g.from = h.pts; setSelId(h.id); }
+      }
+    }
+    gesture.current = g;
+  }
+  function onPointerMove(e) {
+    if (!pointers.current.has(e.pointerId)) return;
+    pointers.current.set(e.pointerId, [e.clientX, e.clientY]);
+    const g = gesture.current;
+    if (!g) return;
+    if (g.type === "pinch" && pointers.current.size >= 2) {
+      const [a, b] = [...pointers.current.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const r = stage.current.getBoundingClientRect();
+      setView((v) => {
+        const s = Math.min(Math.max(v.s * (d / g.d), 0.05), 12), k = s / v.s;
+        const cx = m[0] - r.left, cy = m[1] - r.top;
+        return { s, tx: cx - (cx - v.tx) * k + (m[0] - g.m[0]), ty: cy - (cy - v.ty) * k + (m[1] - g.m[1]) };
+      });
+      g.d = d; g.m = m;
+      return;
+    }
+    const dx = e.clientX - g.last[0], dy = e.clientY - g.last[1];
+    if (Math.hypot(e.clientX - g.start[0], e.clientY - g.start[1]) > TAP) g.moved = true;
+    g.last = [e.clientX, e.clientY];
+    if (g.type === "pen") {
+      const p = toWorld(e.clientX, e.clientY);
+      const lp = g.pts[g.pts.length - 1];
+      if (Math.hypot(p[0] - lp[0], p[1] - lp[1]) * viewRef.current.s > 3) { g.pts = [...g.pts, p]; setDraft({ tool: "pen", pts: g.pts }); }
+    } else if ((g.type === "move" || g.type === "vertex") && g.moved) {
+      const p = toWorld(e.clientX, e.clientY);
+      const ox = p[0] - g.p[0], oy = p[1] - g.p[1];
+      const pts = g.type === "move" ? g.from.map((q) => [q[0] + ox, q[1] + oy]) : g.from.map((q, i) => (i === g.vi ? [q[0] + ox, q[1] + oy] : q));
+      if (!g.saved) { past.current = [...past.current.slice(-59), data]; future.current = []; g.saved = true; }
+      change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === g.id ? { ...x, pts } : x)) }), false);
+    } else if (g.moved) setView((v) => ({ ...v, tx: v.tx + dx, ty: v.ty + dy })); // pan
+  }
+  function onPointerUp(e) {
+    pointers.current.delete(e.pointerId);
+    const g = gesture.current;
+    if (!g) return;
+    if (g.type === "pinch") { if (pointers.current.size === 0) gesture.current = null; return; }
+    gesture.current = null;
+    if (g.type === "pen") {
+      if (g.pts.length >= 2) addShape(newShape("pen", g.pts));
+      setDraft(null);
+      return;
+    }
+    if (g.moved || !canWrite) return;
+    const p = g.p;
+    if (tool === "select") { if (g.type === "tap") setSelId((hit(p) || {}).id || null); return; }
+    if (tool === "erase") { const h = hit(p); if (h) { change((d) => ({ ...d, shapes: d.shapes.filter((x) => x.id !== h.id) })); setSelId(null); } return; }
+    if (!cur) return;
+    if (cur.shape === "point") { addShape(newShape(tool, [p])); return; }
+    // area / line: each tap adds a corner; tapping the first corner again closes an area
+    const pts = draft && draft.tool === tool ? draft.pts : [];
+    if (cur.shape === "area" && pts.length >= 3 && Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) * viewRef.current.s < 18) { finishDraft(); return; }
+    setSelId(null);
+    setDraft({ tool, pts: [...pts, p] });
+  }
+
+  const setShape = (id, patch) => change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
+  const delShape = (id) => { change((d) => ({ ...d, shapes: d.shapes.filter((x) => x.id !== id) })); setSelId(null); };
+  const selTool = sel ? toolFor(kind, sel) : null;
+  const selNum = sel ? shapes.indexOf(sel) + 1 : 0;
+  const drawing = draft && draft.tool !== "pen";
+  const need = drawing ? (cur && cur.shape === "area" ? 3 : 2) : 0;
+  const hint = !canWrite ? "" : tool === "select" ? "Tap something to change it. Drag it to move it, or drag its white dots to reshape it."
+    : tool === "erase" ? "Tap anything to rub it out." : tool === "pen" ? "Draw anything with your finger. The AI reads it as a note."
+      : cur && cur.shape === "point" ? `Tap to place a ${cur.label.toLowerCase()}.` : cur && cur.shape === "area" ? `Tap around the ${cur.label.toLowerCase()}, corner by corner.` : cur ? `Tap along the ${cur.label.toLowerCase()}.` : "";
+
+  return (
+    <div className="page dz-page ps-studio" data-studio={kind}>
+      <header className="page-top dz-top">
+        <Link href={backHref} className="icon-plain" aria-label={fromList ? "Back to Design Studio" : "Back to client"}><ArrowLeft size={22} /></Link>
+        <input className="dz-name grow" value={design.name} onChange={(e) => setDesign((d) => ({ ...d, name: e.target.value }))} disabled={!canWrite} aria-label="Design name" />
+        <span className={`dz-save ${saveState}`}>{saveState === "saving" ? "Saving…" : saveState === "error" ? "Not saved" : "Saved"}</span>
+      </header>
+      <p className="muted small dz-client"><span className={`ds-type ds-type-${kind}`}><Icon size={11} /> {S.label}</span>{client ? ` · ${client.name}${client.address ? ` · ${client.address}` : ""}` : ""}</p>
+      {canWrite && !cloud && <p className="muted small">AI renders need you signed in to Crewly online. Drawing works here.</p>}
+      {canWrite && cloud && (
+        <div className="dz-bigacts">
+          <button className="dz-ai" onClick={() => { finishDraft(); setSelId(null); setAiOpen(true); }} disabled={!imgUrl} data-act="st-ai"><Sparkles size={17} /> AI render · 3 options</button>
+        </div>
+      )}
+      {msg && <p className="auth-msg">{msg}</p>}
+
+      <div className="dz-stage st-stage" ref={stage} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+        onWheel={onWheel} data-mode={tool === "select" ? "move" : tool} data-act="st-stage">
+        <div className="dz-world" style={{ width: design.base.w, height: design.base.h, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` }}>
+          {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} /> : <div className="dz-noimg" />}
+          <StudioSvg data={data} base={design.base} kind={kind} labels selected={selId} draft={draft} unit={Math.min(2.4 / view.s, Math.max(design.base.w, design.base.h) / 300)} className="dz-svg" />
+        </div>
+        <div className="dz-zoom dz-overlay-ui">
+          <button onClick={() => zoomCenter(1.3)} aria-label="Zoom in"><Plus size={18} /></button>
+          <button onClick={() => zoomCenter(1 / 1.3)} aria-label="Zoom out"><Minus size={18} /></button>
+          <button onClick={fit} aria-label="Fit to screen"><Maximize size={16} /></button>
+        </div>
+        {canWrite && (
+          <div className="dz-actions dz-overlay-ui">
+            <button onClick={undo} disabled={!past.current.length && !(draft && draft.pts.length)} aria-label="Undo" data-act="st-undo"><Undo2 size={18} /></button>
+            <button onClick={redo} disabled={!future.current.length} aria-label="Redo" data-act="st-redo"><Redo2 size={18} /></button>
+            <button className="dz-counts-btn" onClick={() => setListOpen(true)} data-act="st-items"><ListChecks size={17} /> {shapes.length} {shapes.length === 1 ? "item" : "items"}</button>
+          </div>
+        )}
+        {drawing && (
+          <div className="dz-pipe-bar dz-overlay-ui" data-act="st-draw-bar">
+            <span>{draft.pts.length < need ? `${cur.label}: tap ${need - draft.pts.length} more ${need - draft.pts.length === 1 ? "point" : "points"}` : cur.shape === "area" ? "Tap the first corner or Done to close it" : "Keep tapping, or Done"}</span>
+            <button className="ghost-sm" onClick={() => setDraft(null)} data-act="st-draw-cancel">Cancel</button>
+            <button className="primary-sm" onClick={finishDraft} disabled={draft.pts.length < need} data-act="st-draw-done"><Check size={15} /> Done</button>
+          </div>
+        )}
+        {sel && canWrite && !drawing && (
+          <div className="dz-props panel dz-overlay-ui st-props" data-act="st-props">
+            <div className="dz-props-head">
+              <span className="st-num">{selNum}</span>
+              <b className="grow">{selTool.label}</b>
+              <button className="icon-plain del" onClick={() => delShape(sel.id)} aria-label="Delete" data-act="st-del"><Trash2 size={18} /></button>
+              <button className="icon-plain" onClick={() => setSelId(null)} aria-label="Close" data-act="st-props-x"><X size={20} /></button>
+            </div>
+            {(selTool.styles || []).map((o) => (
+              <div key={o.key} className="st-style">
+                <span className="muted small">{o.label}</span>
+                <div className="eqp-chips">
+                  {o.options.map((v) => (
+                    <button key={v} className={`eqp-chip${sel.style && sel.style[o.key] === v ? " on" : ""}`} onClick={() => setShape(sel.id, { style: { ...(sel.style || {}), [o.key]: v } })}
+                      data-act={`st-opt-${o.key}-${v.replace(/[^\w]+/g, "-")}`}>{v}</button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <label className="st-note"><span className="muted small">Note for the AI</span>
+              <input value={sel.note || ""} onChange={(e) => setShape(sel.id, { note: e.target.value.slice(0, 200) })} placeholder={selTool.shape === "area" ? "e.g. curve this edge" : "e.g. 2 steps down to the lawn"} data-act="st-note" style={{ fontSize: 16 }} />
+            </label>
+          </div>
+        )}
+      </div>
+
+      {canWrite && (
+        <div className="dz-tools st-tools">
+          {hint && <p className="muted small dz-hint" data-act="st-hint">{hint}</p>}
+          <div className="dz-toolrow st-basic">
+            <button className={tool === "select" ? "on" : ""} onClick={() => pick("select")} data-act="st-tool-select"><Hand size={16} /> Select</button>
+            <button className={tool === "pen" ? "on" : ""} onClick={() => pick("pen")} data-act="st-tool-pen"><PenLine size={16} /> Pen</button>
+            <button className={tool === "erase" ? "on" : ""} onClick={() => pick("erase")} data-act="st-tool-erase"><Eraser size={16} /> Eraser</button>
+          </div>
+          <div className="dz-toolrow st-groups" role="tablist" aria-label="Tool groups">
+            {S.groups.map((g, i) => (
+              <button key={g.label} role="tab" aria-selected={group === i} className={`st-gtab${group === i ? " on" : ""}${g.tools.includes(tool) ? " has" : ""}`} onClick={() => setGroup(i)} data-act={`st-group-${i}`}>{g.label}</button>
+            ))}
+          </div>
+          <div className="dz-toolrow st-toolset" data-act="st-toolset">
+            {S.groups[group].tools.map((k) => {
+              const t = S.tools[k];
+              return (
+                <button key={k} className={tool === k ? "on" : ""} onClick={() => pick(k)} data-act={`st-tool-${k}`} style={{ "--tc": t.color }}>
+                  <i className={`st-swatch st-${t.shape}`} />{t.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {listOpen && (
+        <div className="dash-overlay" onClick={() => setListOpen(false)}>
+          <div className="dash-sheet glass" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Items" data-act="st-list">
+            <div className="grab" />
+            <button type="button" className="icon-plain sheet-x" onClick={() => setListOpen(false)} aria-label="Close"><X size={22} /></button>
+            <h2>{shapes.length} {shapes.length === 1 ? "item" : "items"}</h2>
+            {shapes.length === 0 ? <p className="muted small">Nothing drawn yet. Pick a tool under the picture and draw on it.</p> : (
+              <ul className="st-items">
+                {shapes.map((x, i) => (
+                  <li key={x.id}>
+                    <button onClick={() => { setTool("select"); setSelId(x.id); setListOpen(false); }} data-act="st-item">
+                      <span className="st-num" style={{ background: toolFor(kind, x).color }}>{i + 1}</span>
+                      <span className="grow"><b>{shapeText(kind, x)}</b>{x.note ? <em className="muted small"> · {x.note}</em> : null}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+
+      {aiOpen && (
+        <StudioRender account={account} design={design} imgUrl={imgUrl} kind={kind}
+          onData={(fn) => change(fn, false)} onChosen={(id) => setDesign((d) => ({ ...d, chosen_render_id: id }))} onClose={() => setAiOpen(false)} />
+      )}
+    </div>
+  );
+}

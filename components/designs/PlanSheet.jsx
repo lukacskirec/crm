@@ -2,14 +2,21 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, Download, FileDown, UserCheck, Check, FileImage, FileText } from "lucide-react";
+import { X, Loader2, Download, FileDown, UserCheck, Check, FileImage, FileText, Plus, Trash2, ListChecks } from "lucide-react";
 import AddToQuote from "@/components/designs/AddToQuote";
 import { loadTemplates } from "@/lib/quotePresentation";
 import { mediaUrl } from "@/lib/quoteBuilder";
-import { composePlanSheet, pdfFromCanvas, saveFile, saveToClient, toBlob, fileName } from "@/lib/designSheet";
+import { composePlanSheet, pdfFromCanvas, saveFile, saveToClient, toBlob, fileName, summaryRows } from "@/lib/designSheet";
 
 // The finished picture: the AI render with labels and coverage, plus the title, client, zones and parts table.
-export default function PlanSheet({ account, design, renderUrl, client, address, opts, onSaved, onClose }) {
+export default function PlanSheet({ account, design, renderUrl, client, address, opts, onSaved, onClose, onData = null }) {
+  // the lines on the sheet: tick any off, add your own (they show on the plan sheet, the client's copy and the quote)
+  const lines = (design.data && design.data.sheetLines) || {};
+  const [linesOpen, setLinesOpen] = useState(false);
+  const [newLine, setNewLine] = useState({ label: "", value: "" });
+  const setLines = (patch) => onData && onData((d) => ({ ...d, sheetLines: { off: [], extra: [], ...(d.sheetLines || {}), ...patch } }));
+  const toggleLine = (label) => { const off = new Set(lines.off || []); off.has(label) ? off.delete(label) : off.add(label); setLines({ off: [...off] }); };
+  const addLine = () => { const l = newLine.label.trim().slice(0, 60); if (!l) return; setLines({ extra: [...(lines.extra || []), { id: Math.random().toString(36).slice(2, 9), label: l, value: newLine.value.trim().slice(0, 80) }] }); setNewLine({ label: "", value: "" }); };
   const [canvas, setCanvas] = useState(null);
   const [preview, setPreview] = useState("");
   const [busy, setBusy] = useState("");
@@ -39,7 +46,7 @@ export default function PlanSheet({ account, design, renderUrl, client, address,
     })();
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [JSON.stringify(lines)]);
 
   async function png() {
     setBusy("png"); setMsg("");
@@ -71,6 +78,34 @@ export default function PlanSheet({ account, design, renderUrl, client, address,
         <p className="muted small">The render with your labels and coverage, the zones and the parts table, ready to send or print.</p>
         {err && <p className="auth-msg">{err}</p>}
         {preview ? <img className="ps-img" src={preview} alt="Plan sheet preview" /> : !err && <div className="ps-wait"><Loader2 className="spin" /> Putting it together&hellip;</div>}
+        {onData && (
+          <div className="ps-lines">
+            <button className="ghost-sm" onClick={() => setLinesOpen((o) => !o)} aria-expanded={linesOpen} data-act="ps-lines"><ListChecks size={15} /> Lines on the sheet{(lines.off || []).length || (lines.extra || []).length ? ` (${(lines.off || []).length} off, ${(lines.extra || []).length} added)` : ""}</button>
+            {linesOpen && (
+              <div className="ps-lines-box" data-act="ps-lines-box">
+                <p className="muted small">Tick off what shouldn&rsquo;t show, add your own. This also changes the client&rsquo;s copy and the quote.</p>
+                {summaryRows(design, { all: true }).filter(([l]) => !l.startsWith("  ") && !(lines.extra || []).some((x) => x.label === l)).map(([l, v]) => (
+                  <label key={l} className="ps-line">
+                    <input type="checkbox" checked={!(lines.off || []).includes(l)} onChange={() => toggleLine(l)} data-act={`ps-line-${l.replace(/[^\w]+/g, "-")}`} />
+                    <span><b>{l}</b> <span className="muted small">{v}</span></span>
+                  </label>
+                ))}
+                {(lines.extra || []).map((x) => (
+                  <div key={x.id} className="ps-line extra">
+                    <span><b>{x.label}</b> <span className="muted small">{x.value}</span></span>
+                    <button className="icon-plain del" onClick={() => setLines({ extra: lines.extra.filter((y) => y.id !== x.id) })} aria-label={`Remove ${x.label}`} data-act="ps-line-del"><Trash2 size={15} /></button>
+                  </div>
+                ))}
+                <div className="ps-add">
+                  <input value={newLine.label} onChange={(e) => setNewLine((n) => ({ ...n, label: e.target.value }))} placeholder="Add a line, e.g. Rain sensor" style={{ fontSize: 16 }} data-act="ps-add-label" />
+                  <input value={newLine.value} onChange={(e) => setNewLine((n) => ({ ...n, value: e.target.value }))} placeholder="Details, e.g. Hunter Mini-Clik" style={{ fontSize: 16 }} data-act="ps-add-value"
+                    onKeyDown={(e) => { if (e.key === "Enter") addLine(); }} />
+                  <button className="ghost-sm" onClick={addLine} disabled={!newLine.label.trim()} data-act="ps-add"><Plus size={14} /> Add</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         <div className="ps-acts">
           <button className="ghost-sm" onClick={png} disabled={!canvas || !!busy} data-act="png">{busy === "png" ? <Loader2 size={15} className="spin" /> : <Download size={15} />} PNG</button>
           <button className="ghost-sm" onClick={pdf} disabled={!canvas || !!busy} data-act="pdf">{busy === "pdf" ? <Loader2 size={15} className="spin" /> : <FileDown size={15} />} PDF</button>

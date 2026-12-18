@@ -1,5 +1,6 @@
 "use client";
 
+import MyEquipment from "@/components/designs/MyEquipment";
 import PushCard from "@/components/PushCard";
 import CardSettings from "@/components/CardSettings";
 import { useEffect, useRef, useState } from "react";
@@ -165,6 +166,12 @@ export default function SettingsPage() {
       designstudio: (
         <section className="panel">
           <BusinessPhone />
+          <label className="toggle-row big dr-look-opt">
+            <input type="checkbox" data-act="eq-ask-setting" checked={settings.designEqAsk !== false}
+              onChange={(e) => save({ designEqAsk: e.target.checked }, e.target.checked ? "Crewly asks which equipment as you place things" : "Pick equipment later")} />
+            <span className="dr-set-text"><b>Ask which equipment as I place things</b><span className="muted small">Which head, what pipe, what timer… with &ldquo;Same as last time&rdquo;. Turn off to pick later (tap anything to set it).</span></span>
+          </label>
+          <MyEquipmentHere />
           <label className="toggle-row big dr-look-opt">
             <input type="checkbox" data-act="auto-ai" checked={settings.designAutoAi !== false}
               onChange={(e) => save({ designAutoAi: e.target.checked }, e.target.checked ? "The AI render starts when you open AI render" : "The AI render waits for you to tap it")} />
@@ -629,4 +636,10 @@ function BusinessPhone() {
       {note && <p className={`auth-msg${/saved/.test(note) ? " ok" : ""}`}>{note}</p>}
     </div>
   );
+}
+
+function MyEquipmentHere() {
+  const { account } = useShell();
+  if (!account) return null;
+  return <MyEquipment account={account} canEdit={account.mode !== "cloud" || isManager(account)} />;
 }

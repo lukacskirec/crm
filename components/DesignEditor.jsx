@@ -11,7 +11,9 @@ import {
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
-import { useAccount, canWriteWork } from "@/components/AppShell";
+import { useAccount, canWriteWork, useShell } from "@/components/AppShell";
+import EquipPicker from "@/components/designs/EquipPicker";
+import { loadCatalog, saveCatalog, emptyCatalog, headEq, partEq, pipeSize, eqText, EQ_KINDS, lastPick, rememberPick } from "@/lib/equipment";
 import DesignSvg from "@/components/DesignSvg";
 import { hitTest, project, resolve, toLink } from "@/lib/designGeo";
 import {
@@ -82,7 +84,31 @@ export default function DesignEditor({ id }) {
   const router = useRouter();
   const canWrite = canWriteWork(account);
   const cloud = account && account.mode === "cloud";
-
+  const { settings } = useShell();
+  // equipment: the company's list, "Which head?" asked as you place (a card at the bottom that covers everything just
+  // placed), and the full picker
+  const [cat, setCat] = useState(emptyCatalog());
+  const [eqAsk, setEqAsk] = useState(null); // { kind, ids }
+  const [eqPick, setEqPick] = useState(null); // { kind, ids, value }
+  const [eqNote, setEqNote] = useState("");
+  useEffect(() => { if (account) loadCatalog(account).then(({ cat: c }) => setCat(c)); }, [account && account.company && account.company.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const askOn = !settings || settings.designEqAsk !== false;
+  function askEq(kind, id) {
+    if (!askOn) return;
+    setEqAsk((a) => (a && a.kind === kind ? { kind, ids: [...a.ids, id] } : { kind, ids: [id] }));
+  }
+  function applyEq(kind, ids, value) {
+    const set = new Set(ids);
+    change((d) => {
+      if (kind === "pipe") return { ...d, pipes: d.pipes.map((p) => (set.has(p.id) ? { ...p, size: value } : p)) };
+      if (kind === "dripline") return { ...d, pipes: d.pipes.map((p) => (set.has(p.id) ? { ...p, size: value.size || p.size, eq: { brand: value.brand || "", model: value.model || "" } } : p)) };
+      if (kind === "rotor" || kind === "spray" || kind === "drip") return { ...d, heads: d.heads.map((h) => (set.has(h.id) ? { ...h, eq: value } : h)) };
+      return { ...d, parts: d.parts.map((p) => (set.has(p.id) ? { ...p, eq: value } : p)) };
+    });
+    setEqAsk((a) => (a && a.kind === kind ? null : a));
+    setEqPick(null);
+  }
+  async function updateCat(c) { setCat(c); const note = await saveCatalog(account, c); setEqNote(note); }
   const [design, setDesign] = useState(null);
   const [missing, setMissing] = useState("");
   const [imgUrl, setImgUrl] = useState(null);
@@ -226,9 +252,11 @@ export default function DesignEditor({ id }) {
       const h = { id: uid(), type: mode, x: on ? on.x : wx, y: on ? on.y : wy, r: defaultRadius(mode, base), arc: mode === "drip" ? 360 : 180, rot: 0,
         zone: line && line.kind !== "main" && line.zone ? line.zone : zone, ...(on ? { on: { id: on.id, t: on.t } } : {}) };
       change((d) => ({ ...d, heads: [...d.heads, h] })); // added; tap it to change it (so heads go in tap, tap, tap)
+      askEq(mode, h.id); // "Which head?" waits at the bottom (covers every head placed until answered)
     } else if (PART_TYPES[mode]) {
       const p = { id: uid(), type: mode, x: wx, y: wy, zone: mode === "valve" ? zone : null, ...(mode === "valvebox" ? { valves: 1 } : {}) };
       change((d) => ({ ...d, parts: [...d.parts, p] }));
+      if (mode !== "water") askEq(mode, p.id);
     } else if (mode === "outline") {
       // tap around it; a tap on the first point (3+ points) closes it. A fence is a line: tap along it, then Done.
       const pts = dryDraft || [];
@@ -290,6 +318,7 @@ export default function DesignEditor({ id }) {
       const zone = pipeKindNow === "main" ? null : parent && parent.kind !== "main" && parent.zone ? parent.zone : zoneId;
       const p = { id: uid(), kind: pipeKindNow, zone, pts: draft, ...(from ? { from } : {}), ...(to ? { to } : {}), ...(pipeKindNow === "drip" ? DRIP_DEFAULTS : {}) };
       change((d) => ({ ...d, pipes: [...d.pipes, p] })); // drawn; tap it later to change it
+      askEq(p.kind === "drip" ? "dripline" : "pipe", p.id);
     }
     setDraft(mode === "pipe" ? [] : null);
     setDraftSnaps([]);
@@ -970,7 +999,23 @@ export default function DesignEditor({ id }) {
             <button className="ghost-sm" onClick={undoFix} data-act="fix-undo"><Undo2 size={15} /> Undo</button>
           </div>
         )}
-        {draft && (
+        {eqAsk && !(draft && draft.length) && (mode !== "pipe" || eqAsk.kind === "pipe" || eqAsk.kind === "dripline") && !tour && !fix && (() => {
+          const last = lastPick(eqAsk.kind);
+          const lastTxt = last ? (eqAsk.kind === "pipe" ? last : eqAsk.kind === "dripline" ? `${last.size}" tubing${last.brand ? ` · ${last.brand}` : ""}` : eqText(eqAsk.kind, last)) : "";
+          const n = eqAsk.ids.length;
+          return (
+            <div className="dz-eq-ask dz-overlay-ui" data-act="eq-ask" role="status">
+              <span><b>{eqAsk.kind === "pipe" ? "What pipe?" : eqAsk.kind === "dripline" ? "Which drip tubing?" : eqAsk.kind === "controller" ? "What timer?" : `Which ${EQ_KINDS[eqAsk.kind].toLowerCase().replace(/s$/, "").replace("heads", "head")}?`}</b>
+                {n > 1 ? ` For the ${n} just placed.` : ""}</span>
+              <span className="dz-spot-nav">
+                <button className="ghost-sm" onClick={() => setEqAsk(null)} data-act="eq-ask-skip">Skip</button>
+                <button className="ghost-sm" onClick={() => setEqPick({ kind: eqAsk.kind, ids: eqAsk.ids, value: null })} data-act="eq-ask-choose">Choose</button>
+                {last && <button className="primary-sm" onClick={() => { rememberPick(eqAsk.kind, last); applyEq(eqAsk.kind, eqAsk.ids, last); }} data-act="eq-ask-same" title="Same as last time"><Check size={14} /> {lastTxt.length > 22 ? `${lastTxt.slice(0, 21)}…` : lastTxt}</button>}
+              </span>
+            </div>
+          );
+        })()}
+        {draft && !(eqAsk && (eqAsk.kind === "pipe" || eqAsk.kind === "dripline") && !draft.length && !tour && !fix) && (
           <div className="dz-pipe-bar dz-overlay-ui">
             <span>{draft.length === 0 ? (pipeKindNow === "lateral" ? "Tap the main line, a valve box or a lateral to start" : pipeKindNow === "drip" ? "Tap the main line or a valve to start the drip line" : "Tap the water source to start") : draft.length < 2 ? "Tap to add pipe points" : `${draft.length} points${ft(pipeLength(draft)) != null ? ` · ~${ft(pipeLength(draft))} ft` : ""}`}</span>
             <button className="ghost-sm" onClick={() => { setDraft(mode === "pipe" ? [] : null); setDraftSnaps([]); setSnap(null); }}>Cancel</button>
@@ -1032,6 +1077,18 @@ export default function DesignEditor({ id }) {
               <button className="icon-plain" onClick={() => setSelected(null)} aria-label="Close"><X size={18} /></button>
             </div>
             {joinNote && <p className="muted small dz-joined">{joinNote}</p>}
+            {(selected.kind === "head" || (selected.kind === "part" && sel.type !== "water") || selected.kind === "pipe") && (() => {
+              const k = selected.kind === "head" ? sel.type : selected.kind === "part" ? sel.type : pipeKind(sel) === "drip" ? "dripline" : "pipe";
+              const cur = selected.kind === "head" ? headEq(sel, design.data) : selected.kind === "part" ? partEq(sel, design.data) : null;
+              const txt = selected.kind === "pipe" ? (pipeKind(sel) === "drip" ? [sel.size ? `${sel.size}" tubing` : "", sel.eq && sel.eq.brand].filter(Boolean).join(" · ") : pipeSize(sel, design.data)) : cur ? eqText(k, cur) : "";
+              const val = selected.kind === "pipe" ? (pipeKind(sel) === "drip" ? { size: sel.size, ...(sel.eq || {}) } : sel.size || "") : sel.eq || null;
+              return (
+                <p className="dz-eq-row" data-act="eq-row">
+                  <span className="muted small">{selected.kind === "pipe" ? "Pipe" : "Equipment"}:</span> <b>{txt || "Not set"}</b>
+                  <button className="ghost-sm" onClick={() => setEqPick({ kind: k, ids: [sel.id], value: val })} data-act="eq-change">{txt ? "Change" : "Set"}</button>
+                </p>
+              );
+            })()}
             {selected.kind === "head" && warns.filter((w) => w.head === sel.id).map((w) => (
               <p key={w.area} className="dz-warn-line" data-act="head-warn"><AlertTriangle size={14} /> {w.past ? "Sprays past the fence" : `Sprays the ${w.label}`}: {w.amount}. Turn it, narrow the arc or shorten the throw.</p>
             ))}
@@ -1239,6 +1296,8 @@ export default function DesignEditor({ id }) {
         <p className="muted small">View only. Owners, managers and sales reps can edit designs.</p>
       )}
 
+      {eqNote && <p className="auth-msg" data-act="eq-note">{eqNote}</p>}
+
       {/* clean base picture sheet */}
       {clean && (
         <div className="dash-overlay" onClick={() => { if (clean.step === "pick" || clean.step === "manage") setClean(null); }}>
@@ -1361,8 +1420,13 @@ export default function DesignEditor({ id }) {
       )}
 
       {sheet === "equipment" && (
-        <EquipmentSheet account={account} design={design} canWrite={canWrite} onClose={() => setSheet(null)}
-          onSave={(equipment) => change((d) => ({ ...d, equipment }))} />
+        <EquipmentSheet design={design} canWrite={canWrite} onClose={() => setSheet(null)}
+          onChange={(kind, ids, value) => setEqPick({ kind, ids, value })} />
+      )}
+      {/* the picker sits on top of the Equipment sheet when opened from it */}
+      {eqPick && (
+        <EquipPicker kind={eqPick.kind} count={eqPick.ids.length} value={eqPick.value} cat={cat} onCat={updateCat}
+          onPick={(v) => applyEq(eqPick.kind, eqPick.ids, v)} onClose={() => setEqPick(null)} />
       )}
       {sheet === "toquote" && (
         <AddToQuote account={account} design={design} clientName={client ? client.name : ""} onClose={() => setSheet(null)}

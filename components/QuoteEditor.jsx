@@ -2,6 +2,7 @@
 
 import { DoNotServiceWarning } from "@/components/Tags";
 import { quoteItemsFromDesign } from "@/lib/designs";
+import { loadCatalog } from "@/lib/equipment";
 import { useEffect, useMemo, useState } from "react";
 import EmailButton from "@/components/EmailButton";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -132,7 +133,7 @@ export default function QuoteEditor({ id }) {
           const { data: d } = await supabase.from("designs").select("*").eq("id", params.get("addDesign")).maybeSingle();
           if (d && (!data.customer_id || d.customer_id === data.customer_id)) {
             const book = await loadPricing(account).catch(() => null);
-            const lines = quoteItemsFromDesign(d, book && book.services ? book.services.irrigation || null : null).map(normLine);
+            const lines = quoteItemsFromDesign(d, book && book.services ? book.services.irrigation || null : null, (await loadCatalog(account)).cat).map(normLine);
             items = [...items, ...lines];
             extra = { _designId: d.id };
             setMsg(`Added ${lines.length} line${lines.length === 1 ? "" : "s"} from “${d.name}” and its layout picture. Check the prices, then Save.`);
@@ -169,7 +170,7 @@ export default function QuoteEditor({ id }) {
             phone: c.phone || "",
             email: c.email || "",
             address: (siteRow && siteRow.address) || (prop && prop.address) || c.address || "",
-            ...(fromDesign ? { title: fromDesign.name, service: "irrigation", items: params.get("nolines") ? [] : quoteItemsFromDesign(fromDesign, irrigation).map(normLine), _designId: fromDesign.id } : {}),
+            ...(fromDesign ? { title: fromDesign.name, service: "irrigation", items: params.get("nolines") ? [] : quoteItemsFromDesign(fromDesign, irrigation, (await loadCatalog(account)).cat).map(normLine), _designId: fromDesign.id } : {}),
             // "Add to quote" → New quote: the layout picture it uploaded
             ...(fromDesign && params.get("dphoto") ? { design_photos: [{ path: params.get("dphoto"), caption: params.get("dcaption") || `Sprinkler layout – ${fromDesign.name}`, design_id: fromDesign.id }] } : {}),
           });
@@ -534,7 +535,7 @@ export default function QuoteEditor({ id }) {
         upsellRules={Array.isArray(settings.upsells) ? settings.upsells : STARTER_UPSELLS} />
       <QuoteLayouts q={q} set={set} account={account} canEdit={canEdit && cloud} onLines={async (d) => {
         const book = await loadPricing(account).catch(() => null);
-        const lines = quoteItemsFromDesign(d, book && book.services ? book.services.irrigation || null : null).map(normLine);
+        const lines = quoteItemsFromDesign(d, book && book.services ? book.services.irrigation || null : null, (await loadCatalog(account)).cat).map(normLine);
         setQ((cur) => ({ ...cur, items: [...(cur.items || []), ...lines] }));
         setMsg(`Added the layout picture and ${lines.length} line${lines.length === 1 ? "" : "s"} from “${d.name}”. Check the prices, then Save.`);
       }} />

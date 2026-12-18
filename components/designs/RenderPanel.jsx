@@ -16,7 +16,7 @@ import AddToQuote from "@/components/designs/AddToQuote";
 import { renderWithOverlay, saveFile, saveToClient, toBlob, fileName, loadImage } from "@/lib/designSheet";
 import { trimToSpray, cleanWhole } from "@/lib/designAccuracy";
 import { paintWater, sharpen, waterLift, boostWater, WATER, WATER_LABEL } from "@/lib/waterPaint";
-import { useShell } from "@/components/AppShell";
+import { useShell, canWriteWork } from "@/components/AppShell";
 
 const NOTE = "AI picture for illustration. Exact layout is in the drawing.";
 const PROVIDER_LABEL = { gemini: "Google", openai: "ChatGPT" };
@@ -500,7 +500,7 @@ export default function RenderPanel({ account, design, client, address, images, 
           getBlob={async () => toBlob(await shownPicture(), "image/jpeg", 0.9)} />
       )}
       {sheetOpen && shown && srcOf(shown) && (
-        <PlanSheet account={account} design={design} renderUrl={srcOf(shown)} client={client} address={address} opts={opts}
+        <PlanSheet account={account} design={design} renderUrl={srcOf(shown)} client={client} address={address} opts={opts} onData={canWriteWork(account) ? onData : null}
           onSaved={(path) => onSheet(path)} onClose={() => setSheetOpen(false)} />
       )}
     </div>,

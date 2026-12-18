@@ -9,6 +9,10 @@ import { isDrip, dripHoles, DRIP_COLOR } from "@/lib/drip";
 import { MAIN_COLOR, hasPipes, pipeLegend, legendText, legendCorner } from "@/lib/pipeOverlay";
 import { propertyView, BLANK_COLOR } from "@/lib/property";
 import { hasHeads, headsOn, markerRadius, markerLayout, headCard, headCounts, arrowFor } from "@/lib/headMarkers";
+import { partEq, eqText } from "@/lib/equipment";
+
+const PART_NAME = { controller: "Timer", valvebox: "Valve box", backflow: "Backflow", valve: "Zone valve", water: "Water source" };
+const partCard = (p, data) => { const e = partEq(p, data); const t = e ? (e.legacy ? e.model : eqText(p.type, e)) : ""; return [PART_NAME[p.type] || "Part", t].filter(Boolean).join(" · "); };
 
 // The AI render with the app's own labels and spray coverage on top. Positions are picture pixels of the design's
 // base photo, stretched to the render (the AI keeps the same framing). Labels are HTML so the text never stretches;
@@ -103,6 +107,22 @@ export default function RenderOverlay({ src, alt, data, base, labels = true, cov
           style={{ left: `${(m.bx / base.w) * 100}%`, top: `${(m.by / base.h) * 100}%` }}
           onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); setCard(card === m.h.id ? null : m.h.id); }} />
       ))}
+      {pipes && hasPipes(data) && (data.parts || []).filter((p) => PART_NAME[p.type]).map((p) => (
+        <button key={p.id} type="button" className={`ro-head-hit${card === p.id ? " on" : ""}`} data-act={`part-${p.type}`} aria-label={partCard(p, data)}
+          style={{ left: `${(p.x / base.w) * 100}%`, top: `${(p.y / base.h) * 100}%` }}
+          onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); setCard(card === p.id ? null : p.id); }} />
+      ))}
+      {(() => {
+        const pp = card && (data.parts || []).find((x) => x.id === card);
+        if (!pp) return null;
+        const below = pp.y / base.h < 0.35, right = pp.x / base.w > 0.6, left = pp.x / base.w < 0.35;
+        return (
+          <div className={`ro-head-card${below ? " below" : ""}${right ? " right" : left ? " left" : ""}`} data-act="head-card" role="status"
+            style={{ left: `${(pp.x / base.w) * 100}%`, top: `${(pp.y / base.h) * 100}%` }} onClick={() => setCard(null)}>
+            {partCard(pp, data)}
+          </div>
+        );
+      })()}
       {(() => {
         const m = card && marks.find((x) => x.h.id === card);
         if (!m) return null;

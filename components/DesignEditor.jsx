@@ -13,6 +13,8 @@ import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
 import { useAccount, canWriteWork, useShell } from "@/components/AppShell";
 import EquipPicker from "@/components/designs/EquipPicker";
+import PhotoStudio from "@/components/designs/PhotoStudio";
+import { studioOf } from "@/lib/studios";
 import { loadCatalog, saveCatalog, emptyCatalog, headEq, partEq, pipeSize, eqText, EQ_KINDS, lastPick, rememberPick } from "@/lib/equipment";
 import DesignSvg from "@/components/DesignSvg";
 import { hitTest, project, resolve, toLink } from "@/lib/designGeo";
@@ -875,6 +877,8 @@ export default function DesignEditor({ id }) {
 
   if (!account || (!design && !missing)) return <div className="auth"><Loader2 className="spin" /></div>;
   if (!design) return <div className="page"><p className="auth-msg">{missing}</p><Link href="/customers" className="link">Back to clients</Link></div>;
+  // landscaping, fence & deck and Christmas lights designs open in the drawing studio
+  if (studioOf(design) !== "sprinkler") return <PhotoStudio account={account} initial={design} client={client} backHref={backHref} fromList={fromList} canWrite={canWrite} />;
 
   const counts = countDesign(design.data, design.base);
   const k = 1 / view.s;

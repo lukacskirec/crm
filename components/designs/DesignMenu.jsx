@@ -7,6 +7,7 @@ import { MoreHorizontal, ExternalLink, Copy, Trash2, Loader2, X, FileText } from
 import AddToQuote from "@/components/designs/AddToQuote";
 import { duplicateDesign } from "@/lib/designs";
 import DeleteDesign from "@/components/designs/DeleteDesign";
+import { studioOf } from "@/lib/studios";
 
 // The "…" on a design in a list: Open, Duplicate, Delete. onChanged() after a copy or delete so the list reloads.
 export default function DesignMenu({ account, design, clientName, from, canWrite, onChanged }) {
@@ -45,7 +46,7 @@ export default function DesignMenu({ account, design, clientName, from, canWrite
         <div className="ds-menu-layer" onClick={() => setOpen(false)}>
           <div className="ds-menu glass" role="menu" style={{ top: at.top, right: at.right }} onClick={(e) => e.stopPropagation()}>
             <button role="menuitem" onClick={() => { setOpen(false); router.push(href); }}><ExternalLink size={16} /> Open</button>
-            {canWrite && account.mode === "cloud" && design.customer_id && <button role="menuitem" onClick={() => { setOpen(false); setToQuote(true); }}><FileText size={16} /> Add to quote</button>}
+            {canWrite && account.mode === "cloud" && design.customer_id && studioOf(design) === "sprinkler" && <button role="menuitem" onClick={() => { setOpen(false); setToQuote(true); }}><FileText size={16} /> Add to quote</button>}
             {canWrite && <button role="menuitem" onClick={dup} disabled={!!busy}>{busy === "dup" ? <Loader2 size={16} className="spin" /> : <Copy size={16} />} Duplicate</button>}
             {canWrite && <button role="menuitem" className="danger" onClick={() => { setOpen(false); setDel(true); }}><Trash2 size={16} /> Delete</button>}
             {err && <p className="auth-msg small">{err}</p>}

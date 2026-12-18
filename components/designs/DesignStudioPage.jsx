@@ -8,7 +8,8 @@ import { localList } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
 import { SearchBar, FilterChips } from "@/components/ListTools";
 import DesignSvg from "@/components/DesignSvg";
-import { NewDesignSheet } from "@/components/DesignsSection";
+import { NewDesignSheet, StudioTiles, STUDIO_ICON } from "@/components/DesignsSection";
+import { STUDIOS, STUDIO_KEYS, studioOf } from "@/lib/studios";
 import useKeyboardFit from "@/lib/useKeyboardFit";
 import DesignMenu from "@/components/designs/DesignMenu";
 import DesignTourOffer from "@/components/designs/DesignTourOffer";
@@ -26,7 +27,7 @@ const inFilter = (d, f) =>
 const day = (ts) => new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 const site = (d) => (d.property ? d.property.label || d.property.address : "") || (d.customer && d.customer.address) || "";
 
-// Design Studio (Sales → Design Studio): every sprinkler layout in the company.
+// Design Studio (Sales → Design Studio): start a design (sprinkler, landscaping, fence & deck, Christmas lights) and every design in the company.
 export default function DesignStudioPage() {
   const account = useAccount();
   const [list, setList] = useState(null);
@@ -34,7 +35,8 @@ export default function DesignStudioPage() {
   const [urls, setUrls] = useState({});
   const [term, setTerm] = useState("");
   const [filter, setFilter] = useState("all");
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(false); // false, or the studio type to start ("" = ask)
+  const [type, setType] = useState("all");
   const [reload, setReload] = useState(0);
   const canWrite = canWriteWork(account);
 
@@ -61,7 +63,9 @@ export default function DesignStudioPage() {
     return (list || []).filter((d) => !t || [d.name, d.customer && d.customer.name, site(d), d.property && d.property.address, d.customer && d.customer.address]
       .some((v) => (v || "").toLowerCase().includes(t)));
   }, [list, term]);
-  const shown = searched.filter((d) => inFilter(d, filter));
+  const typed = searched.filter((d) => type === "all" || studioOf(d) === type);
+  const shown = typed.filter((d) => inFilter(d, filter));
+  const typesUsed = STUDIO_KEYS.filter((k) => (list || []).some((d) => studioOf(d) === k));
 
   if (!account || !list) return <div className="auth"><Loader2 className="spin" /></div>;
 
@@ -69,15 +73,28 @@ export default function DesignStudioPage() {
     <div className="page ds-page">
       <header className="page-top">
         <h1 className="grow">Design Studio</h1>
-        {canWrite && <button className="dash-add" data-tour="designs-new" onClick={() => setAdding(true)}><Plus size={16} /> New design</button>}
+        {canWrite && <button className="dash-add" data-tour="designs-new" onClick={() => setAdding("")}><Plus size={16} /> New design</button>}
       </header>
       {err && <p className="auth-msg">{err}</p>}
       <DesignTourOffer kind="list" />
+      {canWrite && (
+        <section className="ds-start">
+          <h2 className="ds-start-h">Start a design</h2>
+          <StudioTiles big onPick={(k) => setAdding(k)} />
+        </section>
+      )}
 
       {list.length > 0 && (
         <>
           <div data-tour="designs-search"><SearchBar value={term} onChange={setTerm} placeholder="Search design, client or address" /></div>
-          <FilterChips filters={FILTERS} value={filter} onChange={setFilter} count={(k) => searched.filter((d) => inFilter(d, k)).length} />
+          {typesUsed.length > 1 && (
+            <div className="ds-types" data-act="type-filter">
+              {[["all", "All types"], ...typesUsed.map((k) => [k, STUDIOS[k].short])].map(([k, l]) => (
+                <button key={k} className={type === k ? "on" : ""} onClick={() => setType(k)} data-act={`type-${k}`}>{l} <em>{k === "all" ? searched.length : searched.filter((d) => studioOf(d) === k).length}</em></button>
+              ))}
+            </div>
+          )}
+          <FilterChips filters={FILTERS} value={filter} onChange={setFilter} count={(k) => typed.filter((d) => inFilter(d, k)).length} />
         </>
       )}
 
@@ -86,8 +103,8 @@ export default function DesignStudioPage() {
           <div className="empty-state">
             <div className="qempty-icon"><PencilRuler size={28} /></div>
             <b>No designs yet</b>
-            <p className="muted small">Draw a sprinkler layout on a photo of the lawn or a satellite view, then share it with the client or turn it into a quote.</p>
-            {canWrite && <button className="primary" onClick={() => setAdding(true)}><Plus size={16} /> New design</button>}
+            <p className="muted small">Draw a sprinkler layout, landscaping, a fence or deck, or Christmas lights on a photo of the house, then share it with the client or turn it into a quote.</p>
+            {canWrite && <button className="primary" onClick={() => setAdding("")}><Plus size={16} /> New design</button>}
           </div>
         ) : (
           <ul className="ds-list">
@@ -95,18 +112,20 @@ export default function DesignStudioPage() {
               const c = countDesign(d.data, d.base);
               const zones = (d.data && d.data.zones ? d.data.zones.length : 0);
               const where = site(d);
+              const k = studioOf(d), TypeIcon = STUDIO_ICON[k];
+              const items = (d.data && d.data.shapes ? d.data.shapes.length : 0);
               return (
                 <li key={d.id} style={{ animationDelay: `${Math.min(i, 12) * 35}ms` }}>
                   <Link href={`/designs/${d.id}?from=list`}>
                     <div className="dz-thumb ds-thumb" style={{ aspectRatio: `${d.base.w} / ${d.base.h}` }}>
                       {urls[d.id] && <img src={urls[d.id]} alt="" loading="lazy" />}
-                      {d.data && d.data.zones && <DesignSvg data={d.data} base={d.base} k={Math.max(d.base.w, d.base.h) / 260} />}
+                      {k === "sprinkler" && d.data && d.data.zones && <DesignSvg data={d.data} base={d.base} k={Math.max(d.base.w, d.base.h) / 260} />}
                     </div>
                     <div className="grow">
-                      <b>{d.name}</b>
+                      <span className="ds-name"><b>{d.name}</b><em className={`ds-type ds-type-${k}`} data-act="type-tag"><TypeIcon size={11} /> {STUDIOS[k].short}</em></span>
                       <span className="ds-client">{d.customer ? d.customer.name : "No client"}</span>
                       {where && <span className="muted small ds-addr">{where}</span>}
-                      <span className="muted small">{zones} {zones === 1 ? "zone" : "zones"} · {c.heads} heads · Updated {day(d.updated_at)}</span>
+                      <span className="muted small">{k === "sprinkler" ? `${zones} ${zones === 1 ? "zone" : "zones"} · ${c.heads} heads` : `${items} ${items === 1 ? "item" : "items"}`} · Updated {day(d.updated_at)}</span>
                       {(d.share_token || d.client_opened_at || d.renders > 0 || d.quote_id || d.sheet_path) && (
                         <span className="ds-badges">
                           {d.share_token && <em className="ds-b share"><Share2 size={11} /> Shared</em>}
@@ -128,13 +147,13 @@ export default function DesignStudioPage() {
         )}
       </section>
 
-      {adding && <NewDesignFlow account={account} onClose={() => setAdding(false)} />}
+      {adding !== false && <NewDesignFlow account={account} kind={adding || undefined} onClose={() => setAdding(false)} />}
     </div>
   );
 }
 
 // New design: pick a client, then the normal "New sprinkler layout" sheet (job site, photo or satellite).
-function NewDesignFlow({ account, onClose }) {
+function NewDesignFlow({ account, onClose, kind }) {
   const cloud = account.mode === "cloud";
   const [clients, setClients] = useState(null);
   const [q, setQ] = useState("");
@@ -157,7 +176,7 @@ function NewDesignFlow({ account, onClose }) {
   }
 
   if (client && props) {
-    return <NewDesignSheet account={account} client={client} properties={props} onClose={onClose} onBack={() => setClient(null)} from="list" />;
+    return <NewDesignSheet account={account} client={client} properties={props} onClose={onClose} onBack={() => setClient(null)} from="list" kind={kind} />;
   }
 
   const t = q.trim().toLowerCase();
@@ -168,7 +187,7 @@ function NewDesignFlow({ account, onClose }) {
       <div className="dash-sheet glass ds-picker" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="New design: pick a client">
         <div className="grab" />
         <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
-        <h2>New design</h2>
+        <h2>{kind ? `New ${STUDIOS[kind].label.toLowerCase()}` : "New design"}</h2>
         <p className="muted small">Who is it for?</p>
         <label className="search-box"><Search size={18} /><input value={q} type="search" enterKeyHint="search" onChange={(e) => setQ(e.target.value)} placeholder="Search your clients" /></label>
         {!clients || (client && !props) ? <Loader2 className="spin" /> : (

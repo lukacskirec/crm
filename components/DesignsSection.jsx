@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, X, Camera, Satellite, Droplets, ChevronRight, ChevronLeft, FileText } from "lucide-react";
+import { Loader2, Plus, X, Camera, Satellite, Droplets, ChevronRight, ChevronLeft, FileText, Flower2, Fence, Snowflake } from "lucide-react";
+import { STUDIOS, STUDIO_KEYS, blankStudioData, studioOf } from "@/lib/studios";
+import StudioSvg from "@/components/designs/StudioSvg";
 import DesignSvg from "@/components/DesignSvg";
 import useKeyboardFit from "@/lib/useKeyboardFit";
 import SatelliteFramer from "@/components/designs/SatelliteFramer";
@@ -59,11 +61,11 @@ export default function DesignsSection({ account, client, properties, canWrite }
     <section className="panel">
       <div className="sec-head">
         <h2><Droplets size={17} style={{ verticalAlign: -3, marginRight: 6 }} />Designs{list && <span className="sec-count">({list.length})</span>}</h2>
-        {canWrite && <button className="dash-add" onClick={() => setAdding(true)}><Plus size={15} /> New layout</button>}
+        {canWrite && <button className="dash-add" onClick={() => setAdding(true)}><Plus size={15} /> New design</button>}
       </div>
       {err && <p className="muted small">{err}</p>}
       {list === null ? <Loader2 className="spin" size={18} /> : list.length === 0 ? (
-        !err && <p className="muted small dz-empty">No designs yet. Draw a sprinkler layout on a photo of the lawn or a satellite view.</p>
+        !err && <p className="muted small dz-empty">No designs yet. Draw a sprinkler layout, landscaping, a fence or deck, or Christmas lights on a photo or a satellite view.</p>
       ) : (
         <ul className="dz-list">
           {list.map((d) => (
@@ -82,6 +84,7 @@ export default function DesignsSection({ account, client, properties, canWrite }
 function DesignRow({ account, d, client, canWrite, site, pics, signed, baseUrl, quoteTitle, onView, onChanged }) {
   const [tab, setTab] = useState(0); // which picture the thumbnail shows (0 = the best one)
   const c = countDesign(d.data, d.base);
+  const kind = studioOf(d), Icon = STUDIO_ICON[kind];
   const items = pics.map((p) => (p.kind === "drawing" ? { ...p, design: d, baseUrl } : { ...p, design: d, url: signed[p.path] }));
   const cur = items[Math.min(tab, items.length - 1)];
   const hasRender = pics.some((p) => p.kind === "render");
@@ -92,7 +95,7 @@ function DesignRow({ account, d, client, canWrite, site, pics, signed, baseUrl, 
         <button type="button" className={`dz-thumb dz-pic-thumb${cur.kind === "drawing" ? "" : " img"}`} onClick={() => onView(items, Math.min(tab, items.length - 1))}
           style={cur.kind === "drawing" ? { aspectRatio: `${d.base.w} / ${d.base.h}` } : undefined} aria-label={`Open the ${cur.label.toLowerCase()} for ${d.name} full screen`} data-act="open-picture">
           {cur.kind === "drawing"
-            ? <>{baseUrl && <img src={baseUrl} alt="" loading="lazy" />}{d.data && d.data.zones && <DesignSvg data={d.data} base={d.base} k={Math.max(d.base.w, d.base.h) / 260} />}</>
+            ? <>{baseUrl && <img src={baseUrl} alt="" loading="lazy" />}{kind !== "sprinkler" ? <StudioSvg data={d.data} base={d.base} kind={kind} thumb /> : d.data && d.data.zones && <DesignSvg data={d.data} base={d.base} k={Math.max(d.base.w, d.base.h) / 260} />}</>
             : cur.url ? <img src={cur.url} alt="" loading="lazy" /> : <Loader2 className="spin" size={16} />}
         </button>
         {items.length > 1 && (
@@ -106,8 +109,8 @@ function DesignRow({ account, d, client, canWrite, site, pics, signed, baseUrl, 
       </div>
       <Link href={`/designs/${d.id}`}>
         <div className="grow">
-          <b>{d.name}</b>
-          <span className="muted small">{[site, `${c.heads} heads`, `${(d.data.zones || []).length} zones`].filter(Boolean).join(" · ")}</span>
+          <span className="ds-name"><b>{d.name}</b><em className={`ds-type ds-type-${kind}`} data-act="type-tag"><Icon size={11} /> {STUDIOS[kind].short}</em></span>
+          <span className="muted small">{[site, ...(kind === "sprinkler" ? [`${c.heads} heads`, `${(d.data.zones || []).length} zones`] : [`${(d.data.shapes || []).length} items`])].filter(Boolean).join(" · ")}</span>
           <span className="muted small">Updated {new Date(d.updated_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</span>
           {(hasRender || hasSheet || quoteTitle) && (
             <span className="ds-badges">
@@ -144,7 +147,8 @@ function PictureViewer({ items, start = 0, title, onClose }) {
       <button className="sf-round sv-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
       <div className="sv-body" onClick={(e) => e.stopPropagation()}>
         {it.kind === "drawing"
-          ? <div className="sv-drawing" style={{ aspectRatio: `${d.base.w} / ${d.base.h}` }}>{it.baseUrl && <img src={it.baseUrl} alt="" />}<DesignSvg data={d.data} base={d.base} k={Math.max(d.base.w, d.base.h) / 520} /></div>
+          ? <div className="sv-drawing" style={{ aspectRatio: `${d.base.w} / ${d.base.h}` }}>{it.baseUrl && <img src={it.baseUrl} alt="" />}{studioOf(d) !== "sprinkler" ? <StudioSvg data={d.data} base={d.base} kind={studioOf(d)} /> : <DesignSvg data={d.data} base={d.base} k={Math.max(d.base.w, d.base.h) / 520} />}</div>
+          : it.kind === "render" && it.url && studioOf(d) !== "sprinkler" ? <img src={it.url} alt="AI render" />
           : it.kind === "render" && it.url ? (
             <div className="sv-render"><RenderOverlay src={it.url} alt="AI render" data={d.data} base={d.base}
               labels={!(d.data.renderOpts && d.data.renderOpts.labels === false)} coverage={!(d.data.renderOpts && d.data.renderOpts.coverage === false)} /></div>
@@ -163,13 +167,33 @@ function PictureViewer({ items, start = 0, title, onClose }) {
   );
 }
 
-export function NewDesignSheet({ account, client, properties, onClose, onBack, from }) {
+// the Design Studio types, with the last one used first
+export const STUDIO_ICON = { sprinkler: Droplets, landscape: Flower2, fencedeck: Fence, christmas: Snowflake };
+export function lastStudio() { try { const k = localStorage.getItem("crewly_design_kind"); return STUDIO_KEYS.includes(k) ? k : "sprinkler"; } catch { return "sprinkler"; } }
+export function studioOrder() { const l = lastStudio(); return [l, ...STUDIO_KEYS.filter((k) => k !== l)]; }
+export function StudioTiles({ onPick, big = false }) {
+  return (
+    <div className={`ds-tiles${big ? " big" : ""}`} data-act="studio-tiles">
+      {studioOrder().map((k) => {
+        const S = STUDIOS[k], Icon = STUDIO_ICON[k];
+        return (
+          <button type="button" key={k} className={`ds-tile ds-tile-${k}`} onClick={() => onPick(k)} data-act={`studio-${k}`}>
+            <i><Icon size={big ? 26 : 22} /></i><b>{S.label}</b><span>{S.blurb}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function NewDesignSheet({ account, client, properties, onClose, onBack, from, kind: kindIn }) {
   const router = useRouter();
+  const [kind, setKind] = useState(kindIn || null);
   const sites = [
     ...properties.map((p) => ({ id: p.id, label: p.label || p.address || "Job site", address: p.address, lat: p.lat, lng: p.lng })),
     ...(client.address && !properties.some((p) => p.address === client.address) ? [{ id: null, label: `Billing: ${client.address}`, address: client.address }] : []),
   ];
-  const [name, setName] = useState("Sprinkler layout");
+  const [name, setName] = useState(kindIn ? STUDIOS[kindIn].defaultName : "Sprinkler layout");
   const [site, setSite] = useState(sites[0] || null);
   const [framing, setFraming] = useState(null); // { lng, lat } while picking the view
   const [busy, setBusy] = useState("");
@@ -179,8 +203,10 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
   const downOnBg = useRef(false);
 
   async function make(base) {
+    const k = kind || "sprinkler";
+    try { localStorage.setItem("crewly_design_kind", k); } catch { /* private mode */ }
     const d = await createDesign(account, {
-      customer_id: client.id, property_id: site ? site.id : null, name: name.trim() || "Sprinkler layout", base, data: blankData(),
+      customer_id: client.id, property_id: site ? site.id : null, name: name.trim() || STUDIOS[k].defaultName, base, data: k === "sprinkler" ? blankData() : blankStudioData(k),
     });
     router.push(`/designs/${d.id}${from ? `?from=${from}` : ""}`);
   }
@@ -208,8 +234,15 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
       <div className="dash-sheet glass" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="New layout">
         <div className="grab" />
         <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
-        <h2>New sprinkler layout</h2>
+        <h2>{!kind ? "New design" : kind === "sprinkler" ? "New sprinkler layout" : `New ${STUDIOS[kind].label.toLowerCase()}`}</h2>
         {onBack && <p className="muted small dz-for">For <b>{client.name}</b> · <button type="button" className="link" onClick={onBack}>Change client</button></p>}
+        {!kind ? (
+          <>
+            <p className="muted small">What are you designing?</p>
+            <StudioTiles onPick={(k) => { setKind(k); setName(STUDIOS[k].defaultName); }} />
+          </>
+        ) : (<>
+        {!kindIn && <p className="muted small dz-for"><button type="button" className="link" onClick={() => setKind(null)} data-act="change-studio">{STUDIOS[kind].label} · change</button></p>}
         <label className="field"><span>Name</span><input value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></label>
         {sites.length > 0 && (
           <div className="field"><span>Job site</span>
@@ -223,15 +256,16 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
         <div className="dz-new-opts">
           <button type="button" className="dz-opt" onClick={() => file.current && file.current.click()} disabled={!!busy}>
             {busy === "photo" ? <Loader2 size={22} className="spin" /> : <Camera size={22} />}
-            <b>Photo</b><span>Take or upload a photo of the lawn</span>
+            <b>Photo</b><span>{kind === "sprinkler" ? "Take or upload a photo of the lawn" : "Take or upload a photo of the house or yard"}</span>
           </button>
           <button type="button" className="dz-opt" onClick={fromSatellite} disabled={!!busy || !hasMapbox() || !site || !site.address}>
             {busy === "sat" ? <Loader2 size={22} className="spin" /> : <Satellite size={22} />}
-            <b>Satellite view</b><span>{!site || !site.address ? "Needs a job site address" : "Fit the whole property, with real distances in feet"}</span>
+            <b>Satellite view</b><span>{!site || !site.address ? "Needs a job site address" : kind === "sprinkler" ? "Fit the whole property, with real distances in feet" : "A top-down plan of the property, with real sizes"}</span>
           </button>
         </div>
         <input ref={file} type="file" accept="image/*" hidden onChange={fromPhoto} />
         {err && <p className="auth-msg">{err}</p>}
+        </>)}
       </div>
       {framing && <SatelliteFramer at={framing} onClose={() => setFraming(null)} onUse={async (v) => make(await aerialBase(account, v))} />}
     </div>

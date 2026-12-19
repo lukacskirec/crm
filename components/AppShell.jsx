@@ -15,6 +15,7 @@ import { NeedsSignal, OfflineSchedule, OfflineClients, OfflineClient } from "@/c
 import { isOffline, NET_EVENT, signOutSafely } from "@/lib/offline";
 import { TourProvider } from "@/components/tour/Tour";
 import { WhoPullMount } from "@/components/whos/WhoPanels";
+import AlertsBell from "@/components/AlertsBell";
 import AccountingAuto from "@/components/AccountingAuto";
 import { CREW_PAGES, CREW_TABS, loadCrewPerms, readCrewPreview, writeCrewPreview } from "@/lib/crew";
 import { PAGES, DEFAULT_SETTINGS, loadSettings, saveSettings, applyTheme } from "@/lib/settings";
@@ -438,6 +439,7 @@ export default function AppShell({ children }) {
         </main>
 
         {askFace && <FacePrompt onDone={() => setAskFace(false)} />}
+        {cloud && <AlertsBell account={account} />}
         {cloud && !crewView && ["owner", "manager"].includes(realRole) && settings.pullWho !== false && <WhoPullMount account={account} />}
         {cloud && ["owner", "manager"].includes(realRole) && <AccountingAuto account={account} />}
         <InstallPrompt />

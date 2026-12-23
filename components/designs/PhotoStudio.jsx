@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft, Sparkles, Plus, Minus, Maximize, Undo2, Redo2, Hand, PenLine, Eraser, Check, X, Trash2, ListChecks,
+  ArrowLeft, Sparkles, Plus, Minus, Maximize, Undo2, Redo2, Hand, PenLine, Eraser, Check, X, Trash2, ListChecks, ArrowUp, ArrowDown,
 } from "lucide-react";
 import { saveDesign, baseImageUrl, uid } from "@/lib/designs";
-import { STUDIOS, PEN, toolOf, toolFor, shapeText } from "@/lib/studios";
+import { STUDIOS, PEN, toolOf, toolFor, shapeText, shapeKind, isStepSet, withLines, joinsSet, addStepLine, removeStepLine } from "@/lib/studios";
+import { labelAt } from "@/lib/studioDraw";
 import StudioSvg from "@/components/designs/StudioSvg";
 import StudioRender from "@/components/designs/StudioRender";
 import { STUDIO_ICON } from "@/components/DesignsSection";
@@ -117,10 +118,15 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   const hit = (p) => {
     const tol = 16 / viewRef.current.s;
     for (let i = shapes.length - 1; i >= 0; i--) {
-      const s = shapes[i], t = toolFor(kind, s);
-      if (t.shape === "point") { if (Math.hypot(p[0] - s.pts[0][0], p[1] - s.pts[0][1]) < tol * 1.4) return s; continue; }
-      if (t.shape === "area" && s.pts.length >= 3 && !t.outline && inside(p, s.pts)) return s;
-      const ring = t.shape === "area" ? [...s.pts, s.pts[0]] : s.pts;
+      const s = shapes[i], t = toolFor(kind, s), sk = shapeKind(kind, s);
+      if (sk === "point") { if (Math.hypot(p[0] - s.pts[0][0], p[1] - s.pts[0][1]) < tol * 1.4) return s; continue; }
+      if (sk === "steps") {
+        if (s.pts.length >= 3 && inside(p, s.pts)) return s;
+        if (s.lines.some((l) => distSeg(p, l[0], l[1]) < tol)) return s;
+        continue;
+      }
+      if (sk === "area" && s.pts.length >= 3 && !t.outline && inside(p, s.pts)) return s;
+      const ring = sk === "area" ? [...s.pts, s.pts[0]] : s.pts;
       for (let k = 1; k < ring.length; k++) if (distSeg(p, ring[k - 1], ring[k]) < tol) return s;
     }
     return null;
@@ -130,6 +136,12 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     const t = toolKey === "pen" ? PEN : toolOf(kind, toolKey);
     const style = Object.fromEntries((t.styles || []).map((o) => [o.key, o.options[0]]));
     return { id: uid(), tool: toolKey, pts, style, note: "" };
+  };
+  const addStepEdge = (toolKey, line) => {
+    const set = [...shapes].reverse().find((x) => x.tool === toolKey && isStepSet(x) && joinsSet(x, line));
+    if (set) { change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === set.id ? withLines(x, [...x.lines, line]) : x)) })); setSelId(set.id); return; }
+    const base = newShape(toolKey, []);
+    addShape(withLines(base, [line]));
   };
   const addShape = (shape) => { change((d) => ({ ...d, shapes: [...(d.shapes || []), shape] })); if (shape.tool !== "pen") setSelId(shape.id); };
   const finishDraft = () => {
@@ -164,12 +176,19 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       // drag a corner of the selected shape, or the whole shape
       if (sel) {
         const tol = 18 / viewRef.current.s;
-        const vi = sel.pts.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < tol);
-        if (vi >= 0 && toolFor(kind, sel).shape !== "point") { g.type = "vertex"; g.id = sel.id; g.vi = vi; g.from = sel.pts; }
+        if (isStepSet(sel)) {
+          for (let li = 0; li < sel.lines.length && g.type === "tap"; li++) for (let ei = 0; ei < 2; ei++) {
+            const q = sel.lines[li][ei];
+            if (Math.hypot(q[0] - p[0], q[1] - p[1]) < tol) { g.type = "edge"; g.id = sel.id; g.li = li; g.ei = ei; g.lines = sel.lines; break; }
+          }
+        } else {
+          const vi = sel.pts.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < tol);
+          if (vi >= 0 && shapeKind(kind, sel) !== "point") { g.type = "vertex"; g.id = sel.id; g.vi = vi; g.from = sel.pts; }
+        }
       }
       if (g.type === "tap") {
         const h = hit(p);
-        if (h) { g.type = "move"; g.id = h.id; g.from = h.pts; setSelId(h.id); }
+        if (h) { g.type = "move"; g.id = h.id; g.from = h.pts; g.lines = h.lines; } // selected when the finger lifts, so the card never jumps the photo mid-drag
       }
     }
     gesture.current = g;
@@ -199,12 +218,19 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       const p = toWorld(e.clientX, e.clientY);
       const lp = g.pts[g.pts.length - 1];
       if (Math.hypot(p[0] - lp[0], p[1] - lp[1]) * viewRef.current.s > 3) { g.pts = [...g.pts, p]; setDraft({ tool: "pen", pts: g.pts }); }
-    } else if ((g.type === "move" || g.type === "vertex") && g.moved) {
+    } else if ((g.type === "move" || g.type === "vertex" || g.type === "edge") && g.moved) {
       const p = toWorld(e.clientX, e.clientY);
       const ox = p[0] - g.p[0], oy = p[1] - g.p[1];
-      const pts = g.type === "move" ? g.from.map((q) => [q[0] + ox, q[1] + oy]) : g.from.map((q, i) => (i === g.vi ? [q[0] + ox, q[1] + oy] : q));
       if (!g.saved) { past.current = [...past.current.slice(-59), data]; future.current = []; g.saved = true; }
-      change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === g.id ? { ...x, pts } : x)) }), false);
+      if (g.lines) {
+        // a set of steps: move every edge, or one end of one edge
+        const lines = g.type === "move" ? g.lines.map((l) => l.map((q) => [q[0] + ox, q[1] + oy]))
+          : g.lines.map((l, li) => (li === g.li ? l.map((q, ei) => (ei === g.ei ? [q[0] + ox, q[1] + oy] : q)) : l));
+        change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === g.id ? withLines(x, lines) : x)) }), false);
+      } else {
+        const pts = g.type === "move" ? g.from.map((q) => [q[0] + ox, q[1] + oy]) : g.from.map((q, i) => (i === g.vi ? [q[0] + ox, q[1] + oy] : q));
+        change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === g.id ? { ...x, pts } : x)) }), false);
+      }
     } else if (g.moved) setView((v) => ({ ...v, tx: v.tx + dx, ty: v.ty + dy })); // pan
   }
   function onPointerUp(e) {
@@ -218,12 +244,25 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       setDraft(null);
       return;
     }
+    if (g.type === "move" && canWrite) { setSelId(g.id); return; }
     if (g.moved || !canWrite) return;
     const p = g.p;
     if (tool === "select") { if (g.type === "tap") setSelId((hit(p) || {}).id || null); return; }
-    if (tool === "erase") { const h = hit(p); if (h) { change((d) => ({ ...d, shapes: d.shapes.filter((x) => x.id !== h.id) })); setSelId(null); } return; }
+    if (tool === "erase") { const h = hit(p); if (h) change((d) => ({ ...d, shapes: d.shapes.filter((x) => x.id !== h.id) })); setSelId(null); return; }
     if (!cur) return;
     if (cur.shape === "point") { addShape(newShape(tool, [p])); return; }
+    if (cur.shape === "steps") {
+      // one step = tap the left end, then the right end; it finishes by itself
+      if (draft && draft.tool === tool && draft.pts.length === 1) {
+        const a = draft.pts[0];
+        if (Math.hypot(p[0] - a[0], p[1] - a[1]) * viewRef.current.s >= 14) addStepEdge(tool, [a, p]);
+        setDraft(null);
+        return;
+      }
+      setSelId(null);
+      setDraft({ tool, pts: [p] });
+      return;
+    }
     // area / line: each tap adds a corner; tapping the first corner again closes an area
     const pts = draft && draft.tool === tool ? draft.pts : [];
     if (cur.shape === "area" && pts.length >= 3 && Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) * viewRef.current.s < 18) { finishDraft(); return; }
@@ -231,14 +270,53 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     setDraft({ tool, pts: [...pts, p] });
   }
 
+  const cardRef = useRef(null);
+  // the tap that opens the card (finger down on the photo) must not also press a button that appears under it:
+  // a click in the card only counts when the finger went down on the card
+  const cardDown = useRef(false);
+  useEffect(() => { cardDown.current = false; }, [selId]);
+  const autoView = useRef(null); // the view before the photo was moved to show the item, to put it back after
+  function closeCard() {
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // closes the keyboard
+    const a = autoView.current, v = viewRef.current;
+    if (a && a.after && a.after.tx === v.tx && a.after.ty === v.ty && a.after.s === v.s) setView(a.before); // not moved by hand since
+    autoView.current = null;
+    setSelId(null);
+  }
+  // iPhone: the card sits under a shorter photo; bring the photo to the top and the item into the middle of it
+  useEffect(() => {
+    if (!selId || !stage.current || window.matchMedia("(min-width: 900px)").matches) return;
+    const t = setTimeout(() => {
+      const it = shapes.find((x) => x.id === selId);
+      if (!it || !stage.current) return;
+      // photo at the top, and the whole card (Done included) above the tab bar
+      stage.current.scrollIntoView({ block: "start" });
+      if (cardRef.current) cardRef.current.scrollIntoView({ block: "nearest" });
+      const r = stage.current.getBoundingClientRect();
+      const [lx, ly] = labelAt(it, kind);
+      const v = viewRef.current;
+      const sx = lx * v.s + v.tx, sy = ly * v.s + v.ty;
+      if (sx < 30 || sx > r.width - 30 || sy < 40 || sy > r.height - 30) {
+        const moved = { ...v, tx: r.width / 2 - lx * v.s, ty: r.height / 2 - ly * v.s };
+        if (!autoView.current) autoView.current = { before: v };
+        autoView.current.after = moved;
+        setView(moved);
+      }
+    }, 60);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selId]);
   const setShape = (id, patch) => change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
   const delShape = (id) => { change((d) => ({ ...d, shapes: d.shapes.filter((x) => x.id !== id) })); setSelId(null); };
   const selTool = sel ? toolFor(kind, sel) : null;
   const selNum = sel ? shapes.indexOf(sel) + 1 : 0;
   const drawing = draft && draft.tool !== "pen";
   const need = drawing ? (cur && cur.shape === "area" ? 3 : 2) : 0;
+  const stepping = drawing && cur && cur.shape === "steps";
+  const selSet = sel && isStepSet(sel);
   const hint = !canWrite ? "" : tool === "select" ? "Tap something to change it. Drag it to move it, or drag its white dots to reshape it."
     : tool === "erase" ? "Tap anything to rub it out." : tool === "pen" ? "Draw anything with your finger. The AI reads it as a note."
+      : cur && cur.shape === "steps" ? "Tap the left end, then the right end of each step. Lines drawn close together become one set of steps."
       : cur && cur.shape === "point" ? `Tap to place a ${cur.label.toLowerCase()}.` : cur && cur.shape === "area" ? `Tap around the ${cur.label.toLowerCase()}, corner by corner.` : cur ? `Tap along the ${cur.label.toLowerCase()}.` : "";
 
   return (
@@ -257,6 +335,7 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       )}
       {msg && <p className="auth-msg">{msg}</p>}
 
+      <div className={`st-wrap${sel && canWrite && !drawing ? " card-open" : ""}`}>
       <div className="dz-stage st-stage" ref={stage} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
         onWheel={onWheel} data-mode={tool === "select" ? "move" : tool} data-act="st-stage">
         <div className="dz-world" style={{ width: design.base.w, height: design.base.h, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` }}>
@@ -275,37 +354,58 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
             <button className="dz-counts-btn" onClick={() => setListOpen(true)} data-act="st-items"><ListChecks size={17} /> {shapes.length} {shapes.length === 1 ? "item" : "items"}</button>
           </div>
         )}
-        {drawing && (
+        {stepping && (
+          <div className="dz-pipe-bar dz-overlay-ui" data-act="st-draw-bar">
+            <span>{cur.label}: now tap the other end of this step</span>
+            <button className="ghost-sm" onClick={() => setDraft(null)} data-act="st-draw-cancel">Cancel</button>
+          </div>
+        )}
+        {drawing && !stepping && (
           <div className="dz-pipe-bar dz-overlay-ui" data-act="st-draw-bar">
             <span>{draft.pts.length < need ? `${cur.label}: tap ${need - draft.pts.length} more ${need - draft.pts.length === 1 ? "point" : "points"}` : cur.shape === "area" ? "Tap the first corner or Done to close it" : "Keep tapping, or Done"}</span>
             <button className="ghost-sm" onClick={() => setDraft(null)} data-act="st-draw-cancel">Cancel</button>
             <button className="primary-sm" onClick={finishDraft} disabled={draft.pts.length < need} data-act="st-draw-done"><Check size={15} /> Done</button>
           </div>
         )}
-        {sel && canWrite && !drawing && (
-          <div className="dz-props panel dz-overlay-ui st-props" data-act="st-props">
-            <div className="dz-props-head">
-              <span className="st-num">{selNum}</span>
-              <b className="grow">{selTool.label}</b>
-              <button className="icon-plain del" onClick={() => delShape(sel.id)} aria-label="Delete" data-act="st-del"><Trash2 size={18} /></button>
-              <button className="icon-plain" onClick={() => setSelId(null)} aria-label="Close" data-act="st-props-x"><X size={20} /></button>
-            </div>
-            {(selTool.styles || []).map((o) => (
+      </div>
+
+      {sel && canWrite && !drawing && (
+        <div className="st-props panel" data-act="st-props" ref={cardRef}
+          onPointerDownCapture={() => { cardDown.current = true; }}
+          onClickCapture={(e) => { if (!cardDown.current && e.detail !== 0) { e.stopPropagation(); e.preventDefault(); } }}>
+          <div className="st-props-head">
+            <span className="st-num">{selNum}</span>
+            <b className="grow">{selTool.label}{selSet ? ` · ${sel.lines.length} ${sel.lines.length === 1 ? "step" : "steps"}` : ""}</b>
+            <button className="icon-plain del" onClick={() => delShape(sel.id)} aria-label="Delete" data-act="st-del"><Trash2 size={18} /></button>
+            <button className="icon-plain" onClick={closeCard} aria-label="Close" data-act="st-props-x"><X size={20} /></button>
+          </div>
+          <div className="st-props-body">
+            {selSet && (
+              <div className="st-steps-btns">
+                <button className="ghost-sm" onClick={() => setShape(sel.id, addStepLine(sel))} data-act="st-step-add"><ArrowUp size={15} /> Add a step</button>
+                <button className="ghost-sm" onClick={() => setShape(sel.id, removeStepLine(sel))} disabled={sel.lines.length <= 1} data-act="st-step-remove"><ArrowDown size={15} /> Remove a step</button>
+              </div>
+            )}
+            {(selTool.styles || []).filter((o) => !(selSet && o.key === "count")).map((o) => (
               <div key={o.key} className="st-style">
                 <span className="muted small">{o.label}</span>
                 <div className="eqp-chips">
                   {o.options.map((v) => (
-                    <button key={v} className={`eqp-chip${sel.style && sel.style[o.key] === v ? " on" : ""}`} onClick={() => setShape(sel.id, { style: { ...(sel.style || {}), [o.key]: v } })}
+                    <button key={v} className={`eqp-chip${((sel.style && sel.style[o.key]) || o.options[0]) === v ? " on" : ""}`} onClick={() => setShape(sel.id, { style: { ...(sel.style || {}), [o.key]: v } })}
                       data-act={`st-opt-${o.key}-${v.replace(/[^\w]+/g, "-")}`}>{v}</button>
                   ))}
                 </div>
               </div>
             ))}
             <label className="st-note"><span className="muted small">Note for the AI</span>
-              <input value={sel.note || ""} onChange={(e) => setShape(sel.id, { note: e.target.value.slice(0, 200) })} placeholder={selTool.shape === "area" ? "e.g. curve this edge" : "e.g. 2 steps down to the lawn"} data-act="st-note" style={{ fontSize: 16 }} />
+              <input value={sel.note || ""} onChange={(e) => setShape(sel.id, { note: e.target.value.slice(0, 200) })} placeholder={selSet ? "e.g. 2 steps down to the lawn" : shapeKind(kind, sel) === "area" ? "e.g. curve this edge" : "e.g. by the front door"} data-act="st-note" style={{ fontSize: 16 }} />
             </label>
           </div>
-        )}
+          <div className="st-props-foot">
+            <button className="primary" onClick={closeCard} data-act="st-props-done"><Check size={17} /> Done</button>
+          </div>
+        </div>
+      )}
       </div>
 
       {canWrite && (

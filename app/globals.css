@@ -5676,3 +5676,18 @@ html[data-themed] .bell-btn { background-color: var(--card-tint); }
 .bell-list small { display: block; font-size: 12.5px; line-height: 1.35; color: var(--muted); }
 .bell-dot { flex: none; width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: #3b82f6; }
 .bell-empty { padding: 20px 16px; display: grid; place-items: center; text-align: center; }
+/* studio: check the counts before the AI starts */
+.cc { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 16px; }
+.cc h3 { margin: 0; font-size: 16px; display: flex; align-items: center; gap: 6px; }
+.cc p { margin: 0; }
+.cc-list { list-style: none; margin: 0; padding: 0; }
+.cc-row { display: flex; align-items: center; gap: 8px; min-height: 48px; border-bottom: 1px solid var(--line); }
+.cc-row b { font-weight: 700; }
+.cc-step { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; background: rgba(255,255,255,.08); border: 1px solid var(--line); color: var(--ink); }
+.cc-step:disabled { opacity: .35; }
+.cc-n { flex: none; min-width: 24px; text-align: center; font-style: normal; font-weight: 800; font-size: 17px; }
+.cc-none-h { margin-top: 4px !important; }
+.cc-none { display: flex; flex-wrap: wrap; gap: 6px; }
+.cc-none button { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border-radius: 16px; font-size: 13px; background: rgba(255,255,255,.05); border: 1px dashed var(--line); color: var(--muted); }
+.cc-go { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.cc-go .primary-sm { display: inline-flex; align-items: center; gap: 6px; }

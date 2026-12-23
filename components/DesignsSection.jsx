@@ -213,10 +213,11 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
 
   async function fromPhoto(e) {
     const f = e.target.files && e.target.files[0];
+    e.target.value = ""; // so picking the same photo again (after a problem) still works
     if (!f) return;
     setBusy("photo"); setErr("");
     try { await make(await photoBase(account, f)); }
-    catch (x) { setErr(x.message || "Couldn't use that photo."); setBusy(""); }
+    catch (x) { console.error("design photo", x); setErr(x.message || "Couldn't use that photo. Try another one."); setBusy(""); }
   }
 
   async function fromSatellite() {
@@ -256,7 +257,7 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
         <div className="dz-new-opts">
           <button type="button" className="dz-opt" onClick={() => file.current && file.current.click()} disabled={!!busy}>
             {busy === "photo" ? <Loader2 size={22} className="spin" /> : <Camera size={22} />}
-            <b>Photo</b><span>{kind === "sprinkler" ? "Take or upload a photo of the lawn" : "Take or upload a photo of the house or yard"}</span>
+            <b>{busy === "photo" ? "Getting your photo ready…" : "Photo"}</b><span>{kind === "sprinkler" ? "Take or upload a photo of the lawn" : "Take or upload a photo of the house or yard"}</span>
           </button>
           <button type="button" className="dz-opt" onClick={fromSatellite} disabled={!!busy || !hasMapbox() || !site || !site.address}>
             {busy === "sat" ? <Loader2 size={22} className="spin" /> : <Satellite size={22} />}
@@ -264,7 +265,7 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
           </button>
         </div>
         <input ref={file} type="file" accept="image/*" hidden onChange={fromPhoto} />
-        {err && <p className="auth-msg">{err}</p>}
+        {err && <p className="auth-msg" role="alert" data-act="new-design-err">{err}</p>}
         </>)}
       </div>
       {framing && <SatelliteFramer at={framing} onClose={() => setFraming(null)} onUse={async (v) => make(await aerialBase(account, v))} />}

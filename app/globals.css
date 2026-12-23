@@ -5691,3 +5691,22 @@ html[data-themed] .bell-btn { background-color: var(--card-tint); }
 .cc-none button { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 10px; border-radius: 16px; font-size: 13px; background: rgba(255,255,255,.05); border: 1px dashed var(--line); color: var(--muted); }
 .cc-go { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 .cc-go .primary-sm { display: inline-flex; align-items: center; gap: 6px; }
+/* studio check: details cards, summary */
+.cc-cards { display: flex; flex-direction: column; gap: 10px; }
+.cc-cards.wide { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cc-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255,255,255,.04); }
+.cc-card-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cc-card-head b { flex: 1; font-size: 15px; }
+.cc-card-head em { font-style: normal; color: var(--muted); }
+.cc-mode { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
+.cc-mode button { height: 30px; padding: 0 10px; font-size: 12.5px; background: none; border: 0; color: var(--muted); }
+.cc-mode button.on { background: var(--blue); color: #fff; }
+.cc-each { padding: 8px 0 4px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.cc-default { font-size: 11.5px; font-weight: 700; color: #fbbf24; }
+.cc-go .ghost-sm { display: inline-flex; align-items: center; gap: 4px; }
+.cc-sum { padding: 10px 12px; border-radius: 14px; }
+.cc-sum-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cc-sum-head b { display: inline-flex; align-items: center; gap: 5px; color: #4ade80; }
+.cc-sum-head .qb-mini { display: inline-flex; align-items: center; gap: 4px; }
+.cc-sum ul { margin: 6px 0 0; padding-left: 18px; font-size: 13.5px; }
+.cc-sum li { margin: 2px 0; }

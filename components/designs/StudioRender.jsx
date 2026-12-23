@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, ChevronsLeftRight, Minus, Plus, ListChecks } from "lucide-react";
+import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, ChevronsLeftRight, Minus, Plus, ListChecks, Pencil, ChevronLeft, ChevronRight } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { renderAspect, renderUrls } from "@/lib/designs";
 import { loadImage } from "@/lib/designSheet";
 import { setupMsg } from "@/lib/dbUpdates";
-import { STUDIOS, TIMES, VARIANTS, studioPrompt, studioCounts } from "@/lib/studios";
+import { STUDIOS, TIMES, VARIANTS, studioPrompt, studioCounts, checkSig, checkSummary } from "@/lib/studios";
 import { studioGuide } from "@/lib/studioDraw";
 
 const MAX_SIDE = 1600;
@@ -39,6 +39,7 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
   const [chosen, setChosen] = useState(design.chosen_render_id || null);
   const [secs, setSecs] = useState(0);
   const [checking, setChecking] = useState(false); // "Check before the AI starts"
+  const checked = !!(data.check && data.check.sig === checkSig(design)); // Done, and nothing changed since
   const tick = useRef(null);
   const busy = Object.values(slots).some((s) => s && s.busy);
   const left = status ? Math.max(0, (status.limit || 30) - (status.used || 0)) : null;
@@ -144,15 +145,21 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
             placeholder={kind === "christmas" ? "e.g. classic warm look, keep the porch lights on" : "e.g. modern look, keep the big maple"} data-act="st-notes" style={{ fontSize: 16 }} />
         </label>
 
+        {checked && !checking && (
+          <div className="cc-sum panel" data-act="cc-summary">
+            <div className="cc-sum-head"><b><Check size={15} /> Checked</b><button className="qb-mini" onClick={() => setChecking(true)} data-act="cc-edit"><Pencil size={13} /> Edit</button></div>
+            <ul>{checkSummary(design).map((l) => <li key={l}>{l}</li>)}</ul>
+          </div>
+        )}
         <div className="st-go">
-          <button className="primary-sm" onClick={() => { setErr(""); if (!(data.shapes || []).length) { setErr("Draw something on the photo first: pick a tool under the picture."); return; } setChecking(true); }} disabled={busy || checking || !status || status.configured === false || left === 0} data-act="st-make">
+          <button className="primary-sm" onClick={() => { setErr(""); if (!(data.shapes || []).length) { setErr("Draw something on the photo first: pick a tool under the picture."); return; } if (checked) make(); else setChecking(true); }} disabled={busy || checking || !status || status.configured === false || left === 0} data-act="st-make">
             {busy ? <Loader2 size={15} className="spin" /> : inBatch.length ? <RotateCcw size={15} /> : <Sparkles size={15} />} {inBatch.length ? "Try again (3 new)" : "Make 3 options"}
           </button>
           <span className="muted small" data-act="st-uses">{!status ? "Checking…" : status.configured === false ? (status.unreachable ? "Can't reach the AI right now." : "AI render isn't set up yet.") : `Uses 3 AI renders · ${left} left today`}</span>
         </div>
         {checking && (
           <CountCheck design={design} kind={kind} onData={onData} onBack={() => setChecking(false)}
-            onGo={() => { setChecking(false); make(); }} />
+            onDone={() => { onData((d) => ({ ...d, check: { sig: checkSig({ ...design, data: d }), at: new Date().toISOString() } })); setChecking(false); }} />
         )}
         {busy && <p className="muted small st-progress" data-act="st-progress"><Loader2 size={14} className="spin" /> The AI is building your plan… {secs}s (usually 20–60s)</p>}
         {err && <p className="auth-msg" data-act="st-err">{err}</p>}
@@ -207,15 +214,41 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
   );
 }
 
-// Before the AI starts: what's on the plan, how many of each. Counts can go up (never below what's drawn);
-// everything at 0 is sent as "none, do not add any".
-function CountCheck({ design, kind, onData, onBack, onGo }) {
+// Before the AI starts: 1) how many of each (never below what's drawn; 0 means "none, do not add any"),
+// 2) the details the AI needs for each, 3) Done. The AI only starts from "Make 3 options".
+function CountCheck({ design, kind, onData, onBack, onDone }) {
   const rows = studioCounts(design);
   const on = rows.filter((r) => r.want > 0);
   const off = rows.filter((r) => r.want === 0);
-  const set = (key, n) => onData((d) => ({ ...d, counts: { ...(d.counts || {}), [key]: n } }));
+  const cards = on.filter((r) => (r.tool.styles || []).length);
+  const [step, setStep] = useState("count");
+  const [card, setCard] = useState(0);
+  const [wide, setWide] = useState(false);
   const box = useRef(null);
-  useEffect(() => { if (box.current && box.current.scrollIntoView) box.current.scrollIntoView({ block: "start", behavior: "smooth" }); }, []);
+  useEffect(() => { if (box.current && box.current.scrollIntoView) box.current.scrollIntoView({ block: "start", behavior: "smooth" }); }, [step, card]);
+  useEffect(() => { const m = window.matchMedia("(min-width: 720px)"); const f = () => setWide(m.matches); f(); m.addEventListener("change", f); return () => m.removeEventListener("change", f); }, []);
+  const set = (key, n) => onData((d) => ({ ...d, counts: { ...(d.counts || {}), [key]: n } }));
+
+  if (step === "details" && cards.length) {
+    const shown = wide ? cards : [cards[Math.min(card, cards.length - 1)]];
+    const last = wide || card >= cards.length - 1;
+    return (
+      <div className="cc panel" data-act="count-check" data-step="details" ref={box}>
+        <h3><ListChecks size={17} /> Details for the AI</h3>
+        <p className="muted small">{wide ? "Pick what each one should be." : `${Math.min(card, cards.length - 1) + 1} of ${cards.length}`}</p>
+        <div className={`cc-cards${wide ? " wide" : ""}`}>
+          {shown.map((r) => <DetailCard key={r.key} row={r} design={design} kind={kind} onData={onData} />)}
+        </div>
+        <div className="cc-go">
+          <button className="ghost-sm" onClick={() => (!wide && card > 0 ? setCard(card - 1) : setStep("count"))} data-act="cc-prev"><ChevronLeft size={15} /> Back</button>
+          {last
+            ? <button className="primary-sm" onClick={onDone} data-act="cc-done"><Check size={15} /> Done</button>
+            : <button className="primary-sm" onClick={() => setCard(card + 1)} data-act="cc-card-next">Next <ChevronRight size={15} /></button>}
+        </div>
+      </div>
+    );
+  }
+
   const row = (r) => (
     <li key={r.key} className="cc-row" data-act={`cc-${r.key}`}>
       <span className="grow"><b>{r.label}</b>{r.drawn ? <small className="muted"> {r.drawn} drawn{r.want > r.drawn ? `, +${r.want - r.drawn} more` : ""}</small> : r.want ? <small className="muted"> not drawn, the AI places them</small> : null}</span>
@@ -225,9 +258,9 @@ function CountCheck({ design, kind, onData, onBack, onGo }) {
     </li>
   );
   return (
-    <div className="cc panel" data-act="count-check" ref={box}>
+    <div className="cc panel" data-act="count-check" data-step="count" ref={box}>
       <h3><ListChecks size={17} /> Check before the AI starts</h3>
-      <p className="muted small">The AI builds exactly these, and nothing else. Tap + if you want more than you drew.</p>
+      <p className="muted small">How many of each? The AI builds exactly these, and nothing else. Tap + if you want more than you drew.</p>
       <ul className="cc-list">{on.map(row)}</ul>
       {off.length > 0 && (
         <>
@@ -239,9 +272,73 @@ function CountCheck({ design, kind, onData, onBack, onGo }) {
       )}
       <div className="cc-go">
         <button className="ghost-sm" onClick={onBack} data-act="cc-back">Back</button>
-        <button className="primary-sm" onClick={onGo} data-act="cc-go"><Sparkles size={15} /> Looks right · make 3 options</button>
+        {cards.length
+          ? <button className="primary-sm" onClick={() => { setCard(0); setStep("details"); }} data-act="cc-next">Next: details <ChevronRight size={15} /></button>
+          : <button className="primary-sm" onClick={onDone} data-act="cc-done"><Check size={15} /> Done</button>}
       </div>
     </div>
+  );
+}
+
+// One kind of thing: its options, for all of them at once ("Same for all") or each one on its own.
+function DetailCard({ row, design, kind, onData }) {
+  const t = row.tool;
+  const shapes = (design.data.shapes || []).filter((x) => x.tool === row.key);
+  const entries = [
+    ...shapes.map((x, i) => ({ id: x.id, name: `${t.label} ${i + 1}`, sub: `item ${design.data.shapes.indexOf(x) + 1} on the plan`, style: x.style || {} })),
+    ...row.extras.map((e, i) => ({ extra: i, name: `Added ${t.label.toLowerCase()} ${i + 1}`, sub: "the AI places it", style: ((design.data.extras || {})[row.key] || [])[i] || {} })),
+  ];
+  const full = (st) => Object.fromEntries(t.styles.map((o) => [o.key, st[o.key] || o.options[0]]));
+  const same = entries.every((e) => JSON.stringify(full(e.style)) === JSON.stringify(full(entries[0].style)));
+  const [each, setEach] = useState(!same);
+  const setOne = (e, k, v) => onData((d) => {
+    if (e.id) return { ...d, shapes: d.shapes.map((x) => (x.id === e.id ? { ...x, style: { ...full(x.style || {}), [k]: v } } : x)) };
+    const list = [...(((d.extras || {})[row.key]) || [])];
+    while (list.length <= e.extra) list.push({});
+    list[e.extra] = { ...full(list[e.extra] || {}), [k]: v };
+    return { ...d, extras: { ...(d.extras || {}), [row.key]: list } };
+  });
+  const setAll = (k, v) => onData((d) => {
+    const list = [...(((d.extras || {})[row.key]) || [])];
+    for (let i = 0; i < row.extras.length; i++) list[i] = { ...full(list[i] || {}), [k]: v };
+    return { ...d, shapes: d.shapes.map((x) => (x.tool === row.key ? { ...x, style: { ...full(x.style || {}), [k]: v } } : x)), extras: { ...(d.extras || {}), [row.key]: list } };
+  });
+  const defaulted = (st) => t.styles.some((o) => !st[o.key]);
+  const editor = (st, onPick, scope) => t.styles.map((o) => (
+    <div key={o.key} className="st-style">
+      <span className="muted small">{o.label}</span>
+      <div className="eqp-chips">
+        {o.options.map((v) => (
+          <button key={v} className={`eqp-chip${(st[o.key] || o.options[0]) === v ? " on" : ""}`} onClick={() => onPick(o.key, v)}
+            data-act={`cc-opt-${scope}-${o.key}-${v.replace(/[^\w]+/g, "-")}`}>{v}</button>
+        ))}
+      </div>
+    </div>
+  ));
+  return (
+    <section className="cc-card" data-act={`cc-card-${row.key}`}>
+      <div className="cc-card-head">
+        <b>{row.label} <em>· {row.want}</em></b>
+        {entries.length > 1 && (
+          <div className="cc-mode" role="tablist">
+            <button className={each ? "" : "on"} onClick={() => setEach(false)} data-act="cc-mode-same">Same for all {entries.length}</button>
+            <button className={each ? "on" : ""} onClick={() => setEach(true)} data-act="cc-mode-each">Each one</button>
+          </div>
+        )}
+      </div>
+      {!each || entries.length === 1 ? (
+        <>
+          {entries.some((e) => defaulted(e.style)) && <span className="cc-default" data-act="cc-default">using default where not picked</span>}
+          {!same && entries.length > 1 && <p className="muted small">They&rsquo;re different now. Picking here sets every one.</p>}
+          {editor(entries[0].style, (k, v) => (entries.length === 1 ? setOne(entries[0], k, v) : setAll(k, v)), "all")}
+        </>
+      ) : entries.map((e, i) => (
+        <div key={e.id || `x${e.extra}`} className="cc-each" data-act={`cc-entry-${i}`}>
+          <b>{e.name}</b> <small className="muted">· {e.sub}</small>{defaulted(e.style) && <span className="cc-default"> using default</span>}
+          {editor(e.style, (k, v) => setOne(e, k, v), `e${i}`)}
+        </div>
+      ))}
+    </section>
   );
 }
 

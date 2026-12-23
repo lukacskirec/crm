@@ -7,7 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { renderAspect, renderUrls } from "@/lib/designs";
 import { loadImage } from "@/lib/designSheet";
 import { setupMsg } from "@/lib/dbUpdates";
-import { STUDIOS, TIMES, VARIANTS, studioPrompt, studioCounts, checkSig, checkSummary } from "@/lib/studios";
+import { STUDIOS, TIMES, VARIANTS, studioPrompt, studioCounts, checkSig, checkSummary, isStepSet } from "@/lib/studios";
 import { studioGuide } from "@/lib/studioDraw";
 
 const MAX_SIDE = 1600;
@@ -285,10 +285,10 @@ function DetailCard({ row, design, kind, onData }) {
   const t = row.tool;
   const shapes = (design.data.shapes || []).filter((x) => x.tool === row.key);
   const entries = [
-    ...shapes.map((x, i) => ({ id: x.id, name: `${t.label} ${i + 1}`, sub: `item ${design.data.shapes.indexOf(x) + 1} on the plan`, style: x.style || {} })),
+    ...shapes.map((x, i) => ({ id: x.id, name: `${t.label} ${i + 1}`, sub: `item ${design.data.shapes.indexOf(x) + 1} on the plan${isStepSet(x) ? ` · ${x.lines.length} ${x.lines.length === 1 ? "step" : "steps"} drawn` : ""}`, style: x.style || {}, set: isStepSet(x) })),
     ...row.extras.map((e, i) => ({ extra: i, name: `Added ${t.label.toLowerCase()} ${i + 1}`, sub: "the AI places it", style: ((design.data.extras || {})[row.key] || [])[i] || {} })),
   ];
-  const full = (st) => Object.fromEntries(t.styles.map((o) => [o.key, st[o.key] || o.options[0]]));
+  const full = (st) => Object.fromEntries(t.styles.filter((o) => o.key !== "count" || !shapes.some(isStepSet)).map((o) => [o.key, st[o.key] || o.options[0]]));
   const same = entries.every((e) => JSON.stringify(full(e.style)) === JSON.stringify(full(entries[0].style)));
   const [each, setEach] = useState(!same);
   const setOne = (e, k, v) => onData((d) => {
@@ -303,8 +303,10 @@ function DetailCard({ row, design, kind, onData }) {
     for (let i = 0; i < row.extras.length; i++) list[i] = { ...full(list[i] || {}), [k]: v };
     return { ...d, shapes: d.shapes.map((x) => (x.tool === row.key ? { ...x, style: { ...full(x.style || {}), [k]: v } } : x)), extras: { ...(d.extras || {}), [row.key]: list } };
   });
-  const defaulted = (st) => t.styles.some((o) => !st[o.key]);
-  const editor = (st, onPick, scope) => t.styles.map((o) => (
+  const defaulted = (st) => t.styles.some((o) => !st[o.key] && !(o.key === "count" && shapes.some(isStepSet)));
+  // a drawn set of steps gets its number of steps from the lines, so that option is hidden for it
+  const opts = (sets) => t.styles.filter((o) => !(sets && o.key === "count"));
+  const editor = (st, onPick, scope, sets) => opts(sets).map((o) => (
     <div key={o.key} className="st-style">
       <span className="muted small">{o.label}</span>
       <div className="eqp-chips">
@@ -330,12 +332,12 @@ function DetailCard({ row, design, kind, onData }) {
         <>
           {entries.some((e) => defaulted(e.style)) && <span className="cc-default" data-act="cc-default">using default where not picked</span>}
           {!same && entries.length > 1 && <p className="muted small">They&rsquo;re different now. Picking here sets every one.</p>}
-          {editor(entries[0].style, (k, v) => (entries.length === 1 ? setOne(entries[0], k, v) : setAll(k, v)), "all")}
+          {editor(entries[0].style, (k, v) => (entries.length === 1 ? setOne(entries[0], k, v) : setAll(k, v)), "all", entries.some((e) => e.set))}
         </>
       ) : entries.map((e, i) => (
         <div key={e.id || `x${e.extra}`} className="cc-each" data-act={`cc-entry-${i}`}>
           <b>{e.name}</b> <small className="muted">· {e.sub}</small>{defaulted(e.style) && <span className="cc-default"> using default</span>}
-          {editor(e.style, (k, v) => setOne(e, k, v), `e${i}`)}
+          {editor(e.style, (k, v) => setOne(e, k, v), `e${i}`, e.set)}
         </div>
       ))}
     </section>

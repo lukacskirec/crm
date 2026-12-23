@@ -5710,3 +5710,31 @@ html[data-themed] .bell-btn { background-color: var(--card-tint); }
 .cc-sum-head .qb-mini { display: inline-flex; align-items: center; gap: 4px; }
 .cc-sum ul { margin: 6px 0 0; padding-left: 18px; font-size: 13.5px; }
 .cc-sum li { margin: 2px 0; }
+/* studio item card: out of the photo, pinned title, Done at the bottom */
+.st-wrap { position: relative; }
+.st-props { display: flex; flex-direction: column; margin: 8px 0 0; padding: 0; max-height: 45dvh; overflow: hidden; border-radius: 18px;
+  background: #0f172a; border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+html[data-themed] .st-props { background: #0f172a; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.st-props-head { flex: none; display: flex; align-items: center; gap: 6px; padding: 10px 12px 8px; background: #0f172a; border-bottom: 1px solid var(--line); position: relative; z-index: 2; }
+.st-props-head .icon-plain { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); }
+.st-props-head .del { color: #f87171; }
+.st-props-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.st-props-foot { flex: none; padding: 8px 12px 10px; background: #0f172a; border-top: 1px solid var(--line); }
+.st-props-foot .primary { width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.st-steps-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.st-steps-btns .ghost-sm { display: inline-flex; align-items: center; gap: 5px; }
+@media (max-width: 899px) {
+  .st-wrap.card-open .st-stage { height: 44dvh; min-height: 240px; }
+  .st-wrap.card-open .st-props { max-height: 42dvh; }
+}
+@media (min-width: 900px) {
+  /* desktop: on the right, under the zoom buttons, so the drawing area stays clear for the next step / item */
+  .st-props { position: absolute; z-index: 6; right: 8px; top: 170px; bottom: 8px; width: 300px; max-height: none; margin: 0; }
+}
+@media (max-width: 899px) {
+  .st-props { scroll-margin-bottom: calc(var(--tabbar-h) + var(--bottom, 0px) + 10px); }
+  .st-wrap.card-open .st-stage { scroll-margin-top: calc(var(--top, 0px) + 58px); } /* room for the bell */
+  /* photo + card must fit between the bell and the tab bar */
+  .st-wrap.card-open .st-stage { height: calc((100dvh - var(--top, 0px) - 58px - var(--tabbar-h) - var(--bottom, 0px) - 24px) * 0.5); }
+  .st-wrap.card-open .st-props { max-height: calc((100dvh - var(--top, 0px) - 58px - var(--tabbar-h) - var(--bottom, 0px) - 24px) * 0.5); }
+}

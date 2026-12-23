@@ -1360,7 +1360,7 @@ export default function DesignEditor({ id }) {
               <>
                 <div className="dz-clean-compare">
                   <figure><img src={origUrl || imgUrl} alt="Satellite photo" crossOrigin="anonymous" /><figcaption>Satellite photo</figcaption></figure>
-                  <figure><img src={clean.made.url} alt="Clean picture" data-act="clean-preview" /><figcaption>{CLEAN_LOOKS[clean.look]}{clean.made.guided ? " · followed your outlines" : ""}{clean.made.fit && clean.made.fit.moved ? " · lined up" : ""}</figcaption></figure>
+                  <figure><img src={clean.made.url} alt="Clean picture" data-act="clean-preview" /><figcaption>{CLEAN_LOOKS[clean.look]}{clean.made.guided ? " · followed your outlines" : ""}{clean.made.removedWater ? " · took out a pool the AI made up" : ""}{clean.made.fit && clean.made.fit.moved ? " · lined up" : ""}</figcaption></figure>
                 </div>
                 <div className="dz-spot-nav">
                   <button className="ghost-sm" onClick={cancelClean} data-act="clean-cancel">Cancel</button>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Bell, CheckCircle2, XCircle, X, MessageSquareWarning } from "lucide-react";
 import { useAccount } from "@/components/AppShell";
 import { loadAlerts, markAlertsRead } from "@/lib/signing";
+import { ALERTS_EVENT } from "@/components/AlertsBell";
 
 const ago = (iso) => {
   const m = Math.round((Date.now() - new Date(iso)) / 60000);
@@ -18,14 +19,17 @@ export default function AlertsCard() {
   const [rows, setRows] = useState([]);
   useEffect(() => {
     if (!account || account.mode !== "cloud") return;
-    loadAlerts().then((r) => setRows(r.rows));
+    const load = () => loadAlerts().then((r) => setRows(r.rows));
+    load();
+    window.addEventListener(ALERTS_EVENT, load); // read from the bell → gone here too
+    return () => window.removeEventListener(ALERTS_EVENT, load);
   }, [account]);
   if (!rows.length) return null;
-  const open = async (a) => { await markAlertsRead([a.id]); router.push(a.link || "/quotes"); };
+  const open = async (a) => { await markAlertsRead([a.id]); window.dispatchEvent(new Event(ALERTS_EVENT)); router.push(a.link || "/quotes"); };
   return (
     <section className="panel al" data-tour="alerts">
       <div className="sec-head"><h2 className="card-label"><Bell size={15} style={{ verticalAlign: -2, marginRight: 4 }} />New for you</h2>
-        <button className="qb-mini" onClick={async () => { await markAlertsRead(rows.map((r) => r.id)); setRows([]); }}><X size={13} /> Clear</button></div>
+        <button className="qb-mini" onClick={async () => { await markAlertsRead(rows.map((r) => r.id)); setRows([]); window.dispatchEvent(new Event(ALERTS_EVENT)); }}><X size={13} /> Clear</button></div>
       <ul className="al-list">
         {rows.map((a) => (
           <li key={a.id}>

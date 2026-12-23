@@ -6,6 +6,17 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import webpush from "npm:web-push@3.6.7";
 
+// the server key: new-style secret key if the project has one, otherwise the old service role key
+// (this project's old service role key is retired, so the new one must come first, as in passkey)
+function adminKey(): string {
+  try {
+    const keys = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") || "{}");
+    const first = Object.values(keys)[0];
+    if (typeof first === "string" && first) return first;
+  } catch { /* not set */ }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+}
+
 const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
 
 // minutes since midnight where that person is
@@ -27,7 +38,7 @@ function isQuiet(prefs: Record<string, any>, tz: string, topic: string) {
 }
 
 Deno.serve(async (req) => {
-  const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const admin = createClient(Deno.env.get("SUPABASE_URL")!, adminKey(), { auth: { persistSession: false } });
   const { data: srv } = await admin.from("push_server").select("*").eq("id", 1).maybeSingle();
   if (!srv || !srv.send_secret || req.headers.get("x-push-secret") !== srv.send_secret) return json({ error: "Not allowed" }, 401);
   if (!srv.public_key || !srv.private_key) return json({ skipped: "no keys" });

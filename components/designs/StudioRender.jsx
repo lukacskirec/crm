@@ -2,12 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, ChevronsLeftRight } from "lucide-react";
+import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, ChevronsLeftRight, Minus, Plus, ListChecks } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { renderAspect, renderUrls } from "@/lib/designs";
 import { loadImage } from "@/lib/designSheet";
 import { setupMsg } from "@/lib/dbUpdates";
-import { STUDIOS, TIMES, VARIANTS, studioPrompt } from "@/lib/studios";
+import { STUDIOS, TIMES, VARIANTS, studioPrompt, studioCounts } from "@/lib/studios";
 import { studioGuide } from "@/lib/studioDraw";
 
 const MAX_SIDE = 1600;
@@ -38,6 +38,7 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
   const [viewing, setViewing] = useState(null); // a render row
   const [chosen, setChosen] = useState(design.chosen_render_id || null);
   const [secs, setSecs] = useState(0);
+  const [checking, setChecking] = useState(false); // "Check before the AI starts"
   const tick = useRef(null);
   const busy = Object.values(slots).some((s) => s && s.busy);
   const left = status ? Math.max(0, (status.limit || 30) - (status.used || 0)) : null;
@@ -144,11 +145,15 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
         </label>
 
         <div className="st-go">
-          <button className="primary-sm" onClick={() => make()} disabled={busy || !status || status.configured === false || left === 0} data-act="st-make">
+          <button className="primary-sm" onClick={() => { setErr(""); if (!(data.shapes || []).length) { setErr("Draw something on the photo first: pick a tool under the picture."); return; } setChecking(true); }} disabled={busy || checking || !status || status.configured === false || left === 0} data-act="st-make">
             {busy ? <Loader2 size={15} className="spin" /> : inBatch.length ? <RotateCcw size={15} /> : <Sparkles size={15} />} {inBatch.length ? "Try again (3 new)" : "Make 3 options"}
           </button>
           <span className="muted small" data-act="st-uses">{!status ? "Checking…" : status.configured === false ? (status.unreachable ? "Can't reach the AI right now." : "AI render isn't set up yet.") : `Uses 3 AI renders · ${left} left today`}</span>
         </div>
+        {checking && (
+          <CountCheck design={design} kind={kind} onData={onData} onBack={() => setChecking(false)}
+            onGo={() => { setChecking(false); make(); }} />
+        )}
         {busy && <p className="muted small st-progress" data-act="st-progress"><Loader2 size={14} className="spin" /> The AI is building your plan… {secs}s (usually 20–60s)</p>}
         {err && <p className="auth-msg" data-act="st-err">{err}</p>}
 
@@ -199,6 +204,44 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
       )}
     </div>,
     document.body,
+  );
+}
+
+// Before the AI starts: what's on the plan, how many of each. Counts can go up (never below what's drawn);
+// everything at 0 is sent as "none, do not add any".
+function CountCheck({ design, kind, onData, onBack, onGo }) {
+  const rows = studioCounts(design);
+  const on = rows.filter((r) => r.want > 0);
+  const off = rows.filter((r) => r.want === 0);
+  const set = (key, n) => onData((d) => ({ ...d, counts: { ...(d.counts || {}), [key]: n } }));
+  const box = useRef(null);
+  useEffect(() => { if (box.current && box.current.scrollIntoView) box.current.scrollIntoView({ block: "start", behavior: "smooth" }); }, []);
+  const row = (r) => (
+    <li key={r.key} className="cc-row" data-act={`cc-${r.key}`}>
+      <span className="grow"><b>{r.label}</b>{r.drawn ? <small className="muted"> {r.drawn} drawn{r.want > r.drawn ? `, +${r.want - r.drawn} more` : ""}</small> : r.want ? <small className="muted"> not drawn, the AI places them</small> : null}</span>
+      <button className="cc-step" onClick={() => set(r.key, r.want - 1)} disabled={r.want <= r.drawn} aria-label={`Fewer ${r.label}`} data-act="cc-minus"><Minus size={15} /></button>
+      <em className="cc-n" data-act="cc-n">{r.want}</em>
+      <button className="cc-step" onClick={() => set(r.key, r.want + 1)} aria-label={`More ${r.label}`} data-act="cc-plus"><Plus size={15} /></button>
+    </li>
+  );
+  return (
+    <div className="cc panel" data-act="count-check" ref={box}>
+      <h3><ListChecks size={17} /> Check before the AI starts</h3>
+      <p className="muted small">The AI builds exactly these, and nothing else. Tap + if you want more than you drew.</p>
+      <ul className="cc-list">{on.map(row)}</ul>
+      {off.length > 0 && (
+        <>
+          <p className="muted small cc-none-h">Not on the plan: the AI won&rsquo;t add any of these</p>
+          <div className="cc-none" data-act="cc-none">
+            {off.map((r) => <button key={r.key} onClick={() => set(r.key, 1)} data-act={`cc-add-${r.key}`}><Plus size={13} /> {r.label}</button>)}
+          </div>
+        </>
+      )}
+      <div className="cc-go">
+        <button className="ghost-sm" onClick={onBack} data-act="cc-back">Back</button>
+        <button className="primary-sm" onClick={onGo} data-act="cc-go"><Sparkles size={15} /> Looks right · make 3 options</button>
+      </div>
+    </div>
   );
 }
 

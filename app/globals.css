@@ -3502,7 +3502,7 @@ a.abtn, a.abtn:visited { color: #fff; text-decoration: none; }
   background: linear-gradient(135deg, #3b82f6, #6366f1); box-shadow: 0 8px 20px rgba(99,102,241,.35); }
 
 /* Territories */
-.terr-draw { position: fixed; z-index: 30; left: 50%; top: calc(var(--top) + 74px); transform: translateX(-50%); width: min(560px, calc(100vw - 20px));
+.terr-draw { position: fixed; z-index: 30; left: 50%; top: calc(var(--top) + 88px); transform: translateX(-50%); width: min(560px, calc(100vw - 20px));
   display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 14px; border-radius: 18px; border: 1px solid rgba(250,204,21,.45); animation: ptipIn .4s both; }
 .terr-draw > svg { color: #facc15; flex: none; }
 .terr-draw span { flex: 1; font-size: 14px; font-weight: 600; }
@@ -5611,7 +5611,7 @@ html[data-themed] .ds-tile { background-color: var(--card-tint); backdrop-filter
 .st-ba-tag.l { left: 8px; } .st-ba-tag.r { right: 8px; }
 .st-ba-range { width: min(100%, 420px); margin-top: 10px; accent-color: #fff; }
 .st-ba .sv-body { display: flex; flex-direction: column; align-items: center; }
-.st-groups { gap: 4px; }
+.st-groups { gap: 6px; }
 .st-groups .st-gtab { height: 32px; padding: 0 12px; border-radius: 16px; font-size: 13px; background: transparent; border: 1px solid transparent; color: var(--muted); }
 .st-groups .st-gtab.on { background: rgba(255,255,255,.1); border-color: var(--line); color: var(--ink); }
 .st-groups .st-gtab.has:not(.on)::after { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--blue); margin-left: 2px; }
@@ -5737,4 +5737,46 @@ html[data-themed] .st-props { background: #0f172a; backdrop-filter: none; -webki
   /* photo + card must fit between the bell and the tab bar */
   .st-wrap.card-open .st-stage { height: calc((100dvh - var(--top, 0px) - 58px - var(--tabbar-h) - var(--bottom, 0px) - 24px) * 0.5); }
   .st-wrap.card-open .st-props { max-height: calc((100dvh - var(--top, 0px) - 58px - var(--tabbar-h) - var(--bottom, 0px) - 24px) * 0.5); }
+}
+
+/* ---------- drawing studio: photo box the photo's shape, controls in a bar above it, nothing on top of the drawing ---------- */
+.ps-studio .st-stage { height: auto; aspect-ratio: var(--ar, 4 / 3); max-height: min(70dvh, 720px); min-height: 220px; }
+.st-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 8px; }
+.st-bar-l, .st-bar-r { display: flex; align-items: center; gap: 6px; }
+.st-bar button { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff;
+  background: rgba(11,18,32,.75); border: 1px solid var(--line); }
+html[data-themed] .st-bar button { background-color: var(--card-tint); backdrop-filter: blur(var(--card-blur, 6px)); -webkit-backdrop-filter: blur(var(--card-blur, 6px)); }
+.st-bar button:disabled { opacity: .4; }
+.st-bar .dz-counts-btn { width: auto; padding: 0 12px; display: inline-flex; gap: 6px; font-weight: 700; font-size: 14px; }
+.st-tip { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; padding: 8px 8px 8px 12px; border-radius: 14px; font-size: 13.5px; font-weight: 600;
+  background: rgba(59,130,246,.16); border: 1px solid rgba(59,130,246,.5); color: var(--ink); }
+.st-tip span { flex: 1; }
+.st-drawbar { position: static; margin-top: 8px; }
+.st-overlap { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-top: 8px; padding: 10px 10px 10px 14px; border-radius: 14px; font-size: 14px; font-weight: 600;
+  background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.55); color: var(--ink); }
+.st-overlap span { flex: 1 1 200px; }
+.st-overlap-btns { display: flex; gap: 6px; margin-left: auto; }
+.st-col { min-width: 0; }
+@media (min-width: 900px) {
+  /* desktop: a wider page, and the item card sits beside the photo, never on it */
+  .shell .ps-studio { max-width: 1000px; }
+  /* the top bar keeps clear of "Who's working" and the bell (fixed top right), and the page scrolls under it */
+  .shell .ps-studio .dz-top { position: sticky; top: 0; z-index: 25; margin: 0 -16px 6px; min-height: 60px;
+    padding: 10px clamp(16px, calc(var(--side-w) / 2 + 800px - 50vw), 320px) 10px 16px; background: rgba(9, 13, 26, .9); border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
+  .st-wrap.card-open { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 10px; align-items: start; }
+  .st-wrap.card-open .st-props { position: sticky; top: 12px; right: auto; bottom: auto; width: auto; max-height: min(70dvh, 720px); }
+}
+@media (max-width: 899px) {
+  /* the studio's top bar: the ☰ menu and the bell sit in it, and the page scrolls under it, never under them */
+  .shell .ps-studio .dz-top { position: sticky; top: 0; z-index: 25; margin: calc(-1 * (var(--top) + 8px)) -16px 6px; min-height: calc(var(--top) + 80px);
+    padding: calc(var(--top) + 32px) 62px 8px 70px; background: rgba(9, 13, 26, .9); border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
+  .ps-studio .st-bar { scroll-margin-top: calc(var(--top) + 88px); }
+  .ps-studio .st-stage { max-height: calc(100dvh - var(--top) - 88px - 48px - var(--tabbar-h) - var(--bottom) - 20px); }
+  /* photo + card share the room between the bar and the tab bar */
+  .ps-studio .st-wrap.card-open .st-stage { scroll-margin-top: 0; height: calc((100dvh - var(--top) - 88px - 48px - var(--tabbar-h) - var(--bottom) - 24px) * 0.5); min-height: 180px; aspect-ratio: auto; max-height: none; }
+  .ps-studio .st-wrap.card-open .st-props { max-height: calc((100dvh - var(--top) - 88px - 48px - var(--tabbar-h) - var(--bottom) - 24px) * 0.5); }
+  /* the tool rows always clear the tab bar */
+  .ps-studio .st-tools { scroll-margin-bottom: calc(var(--tabbar-h) + var(--bottom) + 10px); }
 }

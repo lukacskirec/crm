@@ -8,11 +8,22 @@ import {
 import { saveDesign, baseImageUrl, uid } from "@/lib/designs";
 import { STUDIOS, PEN, toolOf, toolFor, shapeText, shapeKind, isStepSet, withLines, joinsSet, addStepLine, removeStepLine } from "@/lib/studios";
 import { labelAt } from "@/lib/studioDraw";
+import { overlaps, trimArea } from "@/lib/studioGeo";
 import StudioSvg from "@/components/designs/StudioSvg";
 import StudioRender from "@/components/designs/StudioRender";
 import { STUDIO_ICON } from "@/components/DesignsSection";
 
 const TAP = 8; // px a finger can move and still be a tap
+const TIP_KEY = "crewly-st-tip-2f";
+// the thing that scrolls the page (the window on this app, but look for a scrolling parent first)
+function scrollerOf(el) {
+  for (let n = el && el.parentElement; n && n !== document.body; n = n.parentElement) {
+    const o = getComputedStyle(n).overflowY;
+    if ((o === "auto" || o === "scroll") && n.scrollHeight > n.clientHeight + 1) return n;
+  }
+  return document.scrollingElement || document.documentElement;
+}
+const short = (label) => String(label).split(" / ")[0].toLowerCase();
 const distSeg = (p, a, b) => {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const l = dx * dx + dy * dy;
@@ -44,6 +55,10 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   const [aiOpen, setAiOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [group, setGroup] = useState(0); // which tool group shows under the picture
+  const [tip, setTip] = useState(false); // the one-time "two fingers" tip on touch screens
+  const [overNote, setOverNote] = useState(null); // { under, over, other, gone } after an area is drawn over another
+  const [checkId, setCheckId] = useState(null); // an area just drawn or moved: check it for overlaps
+  const fling = useRef(0);
   const [, bump] = useState(0);
   const stage = useRef(null);
   const pointers = useRef(new Map());
@@ -59,6 +74,51 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   const sel = shapes.find((x) => x.id === selId) || null;
 
   useEffect(() => { baseImageUrl(initial.base).then(setImgUrl); }, [initial.base]);
+  useEffect(() => {
+    try { if (window.matchMedia("(pointer: coarse)").matches && !localStorage.getItem(TIP_KEY)) setTip(true); } catch {}
+  }, []);
+  const tipDone = () => { setTip(false); try { localStorage.setItem(TIP_KEY, "1"); } catch {} };
+
+  // the photo box changes size (card opens, screen turns): keep the same spot in the middle
+  useEffect(() => {
+    if (!stage.current || typeof ResizeObserver === "undefined") return;
+    let last = null;
+    const ro = new ResizeObserver(([e]) => {
+      const { width, height } = e.contentRect;
+      if (last && (last.w !== width || last.h !== height)) {
+        const dw = width - last.w, dh = height - last.h;
+        setView((v) => ({ ...v, tx: v.tx + dw / 2, ty: v.ty + dh / 2 }));
+      }
+      last = { w: width, h: height };
+    });
+    ro.observe(stage.current);
+    return () => ro.disconnect();
+  }, []);
+
+  // an area was just drawn or moved: if it overlaps another area, say which one wins and offer to trim
+  useEffect(() => {
+    if (!checkId) return;
+    setCheckId(null);
+    const me = shapes.find((x) => x.id === checkId);
+    const plainArea = (x) => x && !isStepSet(x) && shapeKind(kind, x) === "area" && !toolFor(kind, x).outline && (x.pts || []).length >= 3;
+    if (!plainArea(me)) return;
+    const hit = overlaps(design).map((o) => ({ under: shapes[o.under], over: shapes[o.over] }))
+      .find((o) => (o.under.id === me.id || o.over.id === me.id) && plainArea(o.under) && plainArea(o.over));
+    if (!hit) { setOverNote(null); return; }
+    const left = trimArea(hit.under.pts, hit.over.pts, design.base);
+    setOverNote({ under: hit.under.id, over: hit.over.id, other: hit.under.id === me.id ? hit.over.id : hit.under.id, gone: !left });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkId, data]);
+  const overUnder = overNote && shapes.find((x) => x.id === overNote.under);
+  const overOver = overNote && shapes.find((x) => x.id === overNote.over);
+  const overOther = overNote && shapes.find((x) => x.id === overNote.other);
+  function trimOverlap() {
+    if (!overUnder || !overOver) { setOverNote(null); return; }
+    const left = trimArea(overUnder.pts, overOver.pts, design.base);
+    if (left) change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === overUnder.id ? { ...x, pts: left } : x)) }));
+    else { change((d) => ({ ...d, shapes: d.shapes.filter((x) => x.id !== overUnder.id) })); if (selId === overUnder.id) setSelId(null); }
+    setOverNote(null);
+  }
 
   const fit = useCallback(() => {
     if (!stage.current) return;
@@ -148,7 +208,7 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     if (!draft) return;
     const t = toolOf(kind, draft.tool);
     const need = t.shape === "area" ? 3 : 2;
-    if (draft.pts.length >= need) addShape(newShape(draft.tool, draft.pts));
+    if (draft.pts.length >= need) { const sh = newShape(draft.tool, draft.pts); addShape(sh); if (t.shape === "area") setCheckId(sh.id); }
     setDraft(null);
   };
   const cur = tool === "pen" ? PEN : toolOf(kind, tool);
@@ -160,17 +220,27 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   }
 
   // ---------- pointer: one finger draws / taps / drags; two fingers zoom and pan ----------
+  // iPhone: one finger sliding on the photo scrolls the page (the photo stays put); two fingers move and zoom it.
+  // One finger still does the tool's job: taps place and draw, Pen draws, and Select drags when it starts on an item.
+  // A mouse drag still moves the photo.
   function onPointerDown(e) {
     if (e.target.closest(".dz-overlay-ui")) return;
+    cancelAnimationFrame(fling.current);
+    if (e.isPrimary) { pointers.current.clear(); gesture.current = null; } // a new touch: forget any finger whose lift was missed
     stage.current.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, [e.clientX, e.clientY]);
     if (pointers.current.size === 2) {
+      // a second finger: stop whatever the first one started and move / zoom the photo instead
+      const g0 = gesture.current;
+      if (g0 && g0.type === "pen") setDraft(null);
+      if (g0 && g0.saved && (g0.type === "move" || g0.type === "vertex" || g0.type === "edge")) undo();
+      if (tip) tipDone();
       const [a, b] = [...pointers.current.values()];
       gesture.current = { type: "pinch", d: Math.hypot(a[0] - b[0], a[1] - b[1]), m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] };
       return;
     }
     const p = toWorld(e.clientX, e.clientY);
-    const g = { type: "tap", start: [e.clientX, e.clientY], last: [e.clientX, e.clientY], p, moved: false };
+    const g = { type: "tap", start: [e.clientX, e.clientY], last: [e.clientX, e.clientY], p, moved: false, touch: e.pointerType !== "mouse", t: performance.now(), vy: 0 };
     if (canWrite && tool === "pen") { g.type = "pen"; g.pts = [p]; setDraft({ tool: "pen", pts: [p] }); }
     else if (canWrite && tool === "select") {
       // drag a corner of the selected shape, or the whole shape
@@ -203,10 +273,12 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
       const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
       const r = stage.current.getBoundingClientRect();
+      // work the change out now: the view updates later, after g has moved on
+      const f = g.d ? d / g.d : 1, mx = m[0] - g.m[0], my = m[1] - g.m[1];
+      const cx = m[0] - r.left, cy = m[1] - r.top;
       setView((v) => {
-        const s = Math.min(Math.max(v.s * (d / g.d), 0.05), 12), k = s / v.s;
-        const cx = m[0] - r.left, cy = m[1] - r.top;
-        return { s, tx: cx - (cx - v.tx) * k + (m[0] - g.m[0]), ty: cy - (cy - v.ty) * k + (m[1] - g.m[1]) };
+        const s = Math.min(Math.max(v.s * f, 0.05), 12), k = s / v.s;
+        return { s, tx: cx - (cx - v.tx) * k + mx, ty: cy - (cy - v.ty) * k + my };
       });
       g.d = d; g.m = m;
       return;
@@ -231,7 +303,24 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
         const pts = g.type === "move" ? g.from.map((q) => [q[0] + ox, q[1] + oy]) : g.from.map((q, i) => (i === g.vi ? [q[0] + ox, q[1] + oy] : q));
         change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === g.id ? { ...x, pts } : x)) }), false);
       }
-    } else if (g.moved) setView((v) => ({ ...v, tx: v.tx + dx, ty: v.ty + dy })); // pan
+    } else if (g.moved && g.touch) {
+      // one finger: scroll the page, not the photo
+      const now = performance.now(), dt = Math.max(1, now - g.t);
+      g.vy = 0.8 * (dy / dt) + 0.2 * g.vy; g.t = now;
+      scrollerOf(stage.current).scrollBy(0, -dy);
+    } else if (g.moved) setView((v) => ({ ...v, tx: v.tx + dx, ty: v.ty + dy })); // mouse: pan
+  }
+  // let the page keep gliding a little after a quick swipe, like normal scrolling
+  function glide(vy) {
+    const el = scrollerOf(stage.current);
+    let v = vy * 16, last = performance.now();
+    const step = (now) => {
+      const k = Math.min(3, (now - last) / 16); last = now;
+      el.scrollBy(0, -v * k);
+      v *= Math.pow(0.94, k);
+      if (Math.abs(v) > 0.4) fling.current = requestAnimationFrame(step);
+    };
+    if (Math.abs(v) > 2) fling.current = requestAnimationFrame(step);
   }
   function onPointerUp(e) {
     pointers.current.delete(e.pointerId);
@@ -239,6 +328,8 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     if (!g) return;
     if (g.type === "pinch") { if (pointers.current.size === 0) gesture.current = null; return; }
     gesture.current = null;
+    if (g.type === "tap" && g.touch && g.moved) { if (performance.now() - g.t < 80) glide(g.vy); return; }
+    if ((g.type === "move" || g.type === "vertex") && g.saved) setCheckId(g.id);
     if (g.type === "pen") {
       if (g.pts.length >= 2) addShape(newShape("pen", g.pts));
       setDraft(null);
@@ -271,6 +362,7 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   }
 
   const cardRef = useRef(null);
+  const barRef = useRef(null);
   // the tap that opens the card (finger down on the photo) must not also press a button that appears under it:
   // a click in the card only counts when the finger went down on the card
   const cardDown = useRef(false);
@@ -290,7 +382,7 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       const it = shapes.find((x) => x.id === selId);
       if (!it || !stage.current) return;
       // photo at the top, and the whole card (Done included) above the tab bar
-      stage.current.scrollIntoView({ block: "start" });
+      (barRef.current || stage.current).scrollIntoView({ block: "start" });
       if (cardRef.current) cardRef.current.scrollIntoView({ block: "nearest" });
       const r = stage.current.getBoundingClientRect();
       const [lx, ly] = labelAt(it, kind);
@@ -335,36 +427,52 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       )}
       {msg && <p className="auth-msg">{msg}</p>}
 
-      <div className={`st-wrap${sel && canWrite && !drawing ? " card-open" : ""}`}>
-      <div className="dz-stage st-stage" ref={stage} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
-        onWheel={onWheel} data-mode={tool === "select" ? "move" : tool} data-act="st-stage">
-        <div className="dz-world" style={{ width: design.base.w, height: design.base.h, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` }}>
-          {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} /> : <div className="dz-noimg" />}
-          <StudioSvg data={data} base={design.base} kind={kind} labels selected={selId} draft={draft} unit={Math.min(2.4 / view.s, Math.max(design.base.w, design.base.h) / 300)} className="dz-svg" />
-        </div>
-        <div className="dz-zoom dz-overlay-ui">
-          <button onClick={() => zoomCenter(1.3)} aria-label="Zoom in"><Plus size={18} /></button>
-          <button onClick={() => zoomCenter(1 / 1.3)} aria-label="Zoom out"><Minus size={18} /></button>
-          <button onClick={fit} aria-label="Fit to screen"><Maximize size={16} /></button>
-        </div>
+      <div className="st-bar" ref={barRef} data-act="st-bar">
         {canWrite && (
-          <div className="dz-actions dz-overlay-ui">
+          <div className="st-bar-l">
             <button onClick={undo} disabled={!past.current.length && !(draft && draft.pts.length)} aria-label="Undo" data-act="st-undo"><Undo2 size={18} /></button>
             <button onClick={redo} disabled={!future.current.length} aria-label="Redo" data-act="st-redo"><Redo2 size={18} /></button>
             <button className="dz-counts-btn" onClick={() => setListOpen(true)} data-act="st-items"><ListChecks size={17} /> {shapes.length} {shapes.length === 1 ? "item" : "items"}</button>
           </div>
         )}
+        <div className="st-bar-r">
+          <button onClick={() => zoomCenter(1 / 1.3)} aria-label="Zoom out" data-act="st-zoom-out"><Minus size={18} /></button>
+          <button onClick={() => zoomCenter(1.3)} aria-label="Zoom in" data-act="st-zoom-in"><Plus size={18} /></button>
+          <button onClick={fit} aria-label="Fit to screen" data-act="st-fit"><Maximize size={16} /></button>
+        </div>
+      </div>
+
+      <div className={`st-wrap${sel && canWrite && !drawing ? " card-open" : ""}`}>
+      <div className="st-col">
+      <div className="dz-stage st-stage" ref={stage} style={{ "--ar": `${design.base.w} / ${design.base.h}` }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+        onWheel={onWheel} data-mode={tool === "select" ? "move" : tool} data-act="st-stage">
+        <div className="dz-world" style={{ width: design.base.w, height: design.base.h, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` }}>
+          {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} /> : <div className="dz-noimg" />}
+          <StudioSvg data={data} base={design.base} kind={kind} labels selected={selId} draft={draft} unit={Math.min(2.4 / view.s, Math.max(design.base.w, design.base.h) / 300)} className="dz-svg" />
+        </div>
+      </div>
         {stepping && (
-          <div className="dz-pipe-bar dz-overlay-ui" data-act="st-draw-bar">
+          <div className="dz-pipe-bar st-drawbar" data-act="st-draw-bar">
             <span>{cur.label}: now tap the other end of this step</span>
             <button className="ghost-sm" onClick={() => setDraft(null)} data-act="st-draw-cancel">Cancel</button>
           </div>
         )}
         {drawing && !stepping && (
-          <div className="dz-pipe-bar dz-overlay-ui" data-act="st-draw-bar">
+          <div className="dz-pipe-bar st-drawbar" data-act="st-draw-bar">
             <span>{draft.pts.length < need ? `${cur.label}: tap ${need - draft.pts.length} more ${need - draft.pts.length === 1 ? "point" : "points"}` : cur.shape === "area" ? "Tap the first corner or Done to close it" : "Keep tapping, or Done"}</span>
             <button className="ghost-sm" onClick={() => setDraft(null)} data-act="st-draw-cancel">Cancel</button>
             <button className="primary-sm" onClick={finishDraft} disabled={draft.pts.length < need} data-act="st-draw-done"><Check size={15} /> Done</button>
+          </div>
+        )}
+        {overNote && overUnder && overOver && overOther && !drawing && (
+          <div className="st-overlap" data-act="st-overlap" role="status">
+            <span>{overNote.gone
+              ? `The ${short(toolFor(kind, overUnder).label)} is completely under the ${short(toolFor(kind, overOver).label)}. Remove the ${short(toolFor(kind, overUnder).label)}?`
+              : `Overlaps the ${short(toolFor(kind, overOther).label)} — the ${short(toolFor(kind, overOver).label)} will win there. Trim the ${short(toolFor(kind, overUnder).label)}?`}</span>
+            <div className="st-overlap-btns">
+              <button className="ghost-sm" onClick={() => setOverNote(null)} data-act="st-overlap-keep">Keep</button>
+              <button className="primary-sm" onClick={trimOverlap} data-act="st-overlap-trim">{overNote.gone ? "Remove" : "Trim"}</button>
+            </div>
           </div>
         )}
       </div>
@@ -408,6 +516,12 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       )}
       </div>
 
+      {tip && (
+        <div className="st-tip" data-act="st-tip">
+          <span>Two fingers to move or zoom the photo. One finger scrolls the page.</span>
+          <button className="ghost-sm" onClick={tipDone} data-act="st-tip-ok">Got it</button>
+        </div>
+      )}
       {canWrite && (
         <div className="dz-tools st-tools">
           {hint && <p className="muted small dz-hint" data-act="st-hint">{hint}</p>}

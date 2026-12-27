@@ -5836,3 +5836,74 @@ html[data-themed] .rc { background: #070b16; }
 .st-chosen-row em { font-style: normal; }
 .st-ba-btns .ghost-sm { white-space: nowrap; }
 @media (min-width: 900px) { body:has(.side) .rc { padding-left: var(--side-w); } body:has(.side) .rc-top { margin-left: 0; } }
+
+/* ---------- every page on a phone: one solid top bar ----------
+   The page's header row (back, title, main action) becomes a solid bar at the top with room for the ☰ (left),
+   the bell (right) and the "who's working" pull handle (top). The page scrolls under it, never under the buttons. */
+@media (max-width: 899px) {
+  .shell :is(.page, .dash) > :is(.page-top, .dash-top), .shell .page.ib > .ib-listcol > .ib-top {
+    flex-wrap: wrap; row-gap: 8px; column-gap: 8px;
+    position: sticky; top: 0; z-index: 25; margin: calc(-1 * (var(--top) + 8px)) -16px 10px;
+    min-height: calc(var(--top) + 84px); padding: calc(var(--top) + 32px) 62px 8px 70px;
+    background: rgba(9, 13, 26, .94); border-bottom: 1px solid var(--line);
+    backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
+  .shell .dash > .dash-top { margin-top: calc(-1 * (var(--top) + 18px)); }
+  .shell :is(.page, .dash) > .page-top h1 { font-size: 21px; line-height: 1.2; }
+  .shell :is(.page, .dash) > .dash-top h1 { font-size: 22px; }
+  .shell :is(.page, .dash) > .dash-top { align-items: center; }
+  /* quote: the client's name gets 2 lines before it's cut, and "Save Quote" shortens to "Save" */
+  .qb-top-title h1 { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 19px; line-height: 1.2; }
+  .qb-top-save { height: 40px; }
+}
+.qb-save-short { display: none; }
+@media (max-width: 480px) { .qb-save-full { display: none; } .qb-save-short { display: inline; } }
+/* the quote's bottom bar: solid, above the tab bar; the follow-ups switch gets its own line; buttons never wrap */
+.qbar { flex-wrap: wrap; align-items: center; background: rgba(9, 13, 26, .96); border-top: 1px solid var(--line);
+  backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); }
+.qbar .ghost, .qbar .abtn { height: 44px; min-height: 44px; white-space: nowrap; }
+.qbar .ghost { padding: 0 18px; }
+.qbar .abtn { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.qbar .fu-toggle { order: -1; flex: 1 1 100%; margin: 0; font-size: 14px; }
+@media (max-width: 899px) { .shell .qedit { padding-bottom: calc(var(--tabbar-h) + var(--bottom) + 150px); } }
+/* spacing between buttons in a row: at least 6-8 px */
+.segx { gap: 6px; }
+.seg { gap: 6px; }
+.crow-btns { gap: 8px; }
+.cal-nav { gap: 8px; }
+.qb-cols { gap: 6px; }
+.qb-cols button, .tt-btn { font-size: 13px; }
+.tt.compact .tt-btn { font-size: 13px; }
+.tag-add { font-size: 13px; height: 26px; }
+.tour-card { gap: 12px; padding-right: 48px; }
+.gs { padding-right: 52px; }
+.pl.page { max-width: 1100px; }
+@media (max-width: 899px) {
+}
+.ds-more { margin-left: 6px; }
+
+/* ---------- desktop: a solid strip behind "Who's working" and the bell, so the page scrolls under it ---------- */
+@media (min-width: 900px) {
+  .shell:not(:has(.ps-studio)) .desk-strip { display: block; position: fixed; z-index: 34; top: 0; left: var(--side-w); right: 0; height: 60px;
+    background: rgba(9, 13, 26, .94); border-bottom: 1px solid var(--line); backdrop-filter: blur(18px) saturate(150%); -webkit-backdrop-filter: blur(18px) saturate(150%); pointer-events: none; }
+  .shell:not(:has(.ps-studio)) :is(.page, .dash) { padding-top: 72px; }
+  .shell .qb-top { top: 60px; }
+}
+.chead-tags { margin-top: 6px; gap: 6px; }
+.fs-seg { gap: 6px; }
+.fs-seg button { font-size: 13px; padding: 4px 10px; }
+.fs-views { gap: 6px; }
+.desk-strip { display: none; }
+/* headers: a title never squeezes under its buttons; the buttons drop to the next line instead */
+@media (max-width: 899px) {
+  .shell :is(.page, .dash) > :is(.page-top, .dash-top) h1 { flex-shrink: 0; max-width: 100%; }
+  .shell :is(.page, .dash) > :is(.page-top, .dash-top) > .grow { flex: 1 1 120px; min-width: 120px; }
+  .shell :is(.page, .dash) > :is(.page-top, .dash-top) > h1.grow { flex: 1 0 auto; }
+}
+.qbar .abtn { width: auto; }
+@media (max-width: 480px) { .qb-top-save { width: 44px; padding: 0; justify-content: center; } .qb-save-short { display: none; } }
+.dash-cell:has(.dash-min) .lm-top { right: 40px; }
+/* the top bar's first row leaves room for ☰; rows that wrap below it use the full width */
+@media (max-width: 899px) {
+  .shell :is(.page, .dash) > :is(.page-top, .dash-top), .shell .page.ib > .ib-listcol > .ib-top { padding-left: 16px; }
+  .shell :is(.page, .dash) > :is(.page-top, .dash-top) > :first-child, .shell .page.ib > .ib-listcol > .ib-top > :first-child { margin-left: 54px; }
+}

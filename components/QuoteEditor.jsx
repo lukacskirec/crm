@@ -487,7 +487,7 @@ export default function QuoteEditor({ id }) {
           <span className="muted small">{isNew ? "New quote" : <span className="qpill" style={{ "--h": st.hue }}>{st.label}</span>}</span>
         </div>
         {canWriteWork(account) && cloud && !locked && (
-          <button className="primary-sm qb-top-save" onClick={saveAndLeave} disabled={busy}>{busy ? <Loader2 size={16} className="spin" /> : <Save size={16} />} Save Quote</button>
+          <button className="primary-sm qb-top-save" onClick={saveAndLeave} disabled={busy} aria-label="Save quote">{busy ? <Loader2 size={16} className="spin" /> : <Save size={16} />}<span className="qb-save-full"> Save Quote</span><span className="qb-save-short"> Save</span></button>
         )}
       </header>
 
@@ -656,7 +656,7 @@ export default function QuoteEditor({ id }) {
             </button>
           )}
           {q.status === "sent" && (
-            <button className="abtn" onClick={() => setShare(true)}><Send size={18} /> Share link again</button>
+            <button className="abtn" onClick={() => setShare(true)}><Send size={18} /> Share again</button>
           )}
           {q.status === "sent" && q.id && q.no_followup !== undefined && (
             <label className="toggle-row fu-toggle"><input type="checkbox" checked={!q.no_followup}

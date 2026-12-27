@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, ChevronsLeftRight, Minus, Plus, ListChecks, Pencil, ChevronLeft, ChevronRight } from "lucide-react";
+import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, ChevronsLeftRight, Minus, Plus, ListChecks, Pencil, ChevronLeft, ChevronRight, PenLine } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { renderAspect, renderUrls } from "@/lib/designs";
 import { loadImage } from "@/lib/designSheet";
 import { setupMsg } from "@/lib/dbUpdates";
+import { changesText } from "@/lib/studioChange";
 import { STUDIOS, TIMES, VARIANTS, studioPrompt, studioCounts, checkSig, checkSummary, isStepSet } from "@/lib/studios";
 import { studioGuide, studioMap } from "@/lib/studioDraw";
+import RenderChange from "@/components/designs/RenderChange";
 
 const MAX_SIDE = 1600;
 async function fnError(error) {
@@ -36,6 +38,7 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
   const [batch, setBatch] = useState(data.lastBatch || null);
   const [err, setErr] = useState("");
   const [viewing, setViewing] = useState(null); // a render row
+  const [changing, setChanging] = useState(null); // render id: "Change this render" is open on it
   const [chosen, setChosen] = useState(design.chosen_render_id || null);
   const [secs, setSecs] = useState(0);
   const [checking, setChecking] = useState(false); // "Check before the AI starts"
@@ -59,7 +62,7 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
   }, [design.id]);
 
   // the cards: the newest render of each option in this batch; everything else is an earlier render
-  const inBatch = (list || []).filter((r) => batch && meta[r.id] && meta[r.id].batch === batch);
+  const inBatch = (list || []).filter((r) => batch && meta[r.id] && meta[r.id].batch === batch && !meta[r.id].from);
   const byVariant = {};
   for (const r of inBatch) if (!byVariant[meta[r.id].variant]) byVariant[meta[r.id].variant] = r; // list is newest first
   const shownIds = new Set(Object.values(byVariant).map((r) => r.id));
@@ -124,7 +127,7 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
     if (viewing && viewing.id === r.id) setViewing(null);
   }
 
-  const label = (r) => { const m = meta[r.id]; const v = m && VARIANTS.find((x) => x.key === m.variant); return v ? v.label : "AI render"; };
+  const label = (r) => { const m = meta[r.id]; if (m && m.from) return "Changed render"; const v = m && VARIANTS.find((x) => x.key === m.variant); return v ? v.label : "AI render"; };
 
   return createPortal(
     <div className="dash-overlay st-overlay" onClick={() => !busy && onClose()}>
@@ -182,6 +185,7 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
                     {r && (chosen === r.id
                       ? <span className="dr-chosen" data-act="st-chosen"><Check size={14} /> Chosen</span>
                       : <button className="primary-sm" onClick={() => choose(r)} data-act="st-use"><Check size={14} /> Use this one</button>)}
+                    {r && chosen === r.id && <button className="ghost-sm" onClick={() => setChanging(r.id)} disabled={busy} data-act="st-change"><PenLine size={14} /> Change this render</button>}
                     <button className="ghost-sm" onClick={() => make([v])} disabled={busy || left === 0} data-act="st-again-one"><RotateCcw size={14} /> {r ? "Try again" : "Retry"}</button>
                     {r && <button className="icon-plain del" onClick={() => remove(r)} aria-label="Delete" data-act="st-del-render"><Trash2 size={16} /></button>}
                   </div>
@@ -191,6 +195,13 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
           </div>
         )}
 
+        {chosen && !shownIds.has(chosen) && (list || []).some((r) => r.id === chosen) && (
+          <div className="st-chosen-row" data-act="st-chosen-row">
+            {(() => { const r = list.find((x) => x.id === chosen); return urls[r.path] ? <img src={urls[r.path]} alt="" /> : null; })()}
+            <span><b>Your chosen render</b><br /><em className="muted small">{meta[chosen] && meta[chosen].from ? `Changed: ${changesText(meta[chosen].marks)}` : label(list.find((x) => x.id === chosen))}</em></span>
+            <button className="ghost-sm" onClick={() => setChanging(chosen)} disabled={busy} data-act="st-change"><PenLine size={14} /> Change this render</button>
+          </div>
+        )}
         {older.length > 0 && (
           <>
             <h3 className="eq-h">Earlier renders</h3>
@@ -209,7 +220,13 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
 
       {viewing && (
         <BeforeAfter before={imgUrl} after={urls[viewing.path]} title={label(viewing)} chosen={chosen === viewing.id}
-          onUse={() => choose(viewing)} onDelete={() => remove(viewing)} onClose={() => setViewing(null)} />
+          onUse={() => choose(viewing)} onDelete={() => remove(viewing)} onClose={() => setViewing(null)}
+          onChange={() => { setChanging(viewing.id); setViewing(null); }} />
+      )}
+      {changing && (
+        <RenderChange design={design} kind={kind} startId={changing} list={list} urls={urls} meta={meta} status={status} setStatus={setStatus} chosen={chosen}
+          onAdd={(r) => { setList((l) => [r, ...(l || [])]); setUrls((u) => ({ ...u, [r.path]: r.url })); }}
+          onData={onData} onChoose={choose} onClose={() => setChanging(null)} BeforeAfter={BeforeAfter} />
       )}
     </div>,
     document.body,
@@ -347,7 +364,7 @@ function DetailCard({ row, design, kind, onData }) {
 }
 
 // Full screen: drag the handle to compare the photo (left) with the AI render (right).
-function BeforeAfter({ before, after, title, chosen, onUse, onDelete, onClose }) {
+export function BeforeAfter({ before, after, title, chosen, onUse, onDelete, onClose, onChange }) {
   const [at, setAt] = useState(50);
   const box = useRef(null);
   const drag = (e) => {
@@ -369,7 +386,8 @@ function BeforeAfter({ before, after, title, chosen, onUse, onDelete, onClose })
       <div className="sv-nav st-ba-btns" onClick={(e) => e.stopPropagation()}>
         <span>{title}</span>
         {chosen ? <span className="dr-chosen"><Check size={14} /> Chosen</span> : <button className="primary-sm" onClick={onUse} data-act="st-ba-use"><Check size={14} /> Use this one</button>}
-        <button className="icon-plain del" onClick={onDelete} aria-label="Delete" data-act="st-ba-del"><Trash2 size={16} /></button>
+        {onChange && <button className="ghost-sm" onClick={onChange} data-act="st-ba-change"><PenLine size={14} /> Change this render</button>}
+        {onDelete && <button className="icon-plain del" onClick={onDelete} aria-label="Delete" data-act="st-ba-del"><Trash2 size={16} /></button>}
       </div>
     </div>
   );

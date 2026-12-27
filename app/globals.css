@@ -5780,3 +5780,8 @@ html[data-themed] .st-bar button { background-color: var(--card-tint); backdrop-
   /* the tool rows always clear the tab bar */
   .ps-studio .st-tools { scroll-margin-bottom: calc(var(--tabbar-h) + var(--bottom) + 10px); }
 }
+
+/* holding a finger down in the studio: no iPhone "save image" menu, no text highlight, no image lifting off */
+.ps-studio .dz-stage, .ps-studio .dz-stage *, .ps-studio .st-bar, .ps-studio .st-tools, .ps-studio .st-drawbar, .ps-studio .st-overlap {
+  -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.ps-studio .dz-stage img { -webkit-user-drag: none; pointer-events: none; }

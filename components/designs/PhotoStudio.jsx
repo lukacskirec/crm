@@ -322,6 +322,16 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     };
     if (Math.abs(v) > 2) fling.current = requestAnimationFrame(step);
   }
+  // the phone took the touch away (a long hold, a system gesture): stop, and don't count it as a tap
+  function onPointerCancel(e) {
+    pointers.current.delete(e.pointerId);
+    const g = gesture.current;
+    if (!g) return;
+    if (g.type === "pinch") { if (pointers.current.size === 0) gesture.current = null; return; }
+    gesture.current = null;
+    if (g.type === "pen") setDraft(null);
+    if ((g.type === "move" || g.type === "vertex") && g.saved) setCheckId(g.id);
+  }
   function onPointerUp(e) {
     pointers.current.delete(e.pointerId);
     const g = gesture.current;
@@ -444,7 +454,7 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
 
       <div className={`st-wrap${sel && canWrite && !drawing ? " card-open" : ""}`}>
       <div className="st-col">
-      <div className="dz-stage st-stage" ref={stage} style={{ "--ar": `${design.base.w} / ${design.base.h}` }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
+      <div className="dz-stage st-stage" ref={stage} onContextMenu={(e) => e.preventDefault()} style={{ "--ar": `${design.base.w} / ${design.base.h}` }} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
         onWheel={onWheel} data-mode={tool === "select" ? "move" : tool} data-act="st-stage">
         <div className="dz-world" style={{ width: design.base.w, height: design.base.h, transform: `translate(${view.tx}px, ${view.ty}px) scale(${view.s})` }}>
           {imgUrl ? <img src={imgUrl} alt="" draggable={false} width={design.base.w} height={design.base.h} /> : <div className="dz-noimg" />}

@@ -101,7 +101,7 @@ export default function PipelineBoard() {
   };
 
   return (
-    <div className="pl">
+    <div className="page pl">
       <div className="page-top pl-head">
         <h1>Pipeline</h1>
         <div className="seg pl-tabs">

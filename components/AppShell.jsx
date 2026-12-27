@@ -439,6 +439,7 @@ export default function AppShell({ children }) {
         </main>
 
         {askFace && <FacePrompt onDone={() => setAskFace(false)} />}
+        <div className="desk-strip" aria-hidden="true" />
         {cloud && <AlertsBell account={account} />}
         {cloud && !crewView && ["owner", "manager"].includes(realRole) && settings.pullWho !== false && <WhoPullMount account={account} />}
         {cloud && ["owner", "manager"].includes(realRole) && <AccountingAuto account={account} />}

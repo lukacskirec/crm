@@ -24,6 +24,27 @@ function scrollerOf(el) {
   return document.scrollingElement || document.documentElement;
 }
 const short = (label) => String(label).split(" / ")[0].toLowerCase();
+// Pen strokes: length, smoothing and evenly spaced points
+const pathLen = (pts, closed) => { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); if (closed && pts.length > 2) L += Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]); return L; };
+function smooth(pts, closed) {
+  if (pts.length < 5) return pts;
+  const n = pts.length, at = (i) => (closed ? pts[(i + n) % n] : pts[Math.max(0, Math.min(n - 1, i))]);
+  return pts.map((_, i) => { let x = 0, y = 0; for (let k = -2; k <= 2; k++) { const q = at(i + k); x += q[0]; y += q[1]; } return [x / 5, y / 5]; });
+}
+function resample(pts, n, closed) {
+  const ring = closed ? [...pts, pts[0]] : pts;
+  const L = pathLen(ring, false);
+  if (!L) return pts.slice(0, n);
+  const step = L / (closed ? n : n - 1), out = [ring[0]];
+  let need = step, i = 1, prev = ring[0];
+  while (i < ring.length && out.length < n) {
+    const q = ring[i], d = Math.hypot(q[0] - prev[0], q[1] - prev[1]);
+    if (d >= need) { const t = need / d; prev = [prev[0] + (q[0] - prev[0]) * t, prev[1] + (q[1] - prev[1]) * t]; out.push(prev); need = step; }
+    else { need -= d; prev = q; i++; }
+  }
+  if (!closed && out.length < n) out.push(ring[ring.length - 1]);
+  return out.map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
+}
 const distSeg = (p, a, b) => {
   const dx = b[0] - a[0], dy = b[1] - a[1];
   const l = dx * dx + dy * dy;
@@ -55,6 +76,10 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   const [aiOpen, setAiOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [group, setGroup] = useState(0); // which tool group shows under the picture
+  const [penFor, setPenFor] = useState(null); // Pen: the item being drawn freehand (patio, garden bed, border…)
+  const [penMsg, setPenMsg] = useState(""); // "Pick what to draw" / "Draw a bit bigger"
+  const [pulse, setPulse] = useState(false);
+  const [focusNote, setFocusNote] = useState(false); // a Note pen mark was just drawn: ask what should go there
   const [tip, setTip] = useState(false); // the one-time "two fingers" tip on touch screens
   const [overNote, setOverNote] = useState(null); // { under, over, other, gone } after an area is drawn over another
   const [checkId, setCheckId] = useState(null); // an area just drawn or moved: check it for overlaps
@@ -203,7 +228,7 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     const base = newShape(toolKey, []);
     addShape(withLines(base, [line]));
   };
-  const addShape = (shape) => { change((d) => ({ ...d, shapes: [...(d.shapes || []), shape] })); if (shape.tool !== "pen") setSelId(shape.id); };
+  const addShape = (shape) => { change((d) => ({ ...d, shapes: [...(d.shapes || []), shape] })); setSelId(shape.id); };
   const finishDraft = () => {
     if (!draft) return;
     const t = toolOf(kind, draft.tool);
@@ -211,12 +236,40 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     if (draft.pts.length >= need) { const sh = newShape(draft.tool, draft.pts); addShape(sh); if (t.shape === "area") setCheckId(sh.id); }
     setDraft(null);
   };
-  const cur = tool === "pen" ? PEN : toolOf(kind, tool);
+  const cur = tool === "pen" ? (penFor ? toolOf(kind, penFor) : null) : tool === "notepen" ? PEN : toolOf(kind, tool);
 
+  function nudge(msg) { setPenMsg(msg); setPulse(true); setTimeout(() => setPulse(false), 1300); }
   function pick(key) {
     if (draft) finishDraft();
+    setSelId(null); setPenMsg("");
+    if (key === "pen") {
+      if (tool === "pen") { setTool("select"); return; } // tap Pen again to stop
+      setTool("pen");
+      if (!penFor) nudge("");
+      return;
+    }
+    // with Pen on, an item button picks what Pen draws (Pen stays on)
+    if (tool === "pen" && S.tools[key]) { setPenFor(key); return; }
     setTool(key);
-    setSelId(null);
+  }
+
+  // Pen: turn a finger stroke into the item being drawn
+  function penShape(key, pts) {
+    const t = toolOf(kind, key);
+    const k = viewRef.current.s;
+    const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]);
+    const diag = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * k;
+    if (t.shape === "point") { addShape(newShape(key, [[xs.reduce((a, b) => a + b, 0) / xs.length, ys.reduce((a, b) => a + b, 0) / ys.length]])); return; }
+    if (diag < 24 || pts.length < 3) { setPenMsg("Draw a bit bigger."); return; }
+    if (t.shape === "steps") { addStepEdge(key, [pts[0], pts[pts.length - 1]]); setPenMsg(""); return; }
+    const closed = t.shape === "area";
+    const len = pathLen(pts, closed) * k;
+    const n = closed ? Math.max(20, Math.min(40, Math.round(len / 25))) : Math.max(2, Math.min(20, Math.round(len / 40)));
+    const out = resample(smooth(pts, closed), n, closed);
+    const sh = newShape(key, out);
+    addShape(sh);
+    if (closed) setCheckId(sh.id);
+    setPenMsg("");
   }
 
   // ---------- pointer: one finger draws / taps / drags; two fingers zoom and pan ----------
@@ -241,7 +294,8 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     }
     const p = toWorld(e.clientX, e.clientY);
     const g = { type: "tap", start: [e.clientX, e.clientY], last: [e.clientX, e.clientY], p, moved: false, touch: e.pointerType !== "mouse", t: performance.now(), vy: 0 };
-    if (canWrite && tool === "pen") { g.type = "pen"; g.pts = [p]; setDraft({ tool: "pen", pts: [p] }); }
+    if (canWrite && tool === "pen" && !penFor) nudge("Pick what to draw first: tap an item under the picture.");
+    else if (canWrite && (tool === "pen" || tool === "notepen")) { g.type = "pen"; g.pts = [p]; setDraft({ tool: "pen", pts: [p] }); }
     else if (canWrite && tool === "select") {
       // drag a corner of the selected shape, or the whole shape
       if (sel) {
@@ -341,8 +395,9 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     if (g.type === "tap" && g.touch && g.moved) { if (performance.now() - g.t < 80) glide(g.vy); return; }
     if ((g.type === "move" || g.type === "vertex") && g.saved) setCheckId(g.id);
     if (g.type === "pen") {
-      if (g.pts.length >= 2) addShape(newShape("pen", g.pts));
       setDraft(null);
+      if (tool === "pen" && penFor) { penShape(penFor, g.pts); return; }
+      if (g.pts.length >= 2) { addShape(newShape("pen", g.pts)); setFocusNote(true); }
       return;
     }
     if (g.type === "move" && canWrite) { setSelId(g.id); return; }
@@ -372,6 +427,13 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   }
 
   const cardRef = useRef(null);
+  // a Note pen mark was just drawn: put the cursor in "What should go here?"
+  useEffect(() => {
+    if (!focusNote) return;
+    setFocusNote(false);
+    const t = setTimeout(() => { const el = document.querySelector('[data-act="st-note"]'); if (el) el.focus({ preventScroll: true }); }, 120);
+    return () => clearTimeout(t);
+  }, [focusNote]);
   const barRef = useRef(null);
   // the tap that opens the card (finger down on the photo) must not also press a button that appears under it:
   // a click in the card only counts when the finger went down on the card
@@ -417,7 +479,12 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   const stepping = drawing && cur && cur.shape === "steps";
   const selSet = sel && isStepSet(sel);
   const hint = !canWrite ? "" : tool === "select" ? "Tap something to change it. Drag it to move it, or drag its white dots to reshape it."
-    : tool === "erase" ? "Tap anything to rub it out." : tool === "pen" ? "Draw anything with your finger. The AI reads it as a note."
+    : tool === "erase" ? "Tap anything to rub it out."
+      : tool === "pen" ? (!cur ? "Pen: pick what to draw below, then draw it with your finger."
+        : cur.shape === "area" ? `Pen: draw the ${cur.label.toLowerCase()} with your finger. Go all the way around; it closes when you lift your finger.`
+          : cur.shape === "steps" ? "Pen: draw the edge of each step with your finger."
+            : cur.shape === "point" ? `Pen: draw or tap where the ${cur.label.toLowerCase()} goes.` : `Pen: draw the ${cur.label.toLowerCase()} with your finger.`)
+      : tool === "notepen" ? "Note pen: draw anything, then say what should go there. The AI only uses marks with a note."
       : cur && cur.shape === "steps" ? "Tap the left end, then the right end of each step. Lines drawn close together become one set of steps."
       : cur && cur.shape === "point" ? `Tap to place a ${cur.label.toLowerCase()}.` : cur && cur.shape === "area" ? `Tap around the ${cur.label.toLowerCase()}, corner by corner.` : cur ? `Tap along the ${cur.label.toLowerCase()}.` : "";
 
@@ -515,8 +582,9 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
                 </div>
               </div>
             ))}
-            <label className="st-note"><span className="muted small">Note for the AI</span>
-              <input value={sel.note || ""} onChange={(e) => setShape(sel.id, { note: e.target.value.slice(0, 200) })} placeholder={selSet ? "e.g. 2 steps down to the lawn" : shapeKind(kind, sel) === "area" ? "e.g. curve this edge" : "e.g. by the front door"} data-act="st-note" style={{ fontSize: 16 }} />
+            <label className="st-note"><span className="muted small">{sel.tool === "pen" ? "What should go here?" : "Note for the AI"}</span>
+              {sel.tool === "pen" && !(sel.note || "").trim() && <em className="st-nonote" data-act="st-nonote">No note: the AI will ignore this</em>}
+              <input value={sel.note || ""} onChange={(e) => setShape(sel.id, { note: e.target.value.slice(0, 200) })} placeholder={sel.tool === "pen" ? "e.g. a small garden bed with hostas here" : selSet ? "e.g. 2 steps down to the lawn" : shapeKind(kind, sel) === "area" ? "e.g. curve this edge" : "e.g. by the front door"} data-act="st-note" style={{ fontSize: 16 }} />
             </label>
           </div>
           <div className="st-props-foot">
@@ -535,25 +603,32 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       {canWrite && (
         <div className="dz-tools st-tools">
           {hint && <p className="muted small dz-hint" data-act="st-hint">{hint}</p>}
+          {penMsg && <p className="st-pen-msg" role="status" data-act="st-pen-msg">{penMsg}</p>}
           <div className="dz-toolrow st-basic">
             <button className={tool === "select" ? "on" : ""} onClick={() => pick("select")} data-act="st-tool-select"><Hand size={16} /> Select</button>
-            <button className={tool === "pen" ? "on" : ""} onClick={() => pick("pen")} data-act="st-tool-pen"><PenLine size={16} /> Pen</button>
+            <button className={tool === "pen" ? "on" : ""} onClick={() => pick("pen")} aria-pressed={tool === "pen"} data-act="st-tool-pen"><PenLine size={16} /> Pen{tool === "pen" && cur ? `: ${cur.label.split(" / ")[0]}` : ""}</button>
             <button className={tool === "erase" ? "on" : ""} onClick={() => pick("erase")} data-act="st-tool-erase"><Eraser size={16} /> Eraser</button>
           </div>
           <div className="dz-toolrow st-groups" role="tablist" aria-label="Tool groups">
             {S.groups.map((g, i) => (
-              <button key={g.label} role="tab" aria-selected={group === i} className={`st-gtab${group === i ? " on" : ""}${g.tools.includes(tool) ? " has" : ""}`} onClick={() => setGroup(i)} data-act={`st-group-${i}`}>{g.label}</button>
+              <button key={g.label} role="tab" aria-selected={group === i} className={`st-gtab${group === i ? " on" : ""}${g.tools.includes(tool) || (tool === "pen" && g.tools.includes(penFor)) ? " has" : ""}`} onClick={() => setGroup(i)} data-act={`st-group-${i}`}>{g.label}</button>
             ))}
           </div>
-          <div className="dz-toolrow st-toolset" data-act="st-toolset">
+          <div className={`dz-toolrow st-toolset${pulse && tool === "pen" ? " st-pulse" : ""}`} data-act="st-toolset">
             {S.groups[group].tools.map((k) => {
               const t = S.tools[k];
+              const on = tool === k || (tool === "pen" && penFor === k);
               return (
-                <button key={k} className={tool === k ? "on" : ""} onClick={() => pick(k)} data-act={`st-tool-${k}`} style={{ "--tc": t.color }}>
+                <button key={k} className={on ? "on" : ""} onClick={() => pick(k)} data-act={`st-tool-${k}`} style={{ "--tc": t.color }}>
                   <i className={`st-swatch st-${t.shape}`} />{t.label}
                 </button>
               );
             })}
+            {group === S.groups.length - 1 && (
+              <button className={tool === "notepen" ? "on" : ""} onClick={() => pick("notepen")} data-act="st-tool-notepen" style={{ "--tc": PEN.color }}>
+                <i className="st-swatch st-line" />Note pen
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -570,7 +645,7 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
                   <li key={x.id}>
                     <button onClick={() => { setTool("select"); setSelId(x.id); setListOpen(false); }} data-act="st-item">
                       <span className="st-num" style={{ background: toolFor(kind, x).color }}>{i + 1}</span>
-                      <span className="grow"><b>{shapeText(kind, x)}</b>{x.note ? <em className="muted small"> · {x.note}</em> : null}</span>
+                      <span className="grow"><b>{shapeText(kind, x)}</b>{x.note ? <em className="muted small"> · {x.note}</em> : x.tool === "pen" ? <em className="st-nonote"> · No note: the AI will ignore this</em> : null}</span>
                     </button>
                   </li>
                 ))}

@@ -8,7 +8,7 @@ import { renderAspect, renderUrls } from "@/lib/designs";
 import { loadImage } from "@/lib/designSheet";
 import { setupMsg } from "@/lib/dbUpdates";
 import { STUDIOS, TIMES, VARIANTS, studioPrompt, studioCounts, checkSig, checkSummary, isStepSet } from "@/lib/studios";
-import { studioGuide } from "@/lib/studioDraw";
+import { studioGuide, studioMap } from "@/lib/studioDraw";
 
 const MAX_SIDE = 1600;
 async function fnError(error) {
@@ -69,13 +69,15 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
   async function pictures() {
     const img = await loadImage(imgUrl);
     const guide = await studioGuide(img, data, design.base, kind);
-    return { plain: jpeg(img), drawn: jpeg(guide) };
+    // image 3, the flat colour map, only once the AI server knows about it (older servers take two pictures)
+    const map = status && status.takes_map ? jpeg(await studioMap(data, design.base, kind, img.naturalWidth || img.width, img.naturalHeight || img.height)) : null;
+    return { plain: jpeg(img), drawn: jpeg(guide), map };
   }
 
   async function one(v, pics, batchId) {
     setSlots((s) => ({ ...s, [v.key]: { busy: true } }));
     const { data: res, error } = await supabase.functions.invoke("design-render", {
-      body: { action: "render", design_id: design.id, plain: pics.plain, drawn: pics.drawn, prompt: studioPrompt(design, v, { time }), aspect: renderAspect(design.base) },
+      body: { action: "render", design_id: design.id, plain: pics.plain, drawn: pics.drawn, ...(pics.map ? { map: pics.map } : {}), prompt: studioPrompt(design, v, { time, map: !!pics.map }), aspect: renderAspect(design.base) },
     });
     if (error || !res || !res.render) {
       const j = error ? await fnError(error) : {};

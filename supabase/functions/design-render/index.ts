@@ -10,10 +10,11 @@
 //   DESIGN_RENDER_DAILY_LIMIT (optional, default 30 per company per 24 hours)
 // Called from the app with the signed-in person's token. Everything runs as that person, so the database and
 // storage rules decide what they can touch (their own company's designs, owners / managers / reps only).
-//   { action: "status" }                                         -> { configured, providers: ["gemini","openai"], default, used, limit }
-//   { action: "render", design_id, plain, drawn, prompt, aspect, provider?, mask? }  -> { render: { id, path, url, model } }
+//   { action: "status" }                                         -> { configured, providers: ["gemini","openai"], default, used, limit, takes_map: true }
+//   { action: "render", design_id, plain, drawn, prompt, aspect, provider?, mask?, map? }  -> { render: { id, path, url, model } }
 //      plain / drawn: base64 JPEGs (the aerial photo alone, and the guide: the photo with the layout and numbered heads)
 //      mask: optional base64 PNG the size of `plain`, see-through where the AI may paint (used with OpenAI)
+//      map: optional base64 JPEG, image 3: a flat colour map of the plan (each area a solid colour, no photo)
 //   { action: "find_areas", design_id, plain, provider? }   -> { text, model }
 //      asks the AI to outline the driveway, road, walkways, patio, pool, deck, house, garden beds, lawn and fences. `text` is the AI's
 //      JSON reply as it came back (the app reads and checks it). Counts toward the daily limit (database update 061).
@@ -61,7 +62,7 @@ function cleanGuide(outlines: string) {
     " Do not draw the outline lines, the colours or the names from image 2: they're only a guide. Where nothing is outlined, keep it as it is in image 1, and don't add any feature that isn't in image 1 (no swimming pool unless one is outlined). Keep image 1's framing exactly.";
 }
 
-async function gemini(prompt: string, plain: string, drawn: string, aspect: string) {
+async function gemini(prompt: string, plain: string, drawn: string, aspect: string, map = "") {
   const key = Deno.env.get("GEMINI_API_KEY") || "";
   const model = Deno.env.get("GEMINI_IMAGE_MODEL") || "gemini-3.1-flash-image";
   const ctl = new AbortController();
@@ -78,6 +79,7 @@ async function gemini(prompt: string, plain: string, drawn: string, aspect: stri
             { text: prompt },
             { inline_data: { mime_type: "image/jpeg", data: plain } },
             ...(drawn ? [{ inline_data: { mime_type: "image/jpeg", data: drawn } }] : []),
+            ...(map ? [{ inline_data: { mime_type: "image/jpeg", data: map } }] : []),
           ],
         }],
         generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: RATIOS.includes(aspect) ? aspect : "1:1" } },
@@ -104,7 +106,7 @@ async function gemini(prompt: string, plain: string, drawn: string, aspect: stri
 }
 
 // OpenAI image edits: the photo + drawn photo as images, at the closest size to the design's shape
-async function openai(prompt: string, plain: string, drawn: string, aspect: string, mask = "") {
+async function openai(prompt: string, plain: string, drawn: string, aspect: string, mask = "", map = "") {
   const key = Deno.env.get("OPENAI_API_KEY") || "";
   const model = Deno.env.get("OPENAI_IMAGE_MODEL") || "gpt-image-2.5-sunburst";
   const quality = Deno.env.get("OPENAI_IMAGE_QUALITY") || "high";
@@ -118,6 +120,7 @@ async function openai(prompt: string, plain: string, drawn: string, aspect: stri
   form.append("n", "1");
   form.append("image[]", new Blob([b64ToBytes(plain)], { type: "image/jpeg" }), "aerial.jpg");
   if (drawn) form.append("image[]", new Blob([b64ToBytes(drawn)], { type: "image/jpeg" }), "aerial-with-plan.jpg");
+  if (map) form.append("image[]", new Blob([b64ToBytes(map)], { type: "image/jpeg" }), "plan-colour-map.jpg");
   // where it may paint: see-through in the spray areas, solid elsewhere (applies to the first picture, the photo)
   if (mask) form.append("mask", new Blob([b64ToBytes(mask)], { type: "image/png" }), "spray-areas.png");
   const ctl = new AbortController();
@@ -234,7 +237,7 @@ Deno.serve(async (req) => {
   if (!me || !me.company_id) return json({ error: "Please sign in again." }, 401);
   const { data: used } = await sb.rpc("design_renders_today");
 
-  if (input.action === "status") return json({ configured, providers, default: defaultProvider, used: Number(used) || 0, limit });
+  if (input.action === "status") return json({ configured, providers, default: defaultProvider, used: Number(used) || 0, limit, takes_map: true });
   if (!configured) return json({ error: "AI render isn't set up yet. See docs/DESIGN_AI_SETUP.md.", code: "setup" }, 503);
   if (input.action !== "render" && input.action !== "find_areas" && input.action !== "clean_base") return json({ error: "Unknown action" }, 400);
   if (!["owner", "manager", "rep"].includes(me.role)) return json({ error: "Only owners, managers and sales reps can make AI renders." }, 403);
@@ -292,6 +295,9 @@ Deno.serve(async (req) => {
   // optional: the spray areas as a PNG mask, the same size as the photo (ChatGPT only paints there)
   const maskIn = strip(input.mask);
   const mask = maskIn && maskIn.length <= MAX_IMAGE_B64 ? maskIn : "";
+  // optional image 3: a flat colour map of the plan
+  const mapIn = strip(input.map);
+  const map = mapIn && mapIn.length <= MAX_IMAGE_B64 ? mapIn : "";
 
   // which AI: the one asked for (if its key is set), otherwise the default
   const asked = String(input.provider || "") as Provider;
@@ -299,8 +305,8 @@ Deno.serve(async (req) => {
   let out;
   try {
     out = provider === "openai"
-      ? await openai(prompt, plain, drawn, String(input.aspect || "1:1"), mask)
-      : await gemini(prompt, plain, drawn, String(input.aspect || "1:1"));
+      ? await openai(prompt, plain, drawn, String(input.aspect || "1:1"), mask, map)
+      : await gemini(prompt, plain, drawn, String(input.aspect || "1:1"), map);
   } catch (e) { return json({ error: (e as Error).message }, 502); }
 
   const id = crypto.randomUUID();

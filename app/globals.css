@@ -5836,3 +5836,12 @@ html[data-themed] .rc { background: #070b16; }
 .st-chosen-row em { font-style: normal; }
 .st-ba-btns .ghost-sm { white-space: nowrap; }
 @media (min-width: 900px) { body:has(.side) .rc { padding-left: var(--side-w); } body:has(.side) .rc-top { margin-left: 0; } }
+
+/* Pen: what to draw, and nudges */
+.st-pen-msg { margin: 0; padding: 8px 12px; border-radius: 12px; font-size: 13.5px; font-weight: 600; color: var(--ink);
+  background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.5); }
+@keyframes stPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(59,130,246,0); } 40% { box-shadow: 0 0 0 4px rgba(59,130,246,.55); } }
+.st-toolset.st-pulse > button { animation: stPulse .6s ease-in-out 2; }
+.st-nonote { display: block; font-style: normal; font-size: 13px; font-weight: 600; color: #fbbf24; }
+.st-items .st-nonote { display: inline; }
+.ps-studio .st-basic { flex-wrap: wrap; }

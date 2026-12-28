@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  Loader2, ChevronLeft, ChevronRight, Filter, X, Inbox, Undo2, AlertTriangle, MapPin, Clock, Users, Check, Navigation, ExternalLink, User, Send, CheckCircle2, CloudRain,
+  Loader2, ChevronLeft, ChevronRight, Filter, X, Inbox, Undo2, AlertTriangle, MapPin, Clock, Users, Check, Navigation, ExternalLink, User, Send, CheckCircle2, CloudRain, Plus,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAccount, isManager, useShell } from "@/components/AppShell";
@@ -13,7 +13,8 @@ import { loadQuoteMemory } from "@/lib/quoteBuilder";
 import { generateVisits } from "@/lib/servicePlans";
 import { JOB_STATUS_BY_KEY } from "@/lib/clients";
 import { SERVICE_BY_KEY } from "@/lib/services";
-import { formatJobTime } from "@/components/SchedulePage";
+import { formatJobTime, JobForm } from "@/components/SchedulePage";
+import { localList } from "@/lib/localdb";
 import {
   toISO, fromISO, addDays, diffDays, startOfWeek, startOfMonth, monthWeeks, span, layoutWeek, moved, stretched, crewClashes, overlaps,
 } from "@/lib/calendarMath";
@@ -37,6 +38,8 @@ const hhmm = (t) => (t ? String(t).slice(0, 5) : "");
 const mins = (t) => { if (!t) return null; const [h, m] = String(t).split(":").map(Number); return h * 60 + m; };
 const fromMins = (n) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
 const dayName = (s, o = { weekday: "short" }) => fromISO(s).toLocaleDateString("en-CA", o);
+// quote visits and reminders added from the calendar say so on their bar
+const kindTag = (j) => (j.service === "Quote visit" ? "Quote · " : j.service === "Reminder" ? "🔔 " : "");
 
 export default function CalendarPage() {
   const account = useAccount();
@@ -75,6 +78,29 @@ export default function CalendarPage() {
   const role = account && account.profile ? account.profile.role : null;
   const canSend = (j) => confirmOn && canConfirm(role, j, account && account.user && account.user.id, !!(cal.confirm && cal.confirm.crew));
   const officeSender = !role || ["owner", "manager", "rep"].includes(role);
+  // "+ Add" from a day or a time: addAt opens the form; pick is the phone's chosen day / time (bar at the bottom)
+  const [addAt, setAddAt] = useState(null);
+  const [pick, setPick] = useState(null);
+  const [customers, setCustomers] = useState([]);
+  const touchOnly = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(hover: none)").matches;
+  const press = useRef(null);
+  const holdStart = (e, at) => { if (!manager || e.pointerType === "mouse") return; clearTimeout(press.current); const x = e.clientX, y = e.clientY; press.current = setTimeout(() => { suppressClick.current = Date.now(); setPick(null); setAddAt(at); }, 550); press.current.x = x; press.current.y = y; };
+  const holdEnd = () => clearTimeout(press.current);
+  useEffect(() => {
+    if (!addAt || !manager) return;
+    if (!cloud) { setCustomers(localList("customers")); return; }
+    supabase.from("customers").select("id, name, company, phone, email, address, created_at, tags").order("name").limit(5000)
+      .then(({ data, error }) => setCustomers(error ? localList("customers") : data || []));
+  }, [addAt, cloud, manager]);
+  async function addEntry(row) {
+    const { error } = await supabase.from("jobs").insert({ ...row, company_id: account.company.id, created_by: account.user && account.user.id });
+    if (error) return error.message;
+    setAddAt(null); setPick(null);
+    setMsg(`Added to ${dayName(row.scheduled_on, { weekday: "short", month: "short", day: "numeric" })}.`);
+    await load();
+    return null;
+  }
+  const pickLabel = pick ? `${dayName(pick.day, { weekday: "short", month: "short", day: "numeric" })}${pick.time ? ` · ${formatJobTime(pick.time)}` : ""}` : "";
 
 
   // what range is on screen
@@ -330,9 +356,17 @@ export default function CalendarPage() {
                   return (
                     <div key={week[0]} className="cal-week" style={{ "--lanes": Math.min(lanes, 4) }}>
                       {week.map((d, i) => (
-                        <div key={d} data-day={d} className={`cal-cell${d === today ? " today" : ""}${d.slice(0, 7) !== startOfMonth(cursor).slice(0, 7) ? " other" : ""}${previewDays.has(d) ? " drop" : ""}`}
-                          style={{ gridColumn: i + 1, gridRow: "1 / -1" }} onClick={() => { if (Date.now() - suppressClick.current > 350) { setCursor(d); setView("day"); } }}>
+                        <div key={d} data-day={d} className={`cal-cell${d === today ? " today" : ""}${pick && pick.day === d && !pick.time ? " picked" : ""}${d.slice(0, 7) !== startOfMonth(cursor).slice(0, 7) ? " other" : ""}${previewDays.has(d) ? " drop" : ""}`}
+                          style={{ gridColumn: i + 1, gridRow: "1 / -1" }}
+                          onPointerDown={(e) => holdStart(e, { day: d })} onPointerUp={holdEnd} onPointerCancel={holdEnd} onPointerLeave={holdEnd}
+                          onClick={() => {
+                            if (Date.now() - suppressClick.current <= 350) return;
+                            // phone: first tap picks the day (+ Add shows), a second tap opens it
+                            if (touchOnly && manager && !(pick && pick.day === d && !pick.time)) { setPick({ day: d }); return; }
+                            setPick(null); setCursor(d); setView("day");
+                          }}>
                           <span className="cal-num">{fromISO(d).getDate()}</span>
+                          {manager && <button type="button" className="cal-add" onClick={(e) => { e.stopPropagation(); setPick(null); setAddAt({ day: d }); }} aria-label={`Add on ${dayName(d, { weekday: "long", month: "long", day: "numeric" })}`} data-act="cal-add"><Plus size={13} /> Add</button>}
                           {forecast && wet(forecast[d]) && <span className="cal-rain" title={`${forecast[d].rain}% rain`}>💧{forecast[d].rain}%</span>}
                           {bars.filter((b) => b.lane >= 4 && b.col <= i && i < b.col + b.span).length > 0 && (
                             <span className="cal-more">+{bars.filter((b) => b.lane >= 4 && b.col <= i && i < b.col + b.span).length}</span>
@@ -342,7 +376,7 @@ export default function CalendarPage() {
                       {bars.filter((b) => b.lane < 4).map((b) => (
                         <div key={b.job.id} {...barProps(b.job)} data-cont={`${b.contLeft ? "l" : ""}${b.contRight ? "r" : ""}`}
                           style={{ ...barProps(b.job).style, gridColumn: `${b.col + 1} / span ${b.span}`, gridRow: b.lane + 2 }}>
-                          <span className="cal-bar-t">{confirmState(b.job) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{rainTag(b.job, today) && <CloudRain size={11} className="cf-mark rd-mark" aria-label="Rain delay" />}{b.job.start_time && !b.contLeft ? `${formatJobTime(b.job.start_time)} ` : ""}{b.job.customer_name || "Job"}</span>
+                          <span className="cal-bar-t">{confirmState(b.job) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{rainTag(b.job, today) && <CloudRain size={11} className="cf-mark rd-mark" aria-label="Rain delay" />}{b.job.start_time && !b.contLeft ? `${formatJobTime(b.job.start_time)} ` : ""}{kindTag(b.job)}{b.job.customer_name || "Job"}</span>
                           {!b.contRight && <Resize j={b.job} />}
                         </div>
                       ))}
@@ -358,7 +392,9 @@ export default function CalendarPage() {
             {(view === "week" || view === "day") && (
               <TimeGrid days={view === "week" ? Array.from({ length: 7 }, (_, i) => addDays(range[0], i)) : [cursor]}
                 jobs={shown} today={today} previewDays={previewDays} preview={preview} barProps={barProps} Resize={Resize}
-                onDay={(d) => { setCursor(d); setView("day"); }} suppress={suppressClick} />
+                onDay={(d) => { setCursor(d); setView("day"); }} suppress={suppressClick}
+                onSlot={manager ? (d, t) => { if (touchOnly) setPick({ day: d, time: t }); else { setPick(null); setAddAt({ day: d, time: t }); } } : null}
+                picked={pick} holdStart={holdStart} holdEnd={holdEnd} />
             )}
 
             {view === "list" && (
@@ -402,6 +438,18 @@ export default function CalendarPage() {
         </div>
       )}
 
+      {pick && manager && !addAt && (
+        <div className="cal-addbar" role="status" data-act="cal-addbar">
+          <span className="grow"><b>{pickLabel}</b></span>
+          {!pick.time && <button className="ghost-sm" onClick={() => { const d = pick.day; setPick(null); setCursor(d); setView("day"); }} data-act="cal-addbar-open">Open day</button>}
+          <button className="primary-sm" onClick={() => { setAddAt(pick); setPick(null); }} data-act="cal-addbar-add"><Plus size={15} /> Add</button>
+          <button className="icon-plain" onClick={() => setPick(null)} aria-label="Close" data-act="cal-addbar-x"><X size={18} /></button>
+        </div>
+      )}
+      {addAt && (
+        <JobForm calendar team={team} customers={customers} onClose={() => setAddAt(null)} onSave={addEntry}
+          initial={{ scheduled_on: addAt.day, start_time: addAt.time || "" }} />
+      )}
       {undo && (
         <div className="cal-undo" role="status">
           <span className="grow">{undo.label}</span>
@@ -463,7 +511,7 @@ function JobRow({ j, d, team, onClick }) {
 }
 
 // Week and Day: multi-day / no-time jobs on top, timed jobs placed on the hour grid.
-function TimeGrid({ days, jobs, today, previewDays, preview, barProps, Resize, onDay, suppress }) {
+function TimeGrid({ days, jobs, today, previewDays, preview, barProps, Resize, onDay, suppress, onSlot, picked, holdStart, holdEnd }) {
   const bars = layoutWeek(days, jobs.filter((j) => span(j).days > 1 || !j.start_time));
   const timed = jobs.filter((j) => span(j).days === 1 && j.start_time && days.includes(j.scheduled_on));
   const lanes = Math.max(1, ...bars.map((b) => b.lane + 1));
@@ -478,7 +526,7 @@ function TimeGrid({ days, jobs, today, previewDays, preview, barProps, Resize, o
         {days.map((d, i) => <div key={d} data-day={d} className={`cal-tg-allcell${previewDays.has(d) && !(preview && preview.start_time) ? " drop" : ""}`} style={{ gridColumn: i + 2, gridRow: `1 / span ${lanes}` }} />)}
         {bars.map((b) => (
           <div key={b.job.id} {...barProps(b.job)} style={{ ...barProps(b.job).style, gridColumn: `${b.col + 2} / span ${b.span}`, gridRow: b.lane + 1 }}>
-            <span className="cal-bar-t">{confirmState(b.job) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{rainTag(b.job, today) && <CloudRain size={11} className="cf-mark rd-mark" aria-label="Rain delay" />}{b.job.customer_name || "Job"}</span>{!b.contRight && <Resize j={b.job} />}
+            <span className="cal-bar-t">{confirmState(b.job) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{rainTag(b.job, today) && <CloudRain size={11} className="cf-mark rd-mark" aria-label="Rain delay" />}{kindTag(b.job)}{b.job.customer_name || "Job"}</span>{!b.contRight && <Resize j={b.job} />}
           </div>
         ))}
       </div>
@@ -499,13 +547,15 @@ function TimeGrid({ days, jobs, today, previewDays, preview, barProps, Resize, o
               {HOURS.map((h) => [0, 30].map((m) => {
                 const t = `${String(h).padStart(2, "0")}:${m ? "30" : "00"}`;
                 const on = preview && preview.scheduled_on === d && hhmm(preview.start_time) === t;
-                return <div key={t} data-day={d} data-time={t} className={`cal-slot${m ? " half" : ""}${on ? " drop" : ""}`} style={{ height: SLOT / 2 }}
-                  onClick={() => { if (Date.now() - suppress.current > 350 && days.length > 1) onDay(d); }} />;
+                const pk = picked && picked.day === d && picked.time === t;
+                return <div key={t} data-day={d} data-time={t} data-label={formatJobTime(t)} className={`cal-slot${m ? " half" : ""}${on ? " drop" : ""}${onSlot ? " addable" : ""}${pk ? " picked" : ""}`} style={{ height: SLOT / 2 }}
+                  onPointerDown={onSlot ? (e) => holdStart(e, { day: d, time: t }) : undefined} onPointerUp={holdEnd} onPointerCancel={holdEnd}
+                  onClick={() => { if (Date.now() - suppress.current <= 350) return; if (onSlot) onSlot(d, t); else if (days.length > 1) onDay(d); }} />;
               }))}
               {placed.map(({ j, st, en, c }) => (
                 <div key={j.id} {...barProps(j)} className={`${barProps(j).className} cal-timed`}
                   style={{ ...barProps(j).style, top: Math.max(0, ((st - 360) / 60) * SLOT), height: Math.max(24, ((en - st) / 60) * SLOT - 2), left: `${(c / cols.length) * 100}%`, width: `${100 / cols.length}%` }}>
-                  <span className="cal-bar-t">{confirmState(j) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{rainTag(j, today) && <CloudRain size={11} className="cf-mark rd-mark" aria-label="Rain delay" />}{formatJobTime(j.start_time)} {j.customer_name || "Job"}</span>
+                  <span className="cal-bar-t">{confirmState(j) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{rainTag(j, today) && <CloudRain size={11} className="cf-mark rd-mark" aria-label="Rain delay" />}{formatJobTime(j.start_time)} {kindTag(j)}{j.customer_name || "Job"}</span>
                   <small>{svcLabel(j.service)}</small>
                   <Resize j={j} />
                 </div>

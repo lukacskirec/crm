@@ -11,6 +11,7 @@ import { useAccount, canWriteWork } from "@/components/AppShell";
 import { JOB_STATUSES } from "@/lib/clients";
 import { setupMsg } from "@/lib/dbUpdates";
 import SuggestText from "@/components/SuggestText";
+import CustomerField from "@/components/CustomerField";
 import { JOB_NOTES } from "@/lib/suggestions";
 
 // Same statuses as the Jobs page ("done" shows as Completed), plus Cancelled.
@@ -213,7 +214,17 @@ export default function SchedulePage() {
 }
 
 // allowUnscheduled: the date can be left blank (the job becomes "Unscheduled").
-export function JobForm({ team, customers, onClose, onSave, initial, allowUnscheduled = false }) {
+// kinds of calendar entry (the calendar's "+ Add"): saved as the job's service so no new columns are needed
+export const ENTRY_KINDS = [["job", "Job"], ["quote", "Quote visit"], ["reminder", "Reminder"]];
+const KIND_SERVICE = { quote: "Quote visit", reminder: "Reminder" };
+const LENGTHS = [[30, "30 min"], [60, "1 hour"], [90, "1½ hours"], [120, "2 hours"], [180, "3 hours"], [240, "4 hours"], [480, "All day"]];
+const plusMins = (t, m) => { const [h, mm] = String(t).split(":").map(Number); const n = Math.min(23 * 60 + 59, h * 60 + mm + m); return `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`; };
+
+export function JobForm({ team, customers, onClose, onSave, initial, allowUnscheduled = false, calendar = false }) {
+  const account = useAccount();
+  const [kind, setKind] = useState("job");
+  const [len, setLen] = useState(initial && initial.start_time ? 60 : 480);
+  const [title, setTitle] = useState("");
   const [f, setF] = useState({
     customer_name: "", address: "", scheduled_on: allowUnscheduled ? "" : todayISO(), start_time: "", crew_ids: [], notes: "", status: "scheduled",
     ...(initial || {}),
@@ -222,10 +233,22 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
   const [err, setErr] = useState("");
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
-  function pickCustomer(e) {
-    const name = e.target.value;
-    const match = customers.find((c) => c.name === name);
-    setF({ ...f, customer_name: name, customer_id: match ? match.id : undefined, address: match && !f.address ? match.address || "" : f.address });
+  const [cust, setCust] = useState({ customer_id: (initial && initial.customer_id) || undefined, customer_name: (initial && initial.customer_name) || "", newCustomer: false });
+  function pickCustomer(v) {
+    setCust(v);
+    setF((cur) => ({ ...cur, customer_name: v.customer_name || "", customer_id: v.customer_id, address: v.address && !cur.address ? v.address : cur.address }));
+  }
+  // a new customer typed into the form: save them first so the job is linked to them
+  async function saveNewCustomer() {
+    const row = { name: cust.customer_name.trim(), phone: (cust.phone || "").trim(), address: (cust.address || "").trim() };
+    if (!row.name) return { id: undefined };
+    if (account && account.mode === "cloud" && account.company) {
+      const { data, error } = await supabase.from("customers").insert({ ...row, company_id: account.company.id }).select("id").single();
+      if (error) return { error: error.message };
+      return { id: data.id };
+    }
+    const local = localInsert("customers", row);
+    return { id: local && local.id };
   }
 
   function toggleCrew(id) {
@@ -235,7 +258,18 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
   async function submit(e) {
     e.preventDefault();
     setBusy(true);
-    const row = { ...f, customer_name: f.customer_name.trim(), start_time: f.start_time || null };
+    const row = { ...f, customer_name: (cust.customer_name || f.customer_name || "").trim(), start_time: f.start_time || null };
+    if (cust.newCustomer) {
+      const nc = await saveNewCustomer();
+      if (nc.error) { setErr(nc.error); setBusy(false); return; }
+      row.customer_id = nc.id;
+      if (cust.address && !row.address) row.address = cust.address.trim();
+    }
+    if (calendar) {
+      if (KIND_SERVICE[kind]) row.service = KIND_SERVICE[kind];
+      if (kind === "reminder" && title.trim()) { row.notes = [title.trim(), row.notes].filter(Boolean).join("\n"); if (!row.customer_name) row.customer_name = title.trim(); }
+      if (len >= 480) { row.start_time = null; } else if (row.start_time) row.end_time = plusMins(row.start_time, len);
+    }
     if (!row.scheduled_on) {
       row.scheduled_on = null;
       if (row.status === "scheduled" || row.status === "in_progress") row.status = "unscheduled";
@@ -255,18 +289,29 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
       <form className="dash-sheet glass" onClick={(e) => e.stopPropagation()} onSubmit={submit} role="dialog" aria-label="Add job">
         <div className="grab" />
         <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
-        <h2>Add job</h2>
-        <label className="field">
-          <span>Customer</span>
-          <input list="customer-names" value={f.customer_name} onChange={pickCustomer} required autoFocus />
-          <datalist id="customer-names">{customers.map((c) => <option key={c.id} value={c.name} />)}</datalist>
-        </label>
-        <DoNotServiceWarning client={customers.find((c) => c.id === f.customer_id)} />
+        <h2>{calendar ? `Add to ${f.scheduled_on ? new Date(`${f.scheduled_on}T12:00`).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" }) : "the calendar"}` : "Add job"}</h2>
+        {calendar && (
+          <div className="segx cal-kind" role="group" aria-label="What is it" data-act="cal-kind">
+            {ENTRY_KINDS.map(([k, l]) => <button type="button" key={k} className={kind === k ? "on" : ""} onClick={() => setKind(k)} data-act={`cal-kind-${k}`}>{l}</button>)}
+          </div>
+        )}
+        {calendar && kind === "reminder" && (
+          <label className="field"><span>Reminder</span><input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Call back about the backyard" required data-act="cal-reminder" /></label>
+        )}
+        <CustomerField customers={customers} value={cust} onChange={pickCustomer} optional={calendar && kind === "reminder"} autoFocus={!calendar} />
+        <DoNotServiceWarning client={customers.find((c) => c.id === cust.customer_id)} />
         <label className="field"><span>Address</span><input value={f.address} onChange={set("address")} /></label>
         <div className="form-2">
           <label className="field"><span>Date{allowUnscheduled ? " (optional)" : ""}</span><input type="date" value={f.scheduled_on || ""} onChange={set("scheduled_on")} required={!allowUnscheduled} /></label>
-          <label className="field"><span>Start time</span><input type="time" value={f.start_time} onChange={set("start_time")} /></label>
+          <label className="field"><span>Start time</span><input type="time" value={f.start_time} onChange={(e) => { setF({ ...f, start_time: e.target.value }); if (e.target.value && len >= 480) setLen(60); }} /></label>
         </div>
+        {calendar && (
+          <label className="field"><span>Length</span>
+            <select className="job-status wide" value={len} onChange={(e) => setLen(Number(e.target.value))} data-act="cal-length">
+              {LENGTHS.map(([m, l]) => <option key={m} value={m}>{l}</option>)}
+            </select>
+          </label>
+        )}
         {team.length > 0 && (
           <div className="field">
             <span>Crew</span>
@@ -287,8 +332,8 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
         </label>
         <label className="field"><span>Notes</span><SuggestText multiline rows={3} value={f.notes} onChange={set("notes")} suggestion={JOB_NOTES} /></label>
         {err && <p className="auth-msg">{err}</p>}
-        <button className="primary" disabled={busy || !f.customer_name.trim() || (!allowUnscheduled && !f.scheduled_on)}>
-          {busy ? <Loader2 size={20} className="spin" /> : "Save job"}
+        <button className="primary" disabled={busy || (!(cust.customer_name || "").trim() && !(calendar && kind === "reminder" && title.trim())) || (!allowUnscheduled && !f.scheduled_on)} data-act="job-save">
+          {busy ? <Loader2 size={20} className="spin" /> : calendar ? `Save ${(ENTRY_KINDS.find(([k]) => k === kind) || [, "job"])[1].toLowerCase()}` : "Save job"}
         </button>
       </form>
     </div>

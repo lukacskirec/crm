@@ -3,7 +3,6 @@
 // The public landing page at "/". A scroll story: one phone, eight chapters (door to paid), then everything else.
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   MapPin, FileSignature, Receipt, MessageSquare, Droplets, Navigation, Repeat, Trophy,
   ArrowRight, Check, Sparkles, Home, Leaf, Lightbulb, Snowflake, TreePine, Flame, Users, CloudRain, Clock,
@@ -11,7 +10,6 @@ import {
   Smartphone, Layers, Target, ListChecks, Zap, Wand2, HandCoins, Sun,
 } from "lucide-react";
 import CrewlyLogo from "@/components/CrewlyLogo";
-import { supabase } from "@/lib/supabase";
 import { PLANS } from "@/lib/plans";
 import {
   Phone, Count, HeroScreen, ScrMap, ScrQuote, ScrSchedule, ScrRoute, ScrRain, ScrJob, ScrPaid, ScrGrow, MiniInbox, MiniBooking,
@@ -450,16 +448,12 @@ function Final() {
 }
 
 export default function Landing() {
-  const router = useRouter();
   const [scrolled, setScrolled] = useState(false);
   const [pct, setPct] = useState(0);
   useReveal();
 
-  // Signed in already? Straight to the app (add ?preview to look at this page while signed in).
-  useEffect(() => {
-    if (!supabase || new URLSearchParams(window.location.search).has("preview")) return;
-    supabase.auth.getSession().then(({ data }) => { if (data.session) router.replace("/dashboard"); });
-  }, [router]);
+  // The home page always shows first, even when signed in; "Sign in" goes to /login, which sends a signed-in person
+  // straight on to the app.
 
   useEffect(() => {
     const on = () => {

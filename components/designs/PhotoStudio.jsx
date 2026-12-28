@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft, Sparkles, Plus, Minus, Maximize, Undo2, Redo2, Hand, PenLine, Eraser, Check, X, Trash2, ListChecks, ArrowUp, ArrowDown, Footprints,
+  ArrowLeft, Sparkles, Plus, Minus, Maximize, Undo2, Redo2, Hand, PenLine, Eraser, Check, X, Trash2, ListChecks, ArrowUp, ArrowDown, Footprints, ArrowUpDown,
 } from "lucide-react";
 import { saveDesign, baseImageUrl, uid } from "@/lib/designs";
-import { STUDIOS, PEN, toolOf, toolFor, shapeText, shapeKind, isStepSet, withLines, joinsSet, addStepLine, removeStepLine, shapeSize, wallFace, nearestAlong, ftNum } from "@/lib/studios";
+import { STUDIOS, PEN, toolOf, toolFor, shapeText, shapeKind, isStepSet, withLines, joinsSet, addStepLine, removeStepLine, shapeSize, wallFace, nearestAlong, ftNum, isBoxSet, withBox, rectBox, orientBox, flipBox, setStepCount, wallSteps } from "@/lib/studios";
 import { labelAt } from "@/lib/studioDraw";
 import { overlaps, trimArea } from "@/lib/studioGeo";
 import StudioSvg from "@/components/designs/StudioSvg";
@@ -85,6 +85,8 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   const [checkId, setCheckId] = useState(null); // an area just drawn or moved: check it for overlaps
   const [placeSteps, setPlaceSteps] = useState(null); // a retaining wall's id: the next tap on it puts steps there
   const [autoRender, setAutoRender] = useState(false); // came from "Render design" (Start from a drawing)
+  const [countFor, setCountFor] = useState(null); // "How many steps?" bar: { id } for a box of steps, { id, wi } for steps in a wall
+  const [countMore, setCountMore] = useState(false); // 6+: the – / + counter
   const fling = useRef(0);
   const [, bump] = useState(0);
   const stage = useRef(null);
@@ -240,6 +242,11 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     addShape(withLines(base, [line]));
   };
   const addShape = (shape) => { change((d) => ({ ...d, shapes: [...(d.shapes || []), shape] })); setSelId(shape.id); };
+  // a box of steps (3 to start), then ask how many
+  const addStepBox = (toolKey, box) => {
+    const sh = withBox(newShape(toolKey, []), box, 3);
+    addShape(sh); setCountFor({ id: sh.id }); setCountMore(false);
+  };
   const finishDraft = () => {
     if (!draft) return;
     const t = toolOf(kind, draft.tool);
@@ -272,7 +279,14 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     const diag = Math.hypot(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * k;
     if (t.shape === "point") { addShape(newShape(key, [[xs.reduce((a, b) => a + b, 0) / xs.length, ys.reduce((a, b) => a + b, 0) / ys.length]])); return; }
     if (diag < 24 || pts.length < 3) { setPenMsg("Draw a bit bigger."); return; }
-    if (t.shape === "steps") { addStepEdge(key, [pts[0], pts[pts.length - 1]]); setPenMsg(""); return; }
+    if (t.shape === "steps") {
+      // a rough box (the stroke comes back near where it started): a box of steps. A single stroke: one step edge, like before
+      const w = Math.max(...xs) - Math.min(...xs), h = Math.max(...ys) - Math.min(...ys);
+      const back = Math.hypot(pts[0][0] - pts[pts.length - 1][0], pts[0][1] - pts[pts.length - 1][1]) < Math.max(w, h) * 0.4;
+      if (back && Math.min(w, h) * k > 14) addStepBox(key, rectBox([Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]));
+      else addStepEdge(key, [pts[0], pts[pts.length - 1]]);
+      setPenMsg(""); return;
+    }
     const closed = t.shape === "area";
     const len = pathLen(pts, closed) * k;
     const n = closed ? Math.max(20, Math.min(40, Math.round(len / 25))) : Math.max(2, Math.min(20, Math.round(len / 40)));
@@ -309,7 +323,10 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       const w = shapes.find((x) => x.id === placeSteps);
       if (w) {
         const n = nearestAlong(w.pts, p);
-        if (n.d * viewRef.current.s < 44) { setShape(w.id, { steps: [...(w.steps || []), Math.round(n.t * 1000) / 1000] }); setPlaceSteps(null); setPenMsg(""); }
+        if (n.d * viewRef.current.s < 44) {
+          const list = [...wallSteps(w), { t: Math.round(n.t * 1000) / 1000, count: 3 }];
+          setShape(w.id, { steps: list }); setPlaceSteps(null); setPenMsg(""); setCountFor({ id: w.id, wi: list.length - 1 }); setCountMore(false);
+        }
         else setPenMsg("Tap right on the wall where the steps go.");
       } else setPlaceSteps(null);
       gesture.current = null;
@@ -318,11 +335,15 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     const g = { type: "tap", start: [e.clientX, e.clientY], last: [e.clientX, e.clientY], p, moved: false, touch: e.pointerType !== "mouse", t: performance.now(), vy: 0 };
     if (canWrite && tool === "pen" && !penFor) nudge("Pick what to draw first: tap an item under the picture.");
     else if (canWrite && (tool === "pen" || tool === "notepen")) { g.type = "pen"; g.pts = [p]; setDraft({ tool: "pen", pts: [p] }); }
+    else if (canWrite && cur && cur.shape === "steps") { g.type = "box"; } // Steps: drag a box (one finger draws, it doesn't scroll)
     else if (canWrite && tool === "select") {
       // drag a corner of the selected shape, or the whole shape
       if (sel) {
         const tol = 18 / viewRef.current.s;
-        if (isStepSet(sel)) {
+        if (isBoxSet(sel)) {
+          const ci = sel.box.findIndex((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < tol);
+          if (ci >= 0) { g.type = "corner"; g.id = sel.id; g.ci = ci; g.box = sel.box; g.n = sel.lines.length; }
+        } else if (isStepSet(sel)) {
           for (let li = 0; li < sel.lines.length && g.type === "tap"; li++) for (let ei = 0; ei < 2; ei++) {
             const q = sel.lines[li][ei];
             if (Math.hypot(q[0] - p[0], q[1] - p[1]) < tol) { g.type = "edge"; g.id = sel.id; g.li = li; g.ei = ei; g.lines = sel.lines; break; }
@@ -334,7 +355,7 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       }
       if (g.type === "tap") {
         const h = hit(p);
-        if (h) { g.type = "move"; g.id = h.id; g.from = h.pts; g.lines = h.lines; } // selected when the finger lifts, so the card never jumps the photo mid-drag
+        if (h) { g.type = "move"; g.id = h.id; g.from = h.pts; g.lines = h.lines; g.box = h.box; } // selected when the finger lifts, so the card never jumps the photo mid-drag
       }
     }
     gesture.current = g;
@@ -366,11 +387,21 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       const p = toWorld(e.clientX, e.clientY);
       const lp = g.pts[g.pts.length - 1];
       if (Math.hypot(p[0] - lp[0], p[1] - lp[1]) * viewRef.current.s > 3) { g.pts = [...g.pts, p]; setDraft({ tool: "pen", pts: g.pts }); }
+    } else if (g.type === "box") {
+      if (g.moved) { const q = toWorld(e.clientX, e.clientY); setDraft({ tool, pts: [g.p, [q[0], g.p[1]], q, [g.p[0], q[1]], g.p], rect: true }); }
+    } else if (g.type === "corner" && g.moved) {
+      const q = toWorld(e.clientX, e.clientY);
+      if (!g.saved) { past.current = [...past.current.slice(-59), data]; future.current = []; g.saved = true; }
+      const box = g.box.map((c, i) => (i === g.ci ? q : c));
+      change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === g.id ? withBox(x, box, g.n) : x)) }), false);
     } else if ((g.type === "move" || g.type === "vertex" || g.type === "edge") && g.moved) {
       const p = toWorld(e.clientX, e.clientY);
       const ox = p[0] - g.p[0], oy = p[1] - g.p[1];
       if (!g.saved) { past.current = [...past.current.slice(-59), data]; future.current = []; g.saved = true; }
-      if (g.lines) {
+      if (g.box && g.type === "move") {
+        const box = g.box.map((q) => [q[0] + ox, q[1] + oy]);
+        change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === g.id ? withBox(x, box, x.lines.length) : x)) }), false);
+      } else if (g.lines) {
         // a set of steps: move every edge, or one end of one edge
         const lines = g.type === "move" ? g.lines.map((l) => l.map((q) => [q[0] + ox, q[1] + oy]))
           : g.lines.map((l, li) => (li === g.li ? l.map((q, ei) => (ei === g.ei ? [q[0] + ox, q[1] + oy] : q)) : l));
@@ -422,6 +453,15 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       if (g.pts.length >= 2) { addShape(newShape("pen", g.pts)); setFocusNote(true); }
       return;
     }
+    if (g.type === "corner") return;
+    if (g.type === "box" && g.moved) {
+      // dragged a box: big enough? then it's a box of steps
+      setDraft(null);
+      const q = toWorld(e.clientX, e.clientY), k = viewRef.current.s;
+      if (Math.abs(q[0] - g.p[0]) * k < 16 || Math.abs(q[1] - g.p[1]) * k < 12) { setPenMsg("Drag a bigger box where the steps go."); return; }
+      addStepBox(tool, rectBox(g.p, q)); setPenMsg("");
+      return;
+    }
     if (g.type === "move" && canWrite) { setSelId(g.id); return; }
     if (g.moved || !canWrite) return;
     const p = g.p;
@@ -430,15 +470,11 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     if (!cur) return;
     if (cur.shape === "point") { addShape(newShape(tool, [p])); return; }
     if (cur.shape === "steps") {
-      // one step = tap the left end, then the right end; it finishes by itself
-      if (draft && draft.tool === tool && draft.pts.length === 1) {
-        const a = draft.pts[0];
-        if (Math.hypot(p[0] - a[0], p[1] - a[1]) * viewRef.current.s >= 14) addStepEdge(tool, [a, p]);
-        setDraft(null);
-        return;
-      }
+      // or tap the box's 4 corners; it finishes by itself on the 4th
+      const got = draft && draft.tool === tool && !draft.rect ? draft.pts : [];
+      if (got.length === 3) { setDraft(null); addStepBox(tool, orientBox([...got, p])); return; }
       setSelId(null);
-      setDraft({ tool, pts: [p] });
+      setDraft({ tool, pts: [...got, p] });
       return;
     }
     // area / line: each tap adds a corner; tapping the first corner again closes an area
@@ -460,7 +496,7 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   // the tap that opens the card (finger down on the photo) must not also press a button that appears under it:
   // a click in the card only counts when the finger went down on the card
   const cardDown = useRef(false);
-  useEffect(() => { cardDown.current = false; if (placeSteps && placeSteps !== selId) setPlaceSteps(null); }, [selId]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { cardDown.current = false; if (placeSteps && placeSteps !== selId) setPlaceSteps(null); if (countFor && countFor.id !== selId) { setCountFor(null); setCountMore(false); } }, [selId]); // eslint-disable-line react-hooks/exhaustive-deps
   const autoView = useRef(null); // the view before the photo was moved to show the item, to put it back after
   function closeCard() {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // closes the keyboard
@@ -512,15 +548,27 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
     return "";
   })();
   const selSize = sel && selTool && (selTool.unit === "sq ft" || selTool.unit === "linear ft") ? shapeSize(design, sel) : null;
+  // "How many steps?": the box of steps or the steps in a wall it's for, and how many it has now
+  const countShape = countFor && shapes.find((x) => x.id === countFor.id);
+  const countNow = !countShape ? 0 : countFor.wi != null ? ((wallSteps(countShape)[countFor.wi] || {}).count || 0) : (countShape.lines || []).length;
+  function setCount(n, close = true) {
+    if (!countShape) return;
+    const c = Math.max(1, Math.min(15, n));
+    if (countFor.wi != null) setShape(countShape.id, { steps: wallSteps(countShape).map((w, i) => (i === countFor.wi ? { ...w, count: c } : w)) });
+    else change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === countShape.id ? setStepCount(x, c) : x)) }));
+    if (close) { setCountFor(null); setCountMore(false); }
+  }
+  const setWallCount = (x, wi, c) => setShape(x.id, { steps: wallSteps(x).map((w, i) => (i === wi ? { ...w, count: Math.max(1, Math.min(15, c)) } : w)) });
   const setSize = (k, v) => setShape(sel.id, { size: { ...(sel.size || {}), [k]: v === "" ? "" : Math.max(0, Math.min(100000, Number(v) || 0)) } });
   const hint = !canWrite ? "" : tool === "select" ? "Tap something to change it. Drag it to move it, or drag its white dots to reshape it."
     : tool === "erase" ? "Tap anything to rub it out."
       : tool === "pen" ? (!cur ? "Pen: pick what to draw below, then draw it with your finger."
+        : cur.shape === "steps" ? "Pen: draw a rough box where the steps go, then pick how many."
         : cur.shape === "area" ? `Pen: draw the ${cur.label.toLowerCase()} with your finger. Go all the way around; it closes when you lift your finger.`
-          : cur.shape === "steps" ? "Pen: draw the edge of each step with your finger."
+          : cur.shape === "steps" ? "Pen: draw a rough box where the steps go."
             : cur.shape === "point" ? `Pen: draw or tap where the ${cur.label.toLowerCase()} goes.` : `Pen: draw the ${cur.label.toLowerCase()} with your finger.`)
       : tool === "notepen" ? "Note pen: draw anything, then say what should go there. The AI only uses marks with a note."
-      : cur && cur.shape === "steps" ? "Tap the left end, then the right end of each step. Lines drawn close together become one set of steps."
+      : cur && cur.shape === "steps" ? "Drag a box where the steps go (or tap its 4 corners), then pick how many steps."
       : cur && cur.shape === "point" ? `Tap to place a ${cur.label.toLowerCase()}.` : cur && cur.shape === "area" ? `Tap around the ${cur.label.toLowerCase()}, corner by corner.` : cur ? `Tap along the ${cur.label.toLowerCase()}.` : "";
 
   return (
@@ -563,6 +611,25 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
           <StudioSvg data={data} base={design.base} kind={kind} labels selected={selId} draft={draft} unit={Math.min(2.4 / view.s, Math.max(design.base.w, design.base.h) / 300)} className="dz-svg" />
         </div>
       </div>
+        {countShape && countNow > 0 && !drawing && (
+          <div className="st-countbar" role="group" aria-label="How many steps?" data-act="st-countbar">
+            <span className="st-countbar-q">How many steps?</span>
+            {!countMore ? (
+              <div className="st-count-nums">
+                {[1, 2, 3, 4, 5].map((n) => <button key={n} className={countNow === n ? "on" : ""} onClick={() => setCount(n)} data-act={`st-count-${n}`}>{n}</button>)}
+                <button className={countNow > 5 ? "on" : ""} onClick={() => { setCountMore(true); if (countNow < 6) setCount(6, false); }} data-act="st-count-more">6+</button>
+              </div>
+            ) : (
+              <div className="st-count-step">
+                <button onClick={() => setCount(countNow - 1, false)} disabled={countNow <= 1} aria-label="One fewer step" data-act="st-count-minus"><Minus size={18} /></button>
+                <b data-act="st-count-val">{countNow}</b>
+                <button onClick={() => setCount(countNow + 1, false)} disabled={countNow >= 15} aria-label="One more step" data-act="st-count-plus"><Plus size={18} /></button>
+                <button className="primary-sm" onClick={() => { setCountFor(null); setCountMore(false); }} data-act="st-count-done"><Check size={15} /> Done</button>
+              </div>
+            )}
+            {countFor.wi == null && <button className="ghost-sm" onClick={() => change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === countShape.id ? flipBox(x) : x)) }))} data-act="st-count-flip"><ArrowUpDown size={15} /> Flip</button>}
+          </div>
+        )}
         {placeSteps && (
           <div className="dz-pipe-bar st-drawbar" data-act="st-place-bar">
             <span>Tap on the wall where the steps go</span>
@@ -571,7 +638,7 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
         )}
         {stepping && (
           <div className="dz-pipe-bar st-drawbar" data-act="st-draw-bar">
-            <span>{cur.label}: now tap the other end of this step</span>
+            <span>{cur.label}: {draft.rect ? "let go to make the box" : draft.pts.length === 1 ? "tap the next corner (3 more)" : draft.pts.length === 2 ? "2 more corners" : "1 more corner"} — or drag a box</span>
             <button className="ghost-sm" onClick={() => setDraft(null)} data-act="st-draw-cancel">Cancel</button>
           </div>
         )}
@@ -607,7 +674,15 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
             <button className="icon-plain" onClick={closeCard} aria-label="Close" data-act="st-props-x"><X size={20} /></button>
           </div>
           <div className="st-props-body">
-            {selSet && (
+            {selSet && isBoxSet(sel) && (
+              <div className="st-stepcount" data-act="st-stepcount">
+                <button onClick={() => change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === sel.id ? setStepCount(x, sel.lines.length - 1) : x)) }))} disabled={sel.lines.length <= 1} aria-label="One fewer step" data-act="st-steps-minus"><Minus size={20} /></button>
+                <b data-act="st-steps-val">{sel.lines.length} {sel.lines.length === 1 ? "step" : "steps"}</b>
+                <button onClick={() => change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === sel.id ? setStepCount(x, sel.lines.length + 1) : x)) }))} disabled={sel.lines.length >= 15} aria-label="One more step" data-act="st-steps-plus"><Plus size={20} /></button>
+                <button className="ghost-sm" onClick={() => change((d) => ({ ...d, shapes: d.shapes.map((x) => (x.id === sel.id ? flipBox(x) : x)) }))} data-act="st-steps-flip"><ArrowUpDown size={15} /> Flip</button>
+              </div>
+            )}
+            {selSet && !isBoxSet(sel) && (
               <div className="st-steps-btns">
                 <button className="ghost-sm" onClick={() => setShape(sel.id, addStepLine(sel))} data-act="st-step-add"><ArrowUp size={15} /> Add a step</button>
                 <button className="ghost-sm" onClick={() => setShape(sel.id, removeStepLine(sel))} disabled={sel.lines.length <= 1} data-act="st-step-remove"><ArrowDown size={15} /> Remove a step</button>
@@ -641,9 +716,16 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
             {selTool.retaining && (
               <div className="st-wallsteps" data-act="st-wallsteps">
                 <span className="muted small">Steps built into the wall{(sel.steps || []).length ? `: ${sel.steps.length}` : ""}</span>
+                {wallSteps(sel).map((w, wi) => (
+                  <div key={wi} className="st-wallstep" data-act="st-wallstep">
+                    <span className="grow">Steps {wi + 1} · <b>{w.count} {w.count === 1 ? "step" : "steps"}</b></span>
+                    <button className="icon-btn" onClick={() => setWallCount(sel, wi, w.count - 1)} disabled={w.count <= 1} aria-label={`Fewer steps in set ${wi + 1}`} data-act="st-wallstep-minus"><Minus size={16} /></button>
+                    <button className="icon-btn" onClick={() => setWallCount(sel, wi, w.count + 1)} disabled={w.count >= 15} aria-label={`More steps in set ${wi + 1}`} data-act="st-wallstep-plus"><Plus size={16} /></button>
+                    <button className="icon-btn del" onClick={() => { setShape(sel.id, { steps: wallSteps(sel).filter((_, i) => i !== wi) }); setCountFor(null); }} aria-label={`Remove steps ${wi + 1}`} data-act="st-wallstep-x"><Trash2 size={16} /></button>
+                  </div>
+                ))}
                 <div className="st-steps-btns">
                   <button className={`ghost-sm${placeSteps === sel.id ? " on" : ""}`} onClick={() => { setPlaceSteps(placeSteps === sel.id ? null : sel.id); setPenMsg(placeSteps === sel.id ? "" : "Tap on the wall where the steps go."); }} data-act="st-wall-steps-add"><Footprints size={15} /> {placeSteps === sel.id ? "Tap the wall… (cancel)" : "Add steps"}</button>
-                  {(sel.steps || []).length > 0 && <button className="ghost-sm" onClick={() => setShape(sel.id, { steps: sel.steps.slice(0, -1) })} data-act="st-wall-steps-remove"><Trash2 size={15} /> Remove last steps</button>}
                 </div>
               </div>
             )}

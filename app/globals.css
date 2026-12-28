@@ -5915,3 +5915,7 @@ html[data-themed] .rc { background: #070b16; }
 .st-nonote { display: block; font-style: normal; font-size: 13px; font-weight: 600; color: #fbbf24; }
 .st-items .st-nonote { display: inline; }
 .ps-studio .st-basic { flex-wrap: wrap; }
+/* sign-in page: "or" divider and Sign in with Face ID */
+.aor { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.aor::before, .aor::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.abtn.face-btn { background: rgba(255,255,255,.08); border: 1px solid var(--line); color: var(--ink); box-shadow: none; display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; }

@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, MailCheck, Mail, Lock, User, ArrowRight, MapPin, FileText, CalendarCheck, Sparkles } from "lucide-react";
+import { Loader2, MailCheck, Mail, Lock, User, ArrowRight, MapPin, FileText, CalendarCheck, Sparkles, ScanFace } from "lucide-react";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
 import CrewlyLogo from "@/components/CrewlyLogo";
 import AuthScene from "@/components/AuthScene";
 import AuthField from "@/components/AuthField";
-import { setRemember as setRememberDevice, markUnlocked, rememberPassword } from "@/lib/applock";
+import { setRemember as setRememberDevice, markUnlocked, rememberPassword, signInWithPasskey } from "@/lib/applock";
 
 const WORDS = ["Knock.", "Quote.", "Schedule.", "Get paid."];
 
@@ -18,6 +18,19 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
+  const [canFace, setCanFace] = useState(false);
+  const [faceBusy, setFaceBusy] = useState(false);
+  useEffect(() => { setCanFace(typeof window !== "undefined" && !!window.PublicKeyCredential && !!navigator.credentials); }, []);
+  async function faceSignIn() {
+    setMsg(""); setFaceBusy(true);
+    const r = await signInWithPasskey();
+    setFaceBusy(false);
+    if (r.error) { setMsg(r.error); return; }
+    setRememberDevice(true);
+    markUnlocked(); // just used Face ID: don't ask again straight away
+    const acc = await getAccount();
+    router.replace(nextPath(acc));
+  }
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [resetSent, setResetSent] = useState(false);
@@ -210,6 +223,15 @@ export default function Login() {
                     )}
                   </button>
                 </form>
+                {mode === "signin" && canFace && (
+                  <>
+                    <div className="aor"><span>or</span></div>
+                    <button type="button" className="abtn face-btn" onClick={faceSignIn} disabled={faceBusy || busy} data-act="login-faceid">
+                      {faceBusy ? <Loader2 size={20} className="spin" /> : <><ScanFace size={20} /> Sign in with Face ID</>}
+                    </button>
+                    <p className="afine">Works once you've turned on Face ID in Crewly on this device (Settings → Security, or when the app offers it after you sign in).</p>
+                  </>
+                )}
               </div>
             </>
           ) : (

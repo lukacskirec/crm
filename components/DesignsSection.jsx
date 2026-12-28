@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, Plus, X, Camera, Satellite, Droplets, ChevronRight, ChevronLeft, FileText, Flower2, Fence, Snowflake } from "lucide-react";
+import { Loader2, Plus, X, Camera, Satellite, Droplets, ChevronRight, ChevronLeft, FileText, Flower2, Fence, Snowflake, PencilLine } from "lucide-react";
+import SketchStart from "@/components/designs/SketchStart";
 import { STUDIOS, STUDIO_KEYS, blankStudioData, studioOf } from "@/lib/studios";
 import StudioSvg from "@/components/designs/StudioSvg";
 import DesignSvg from "@/components/DesignSvg";
@@ -186,7 +187,7 @@ export function StudioTiles({ onPick, big = false }) {
   );
 }
 
-export function NewDesignSheet({ account, client, properties, onClose, onBack, from, kind: kindIn }) {
+export function NewDesignSheet({ account, client, properties, onClose, onBack, from, kind: kindIn, sketch: sketchIn = false }) {
   const router = useRouter();
   const [kind, setKind] = useState(kindIn || null);
   const sites = [
@@ -198,6 +199,7 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
   const [framing, setFraming] = useState(null); // { lng, lat } while picking the view
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
+  const [sketching, setSketching] = useState(sketchIn); // Start from a drawing is open (straight away from the Designs page tile)
   const file = useRef(null);
   const kbFit = useKeyboardFit();
   const downOnBg = useRef(false);
@@ -255,6 +257,11 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
           </div>
         )}
         <div className="dz-new-opts">
+          {kind !== "sprinkler" && kind !== "christmas" && (
+            <button type="button" className={`dz-opt dz-opt-sketch${sketchIn ? " hot" : ""}`} onClick={() => setSketching(true)} disabled={!!busy} data-act="new-from-drawing">
+              <PencilLine size={22} /><b>Start from a drawing</b><span>A pencil sketch of the yard: the AI asks what each thing is, then renders it</span>
+            </button>
+          )}
           <button type="button" className="dz-opt" onClick={() => file.current && file.current.click()} disabled={!!busy}>
             {busy === "photo" ? <Loader2 size={22} className="spin" /> : <Camera size={22} />}
             <b>{busy === "photo" ? "Getting your photo ready…" : "Photo"}</b><span>{kind === "sprinkler" ? "Take or upload a photo of the lawn" : "Take or upload a photo of the house or yard"}</span>
@@ -268,6 +275,7 @@ export function NewDesignSheet({ account, client, properties, onClose, onBack, f
         {err && <p className="auth-msg" role="alert" data-act="new-design-err">{err}</p>}
         </>)}
       </div>
+      {sketching && <SketchStart account={account} client={client} site={site} kind={kind} name={name} from={from} onClose={() => setSketching(false)} />}
       {framing && <SatelliteFramer at={framing} onClose={() => setFraming(null)} onUse={async (v) => make(await aerialBase(account, v))} />}
     </div>
   );

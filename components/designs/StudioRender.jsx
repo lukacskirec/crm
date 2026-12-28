@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X, Loader2, Sparkles, RotateCcw, Check, Trash2, ChevronsLeftRight, Minus, Plus, ListChecks, Pencil, ChevronLeft, ChevronRight, PenLine } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { renderAspect, renderUrls } from "@/lib/designs";
+import { renderAspect, renderUrls, baseImageUrl } from "@/lib/designs";
 import { loadImage } from "@/lib/designSheet";
 import { setupMsg } from "@/lib/dbUpdates";
 import { changesText } from "@/lib/studioChange";
@@ -27,7 +27,7 @@ function jpeg(canvasOrImg) {
 }
 
 // The AI makes 3 takes on the drawn plan. Pick one, try again (all 3, or just one), compare with the photo.
-export default function StudioRender({ account, design, imgUrl, kind, onData, onChosen, onClose }) {
+export default function StudioRender({ account, design, imgUrl, kind, onData, onChosen, onClose, autoStart = false }) {
   const S = STUDIOS[kind];
   const data = design.data;
   const meta = data.renders || {};
@@ -69,18 +69,31 @@ export default function StudioRender({ account, design, imgUrl, kind, onData, on
   const older = (list || []).filter((r) => !shownIds.has(r.id));
 
   // the photo and the guide (the photo with the plan drawn on it, numbered)
+  // From a pencil drawing: the guide is the drawing; image 1 is the photo of the yard when there is one, else the drawing
+  const yardPhoto = data.sketch && data.sketch.photo ? data.sketch.photo : null;
   async function pictures() {
     const img = await loadImage(imgUrl);
     const guide = await studioGuide(img, data, design.base, kind);
     // image 3, the flat colour map, only once the AI server knows about it (older servers take two pictures)
     const map = status && status.takes_map ? jpeg(await studioMap(data, design.base, kind, img.naturalWidth || img.width, img.naturalHeight || img.height)) : null;
-    return { plain: jpeg(img), drawn: jpeg(guide), map };
+    const first = yardPhoto ? await loadImage(await baseImageUrl({ source: "photo", path: yardPhoto.path })) : img;
+    return { plain: jpeg(first), drawn: jpeg(guide), map };
   }
+  const aspect = yardPhoto && yardPhoto.w ? renderAspect({ w: yardPhoto.w, h: yardPhoto.h }) : renderAspect(design.base);
+  // opened from "Render design" (Start from a drawing): start straight away
+  const started = useRef(false);
+  useEffect(() => {
+    if (!autoStart || started.current || !status || status.configured === false || list === null) return;
+    started.current = true;
+    if ((list || []).length) return; // already rendered once
+    if (checked) make(); else setChecking(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart, status, list]);
 
   async function one(v, pics, batchId) {
     setSlots((s) => ({ ...s, [v.key]: { busy: true } }));
     const { data: res, error } = await supabase.functions.invoke("design-render", {
-      body: { action: "render", design_id: design.id, plain: pics.plain, drawn: pics.drawn, ...(pics.map ? { map: pics.map } : {}), prompt: studioPrompt(design, v, { time, map: !!pics.map }), aspect: renderAspect(design.base) },
+      body: { action: "render", design_id: design.id, plain: pics.plain, drawn: pics.drawn, ...(pics.map ? { map: pics.map } : {}), prompt: studioPrompt(design, v, { time, map: !!pics.map }), aspect },
     });
     if (error || !res || !res.render) {
       const j = error ? await fnError(error) : {};

@@ -2,6 +2,9 @@
 
 import { DoNotServiceWarning } from "@/components/Tags";
 import { quoteItemsFromDesign } from "@/lib/designs";
+import { studioOf } from "@/lib/studios";
+// the price book service a design's lines are priced from
+const bookFor = (book, d) => { const sv = book && book.services; if (!sv) return null; const k = studioOf(d); return (k === "sprinkler" ? sv.irrigation : k === "christmas" ? sv.holiday_lighting : sv.landscaping) || null; };
 import { loadCatalog } from "@/lib/equipment";
 import { useEffect, useMemo, useState } from "react";
 import EmailButton from "@/components/EmailButton";
@@ -133,7 +136,7 @@ export default function QuoteEditor({ id }) {
           const { data: d } = await supabase.from("designs").select("*").eq("id", params.get("addDesign")).maybeSingle();
           if (d && (!data.customer_id || d.customer_id === data.customer_id)) {
             const book = await loadPricing(account).catch(() => null);
-            const lines = quoteItemsFromDesign(d, book && book.services ? book.services.irrigation || null : null, (await loadCatalog(account)).cat).map(normLine);
+            const lines = quoteItemsFromDesign(d, bookFor(book, d), (await loadCatalog(account)).cat).map(normLine);
             items = [...items, ...lines];
             extra = { _designId: d.id };
             setMsg(`Added ${lines.length} line${lines.length === 1 ? "" : "s"} from “${d.name}” and its layout picture. Check the prices, then Save.`);
@@ -158,7 +161,7 @@ export default function QuoteEditor({ id }) {
           const site = fromDesign && fromDesign.property_id ? fromDesign.property_id : prop ? prop.id : null;
           // the design's parts get price book prices where a name matches (irrigation service)
           const book = fromDesign ? await loadPricing(account).catch(() => null) : null;
-          const irrigation = book && book.services ? book.services.irrigation || null : null;
+          const irrigation = fromDesign ? bookFor(book, fromDesign) : null;
           const { data: siteRow } = fromDesign && fromDesign.property_id
             ? await supabase.from("properties").select("id, address").eq("id", fromDesign.property_id).maybeSingle()
             : { data: null };
@@ -535,7 +538,7 @@ export default function QuoteEditor({ id }) {
         upsellRules={Array.isArray(settings.upsells) ? settings.upsells : STARTER_UPSELLS} />
       <QuoteLayouts q={q} set={set} account={account} canEdit={canEdit && cloud} onLines={async (d) => {
         const book = await loadPricing(account).catch(() => null);
-        const lines = quoteItemsFromDesign(d, book && book.services ? book.services.irrigation || null : null, (await loadCatalog(account)).cat).map(normLine);
+        const lines = quoteItemsFromDesign(d, bookFor(book, d), (await loadCatalog(account)).cat).map(normLine);
         setQ((cur) => ({ ...cur, items: [...(cur.items || []), ...lines] }));
         setMsg(`Added the layout picture and ${lines.length} line${lines.length === 1 ? "" : "s"} from “${d.name}”. Check the prices, then Save.`);
       }} />

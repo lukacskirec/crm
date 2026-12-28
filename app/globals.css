@@ -5919,3 +5919,38 @@ html[data-themed] .rc { background: #070b16; }
 .aor { display: flex; align-items: center; gap: 10px; margin: 14px 0 10px; color: var(--muted); font-size: 13px; font-weight: 600; }
 .aor::before, .aor::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .abtn.face-btn { background: rgba(255,255,255,.08); border: 1px solid var(--line); color: var(--ink); box-shadow: none; display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; }
+
+/* ---------- tour card: solid, high contrast, the same in every theme (no theme can recolour it) ---------- */
+.tour-bubble, html[data-themed] .tour-bubble { background: #0f172a !important; color: #f8fafc !important; border: 1.5px solid #38bdf8 !important;
+  backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: 0 18px 50px rgba(0,0,0,.6), 0 0 0 4px rgba(56,189,248,.18) !important; }
+.tour-bubble.arrow-up::before, .tour-bubble.arrow-down::before { background: #0f172a !important; border: 1.5px solid #38bdf8; }
+.tour-bubble.arrow-up::before { border-right: 0; border-bottom: 0; }
+.tour-bubble.arrow-down::before { border-left: 0; border-top: 0; }
+.tour-bubble h3, html[data-themed] .tour-bubble h3 { font-size: 20px !important; line-height: 1.25; color: #ffffff !important; -webkit-text-fill-color: #ffffff; font-weight: 800; }
+.tour-bubble p, html[data-themed] .tour-bubble p { font-size: 16px !important; line-height: 1.5; color: #e2e8f0 !important; -webkit-text-fill-color: #e2e8f0; }
+.tour-bubble .tour-count, html[data-themed] .tour-bubble .tour-count { color: #7dd3fc !important; -webkit-text-fill-color: #7dd3fc; font-size: 13px; }
+.tour-bubble .tour-skip { color: #cbd5e1 !important; -webkit-text-fill-color: #cbd5e1; }
+.tour-bubble .tour-back { color: #0f172a !important; -webkit-text-fill-color: #0f172a; background: #e2e8f0 !important; }
+.tour-bubble .tour-next { color: #fff !important; -webkit-text-fill-color: #fff; background: #2563eb !important; }
+.tour-hole { box-shadow: 0 0 0 9999px rgba(2, 6, 23, .72), 0 0 0 3px #38bdf8 inset, 0 0 0 3px #38bdf8 !important; }
+.tour-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tour-speak { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border-radius: 17px; font-size: 13.5px; font-weight: 700;
+  color: #e2e8f0 !important; -webkit-text-fill-color: #e2e8f0; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25); }
+.tour-speak.on { color: #0f172a !important; -webkit-text-fill-color: #0f172a; background: #7dd3fc; border-color: #7dd3fc; }
+.tour-said { background: #fde047; color: #0f172a !important; -webkit-text-fill-color: #0f172a; border-radius: 4px; box-shadow: 0 0 0 2px #fde047; }
+.tour-voice { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px; border-radius: 14px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); }
+.tour-voice > button { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: #fff !important; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.2); }
+.tour-speeds { display: flex; gap: 6px; }
+.tour-speeds button { min-height: 34px; padding: 0 10px; border-radius: 10px; font-size: 13px; font-weight: 700; color: #e2e8f0 !important; -webkit-text-fill-color: #e2e8f0; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.2); }
+.tour-speeds button.on { color: #0f172a !important; -webkit-text-fill-color: #0f172a; background: #7dd3fc; border-color: #7dd3fc; }
+.tour-auto { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; font-weight: 600; color: #e2e8f0; }
+.tour-voice select { flex: 1 1 100%; min-height: 36px; border-radius: 10px; padding: 0 10px; font-size: 14px; color: #0f172a; background: #f1f5f9; border: 0; }
+.tour-ringer, .tour-novoice { flex: 1 1 100%; margin: 0 !important; font-size: 13px !important; color: #fde68a !important; -webkit-text-fill-color: #fde68a; }
+.tour-novoice { margin: 6px 0 0 !important; }
+.tour-read-set { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.tour-read-set .switch-row { display: flex; align-items: flex-start; gap: 10px; font-size: 15px; }
+.tour-read-set .switch-row input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
+.tour-read-set .switch-row small { display: block; font-size: 13px; }
+.tour-read-speed { align-self: flex-start; }
+.tour-head { margin-bottom: 8px; }
+.tour-bubble h3 { margin: 0 0 8px !important; }

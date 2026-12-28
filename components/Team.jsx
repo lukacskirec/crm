@@ -6,7 +6,7 @@ import { ArrowLeft, Copy, RefreshCw, Loader2, UserMinus, Check, Share2, Clock, W
 import RolePicker from "@/components/RolePicker";
 import ChatTabs from "@/components/chat/ChatTabs";
 import Link from "next/link";
-import PayRateSheet from "@/components/payroll/PayRateSheet";
+import PayRateSheet, { payWords } from "@/components/payroll/PayRateSheet";
 import { supabase, hasSupabase, getAccount } from "@/lib/supabase";
 import { accessFor, readPreview } from "@/lib/plans";
 import { copyText, canShare, shareText } from "@/lib/copy";
@@ -29,6 +29,8 @@ export default function Team() {
   const [payFor, setPayFor] = useState(null);
   const [rolePick, setRolePick] = useState(null);
   const [toured, setToured] = useState({}); // who has finished their guided tour (owners/managers, 057)
+  const [rates, setRates] = useState(null); // user_id -> pay row (owners/managers), null until loaded or before 039
+  const [queue, setQueue] = useState([]); // "Set pay" walk-through: people left after the one open
 
   async function load() {
     const a = await getAccount();
@@ -38,8 +40,19 @@ export default function Team() {
     if (a.mode === "cloud") {
       const { data } = await supabase.from("profiles").select("id, full_name, role, created_at").order("created_at");
       setMembers(data || []);
+      const role = a.profile && a.profile.role;
+      if (role === "owner" || role === "manager") {
+        const pr = await supabase.from("pay_rates").select("user_id, pay_type, hourly_wage, salary_per_period, job_rates");
+        if (!pr.error) setRates(Object.fromEntries((pr.data || []).map((x) => [x.user_id, x])));
+      }
     }
   }
+  // came from Settings → Pay & payroll (/team#pay): scroll to the pay part
+  useEffect(() => {
+    if (!rates || typeof window === "undefined" || window.location.hash !== "#pay") return;
+    const t = setTimeout(() => { const el = document.getElementById("pay"); if (el) el.scrollIntoView({ block: "start" }); }, 200);
+    return () => clearTimeout(t);
+  }, [rates]);
 
   useEffect(() => {
     if (!hasSupabase) return router.replace("/dashboard");
@@ -135,8 +148,18 @@ export default function Team() {
 
       {msg && <p className="auth-msg">{msg}</p>}
 
-      <section className="panel">
-        <h2>Members ({members.length})</h2>
+      <section className="panel" id="pay">
+        <h2>Members &amp; pay ({members.length})</h2>
+        {canManage && rates && (() => {
+          const missing = members.filter((m) => !payWords(rates[m.id]));
+          if (!missing.length) return null;
+          return (
+            <div className="pay-banner" role="status" data-act="pay-banner">
+              <span className="grow"><b>{missing.length === 1 ? `${missing[0].id === me.id ? "You don't" : `${(missing[0].full_name || "Someone").split(" ")[0]} doesn't`} have a pay rate yet` : `${missing.length} people don't have a pay rate yet`}</b> — set {missing.length === 1 ? "it" : "them"} so hours turn into pay.</span>
+              <button className="primary-sm" onClick={() => { setPayFor(missing[0]); setQueue(missing.slice(1)); }} data-act="pay-banner-set">Set pay</button>
+            </div>
+          );
+        })()}
         <ul className="members">
           {members.map((m) => (
             <li key={m.id}>
@@ -145,10 +168,13 @@ export default function Team() {
                 <b>{m.full_name || "No name"}{m.id === me.id ? " (you)" : ""}</b>
                 <span className="muted small">{ROLES.find((r) => r.key === m.role)?.hint}</span>
                 {canManage && toured[m.id] && <span className="tour-done-chip"><Check size={11} /> Took the tour</span>}
+                {canManage && rates && (payWords(rates[m.id])
+                  ? <span className="pay-line" data-act="pay-line">{payWords(rates[m.id])}</span>
+                  : <span className="pay-line none" data-act="pay-line">Pay not set</span>)}
               </div>
               {canManage && m.id !== me.id ? (
                 <div className="member-actions">
-                  <button className="icon-plain" onClick={() => setPayFor(m)} aria-label={`Pay for ${m.full_name || "this person"}`}><DollarSign size={18} /></button>
+                  <button className="pay-btn" onClick={() => { setPayFor(m); setQueue([]); }} aria-label={`${rates && payWords(rates[m.id]) ? "Change" : "Set"} pay for ${m.full_name || "this person"}`} data-act="pay-set"><DollarSign size={15} /> {rates && payWords(rates[m.id]) ? "Change pay" : "Set pay"}</button>
                   <button className="role-btn" onClick={() => setRolePick(m)} aria-haspopup="dialog" aria-label={`Role for ${m.full_name || "this person"}: ${ROLES.find((r) => r.key === m.role)?.label || m.role}. Change`}>
                     {ROLES.find((r) => r.key === m.role)?.label || m.role} <ChevronDown size={15} />
                   </button>
@@ -158,7 +184,7 @@ export default function Team() {
                 </div>
               ) : (
                 <div className="member-actions">
-                  {canManage && <button className="icon-plain" onClick={() => setPayFor(m)} aria-label="Your pay"><DollarSign size={18} /></button>}
+                  {canManage && <button className="pay-btn" onClick={() => { setPayFor(m); setQueue([]); }} data-act="pay-set-mine"><DollarSign size={15} /> {rates && payWords(rates[m.id]) ? "Your pay" : "Set your pay"}</button>}
                   <span className="role-tag">{ROLES.find((r) => r.key === m.role)?.label}</span>
                 </div>
               )}
@@ -166,11 +192,17 @@ export default function Team() {
           ))}
         </ul>
         {confirmId && <p className="muted small">Tap the remove button again to remove them.</p>}
-        {canManage && acc.mode === "cloud" && <p className="muted small">Tap $ to set someone&rsquo;s pay for payroll.</p>}
+        {canManage && acc.mode === "cloud" && <p className="muted small">Pay is used for payroll and My hours. Only owners and managers see it.</p>}
       </section>
       {rolePick && <RolePicker person={rolePick} roles={ROLES.filter((r) => r.key !== "owner" || me.role === "owner")} onClose={() => setRolePick(null)}
         onPick={async (key) => { const e = await setRole(rolePick.id, key); setRolePick(null); if (!e) setMsg(`Role changed for ${rolePick.full_name || "them"}.`); }} />}
-      {payFor && <PayRateSheet account={acc} person={payFor} onClose={() => setPayFor(null)} onSaved={(m) => { setPayFor(null); setMsg(m); }} />}
+      {payFor && <PayRateSheet key={payFor.id} account={acc} person={payFor} queueLeft={queue.length} onClose={() => { setPayFor(null); setQueue([]); }}
+        onSaved={(m, row) => {
+          setMsg(m);
+          if (row) setRates((cur) => ({ ...(cur || {}), [row.user_id]: { ...(cur && cur[row.user_id]), ...row } }));
+          // walking through everyone without pay: open the next one
+          if (queue.length) { setPayFor(queue[0]); setQueue(queue.slice(1)); } else setPayFor(null);
+        }} />}
     </div>
   );
 }

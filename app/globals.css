@@ -5983,3 +5983,31 @@ html[data-themed] .rc { background: #070b16; }
 .cfield-new > span { display: inline-flex; align-items: center; gap: 6px; }
 .cfield-back { align-self: flex-start; }
 .csearch-head { padding: 6px 12px 2px; font-weight: 700; letter-spacing: .02em; }
+
+/* ---------- pay: easy to see and set ---------- */
+.pay-line { display: block; margin-top: 2px; font-size: 13.5px; font-weight: 700; color: #34d399; }
+.pay-line.none { color: #fbbf24; }
+.pay-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 12px; font-size: 13.5px; font-weight: 700; white-space: nowrap;
+  color: var(--ink); background: rgba(16, 185, 129, .14); border: 1px solid rgba(16, 185, 129, .55); }
+.member-actions { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.pay-banner { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin: 0 0 12px; padding: 10px 10px 10px 14px; border-radius: 14px;
+  background: rgba(245, 158, 11, .14); border: 1px solid rgba(245, 158, 11, .55); color: var(--ink); font-size: 14px; }
+.pay-banner .grow { flex: 1 1 220px; }
+.pr-amount { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; }
+.pr-amount-box { display: flex; align-items: center; gap: 8px; padding: 0 14px; height: 60px; border-radius: 16px; border: 1.5px solid var(--line); background: rgba(255,255,255,.05); }
+.pr-amount-box:focus-within { border-color: var(--accent, #2563eb); }
+.pr-amount-box b { font-size: 24px; }
+.pr-amount-box input { flex: 1; min-width: 0; font-size: 26px; font-weight: 800; background: transparent; border: 0; outline: none; color: var(--ink); padding: 0; height: auto; }
+.pr-amount-box em { font-style: normal; font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.pr-more { display: block; margin: 4px 0 8px; padding: 8px 0; background: none; border: 0; color: var(--accent, #60a5fa); font-size: 14.5px; font-weight: 700; text-align: left; }
+.pr-queue { margin: 0 0 8px; font-size: 13px; font-weight: 700; color: #fbbf24; }
+.mh-ratenone-boss { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.mh-saved { display: block; margin-top: 6px; font-size: 13.5px; font-weight: 600; color: #34d399; }
+.pay-nudge { position: fixed; z-index: 70; left: 12px; right: 12px; bottom: calc(var(--tabbar-h) + var(--bottom) + 10px); display: flex; align-items: center; gap: 10px;
+  padding: 8px 8px 8px 14px; border-radius: 16px; background: rgba(9, 13, 26, .96); border: 1px solid rgba(245, 158, 11, .7); color: var(--ink); box-shadow: 0 10px 30px rgba(0,0,0,.5); font-size: 14px; font-weight: 600; }
+.pay-nudge .primary-sm { height: 38px; display: inline-flex; align-items: center; white-space: nowrap; text-decoration: none; }
+@media (min-width: 900px) { .pay-nudge { left: auto; right: 16px; bottom: 16px; width: 560px; } }
+/* while the nudge shows, pages get room at the bottom so nothing stays stuck under it */
+body:has(.pay-nudge) .shell-main { padding-bottom: 96px; }
+body:has(.dash-overlay, .cf-overlay, .role-overlay, .pr-rate-overlay, .pl-modal, .tour-layer) .pay-nudge { display: none; }
+.pr-rate { position: relative; }

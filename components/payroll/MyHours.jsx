@@ -10,6 +10,7 @@ import { periodFor, personPay, dayIn, hoursOf, hhmm, withDefaults } from "@/lib/
 import { loadPeriod } from "@/lib/payroll";
 import { loadClockSettings } from "@/lib/timeclock";
 import PeriodNav from "@/components/payroll/PeriodNav";
+import PayRateSheet from "@/components/payroll/PayRateSheet";
 
 const t = (ts) => new Date(ts).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 const dayName = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-CA", { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
@@ -24,7 +25,10 @@ export default function MyHours() {
   const [raw, setRaw] = useState(null);
   const [pay, setPay] = useState(null);
   const [err, setErr] = useState("");
+  const [setting, setSetting] = useState(false); // owner/manager setting their own pay from here
+  const [saved, setSaved] = useState("");
   const me = account && account.user ? account.user.id : null;
+  const boss = !!(account && account.profile && ["owner", "manager"].includes(account.profile.role));
 
   useEffect(() => {
     if (!account || account.mode !== "cloud") return;
@@ -68,8 +72,16 @@ export default function MyHours() {
                 <ul className="mh-jobrates">{Object.entries(pay.job_rates).map(([k, v]) => <li key={k}>{k} <b>{$(v)}/h</b></li>)}</ul>
               )}
             </>
+          ) : boss ? (
+            <span className="mh-ratenone mh-ratenone-boss" data-act="mh-noset"><b>Your pay isn&rsquo;t set yet.</b>
+              <button className="primary-sm" onClick={() => setSetting(true)} data-act="mh-setpay">Set your pay</button></span>
           ) : <span className="mh-ratenone">Not set yet. Ask your manager to add your pay rate.</span>}
+          {saved && <span className="mh-saved" role="status">{saved}</span>}
         </section>
+      )}
+      {setting && account.profile && (
+        <PayRateSheet account={account} person={{ id: me, full_name: account.profile.full_name }} onClose={() => setSetting(false)}
+          onSaved={async (m) => { setSetting(false); setSaved(m); const p = await supabase.rpc("my_pay"); setPay(p.data || null); }} />
       )}
       <PeriodNav period={period} settings={settings} onChange={(p) => { setRaw(null); setPeriod(p); }} />
       {err ? <p className="auth-msg">{err}</p> : !raw ? <div className="center-pad"><Loader2 className="spin" /></div> : (

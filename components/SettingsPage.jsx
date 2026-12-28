@@ -5,7 +5,7 @@ import PushCard from "@/components/PushCard";
 import CardSettings from "@/components/CardSettings";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat, BookOpen, PhoneMissed, BellRing, Upload, Star, Gift, Inbox as InboxIcon, Compass, PenTool, Bell, IdCard } from "lucide-react";
+import { Check, GripVertical, Pin, PinOff, Loader2, LogOut, CloudSun, KeyRound, Code2, Lock, Sparkles, Search, X, ChevronRight, ChevronLeft, UserRound, Palette, PanelBottom, PartyPopper, MapPin, Wallet, PiggyBank, FileText, Brush, Images, FileSignature, CalendarDays, TrendingUp, ListChecks, Tag as TagIcon, LayoutTemplate, Wrench, HardHat, BookOpen, PhoneMissed, BellRing, Upload, Star, Gift, Inbox as InboxIcon, Compass, PenTool, Bell, IdCard , Banknote } from "lucide-react";
 import { PLANS, FEATURE_SWITCHES } from "@/lib/plans";
 import { SERVICES } from "@/lib/services";
 import { supabase } from "@/lib/supabase";
@@ -56,6 +56,7 @@ const SECTIONS = [
   { key: "designstudio", group: "Business", label: "Design Studio", icon: PenTool, color: "#7c3aed", words: "design studio ai render sprinkler spray areas driveway dry fake sprinklers keep inside gemini chatgpt picture", cloud: true },
   { key: "plan", group: "Business", label: "Plan & services", icon: Sparkles, color: "#6366f1", words: "plan services tools upgrade developer mode features" },
   { key: "crew", group: "Business", label: "Crew permissions", icon: HardHat, color: "#ea580c", words: "crew permissions preview employees workers team today prices hide", manager: true },
+  { key: "payroll", group: "Business", label: "Pay & payroll", icon: Banknote, color: "#059669", words: "pay wage wages rate rates salary hourly payroll timesheets hours employees staff pay rate set pay", manager: true, cloud: true, href: "/team#pay" },
   { key: "paid", group: "Business", label: "Getting paid", icon: Wallet, color: "#16a34a", words: "payments pay e-transfer etransfer interac stripe card credit cheque cash invoice autodeposit", manager: true },
   { key: "accounting", group: "Business", label: "Accounting", icon: BookOpen, color: "#2ca01c", words: "quickbooks quick books accountant bookkeeper xero export taxes hst books sync intuit", manager: true, cloud: true },
   { key: "finances", group: "Business", label: "Finances", icon: PiggyBank, color: "#10b981", words: "overhead commission rates profit labour cost money", manager: true },
@@ -249,7 +250,7 @@ export default function SettingsPage() {
     const I = x.icon;
     return (
       <li>
-        <button className="set-row" onClick={() => router.push(`/settings?s=${x.key}`)}>
+        <button className="set-row" onClick={() => router.push(x.href || `/settings?s=${x.key}`)} data-act={`set-row-${x.key}`}>
           <span className="set-ico" style={{ background: x.color }}><I size={17} /></span>
           <span className="set-label">{x.label}</span>
           {value[x.key] && <span className="set-val">{value[x.key]}</span>}

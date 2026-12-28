@@ -15,6 +15,7 @@ import { NeedsSignal, OfflineSchedule, OfflineClients, OfflineClient } from "@/c
 import { isOffline, NET_EVENT, signOutSafely } from "@/lib/offline";
 import { TourProvider } from "@/components/tour/Tour";
 import { WhoPullMount } from "@/components/whos/WhoPanels";
+import PayNudge from "@/components/payroll/PayNudge";
 import AlertsBell from "@/components/AlertsBell";
 import AccountingAuto from "@/components/AccountingAuto";
 import { CREW_PAGES, CREW_TABS, loadCrewPerms, readCrewPreview, writeCrewPreview } from "@/lib/crew";
@@ -348,7 +349,7 @@ export default function AppShell({ children }) {
     return (
       <Link href={PAGES[id].href} data-tour={`nav-${id}`} className={`side-link ${nested ? "nested" : ""} ${current === id ? "on" : ""} ${st === "locked" ? "locked" : ""}`}
         aria-current={current === id ? "page" : undefined}>
-        <Icon size={19} /> <span>{id === "map" ? "Door-to-door map" : id === "team" ? "Team & invites" : id === "chat" ? "Team chat" : PAGES[id].label}</span>
+        <Icon size={19} /> <span>{id === "map" ? "Door-to-door map" : id === "team" ? "Team, pay & invites" : id === "chat" ? "Team chat" : PAGES[id].label}</span>
         {st === "locked" ? (
           <em className="side-lock"><Lock size={11} /> {access.needs(id).label}</em>
         ) : counts[id] > 0 && <em className="side-badge">{counts[id] > 99 ? "99+" : counts[id]}</em>}
@@ -441,6 +442,7 @@ export default function AppShell({ children }) {
         {askFace && <FacePrompt onDone={() => setAskFace(false)} />}
         <div className="desk-strip" aria-hidden="true" />
         {cloud && <AlertsBell account={account} />}
+        {cloud && <PayNudge account={account} />}
         {cloud && !crewView && ["owner", "manager"].includes(realRole) && settings.pullWho !== false && <WhoPullMount account={account} />}
         {cloud && ["owner", "manager"].includes(realRole) && <AccountingAuto account={account} />}
         <InstallPrompt />

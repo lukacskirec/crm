@@ -8,11 +8,19 @@ import { savePayRate, saveCostRate } from "@/lib/payroll";
 import { r2 } from "@/lib/payrollMath";
 
 // Owner/manager: one person's pay. Separate from the "true cost" rate used for job profit.
-export default function PayRateSheet({ account, person, onClose, onSaved }) {
+// "$28.00/hour", "Salary" or null: how someone's pay reads in a list
+export function payWords(rate) {
+  if (!rate) return null;
+  if (rate.pay_type === "salary") return Number(rate.salary_per_period) > 0 ? `Salary · $${Number(rate.salary_per_period).toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} a pay period` : "Salary";
+  return Number(rate.hourly_wage) > 0 ? `$${Number(rate.hourly_wage).toFixed(2)}/hour` : null;
+}
+
+export default function PayRateSheet({ account, person, onClose, onSaved, queueLeft = 0 }) {
   const [r, setR] = useState(null);
   const [cost, setCost] = useState(null);
   const [burden, setBurden] = useState(15);
   const [rows, setRows] = useState([]);
+  const [showJobs, setShowJobs] = useState(false);
   const [services, setServices] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -28,6 +36,7 @@ export default function PayRateSheet({ account, person, onClose, onSaved }) {
       const d = pr.data || { pay_type: "hourly", hourly_wage: "", salary_per_period: "", job_rates: {} };
       setR({ pay_type: d.pay_type, hourly_wage: d.hourly_wage === "" ? "" : String(Number(d.hourly_wage) || ""), salary_per_period: String(Number(d.salary_per_period) || "") });
       setRows(Object.entries(d.job_rates || {}).map(([k, v]) => ({ service: k, rate: String(v) })));
+      setShowJobs(Object.keys(d.job_rates || {}).length > 0);
       setCost(er.data ? Number(er.data.hourly_cost) : null);
       setServices([...new Set((sv.data || []).map((x) => String(x.service || "").trim()).filter(Boolean))].slice(0, 40));
     })();
@@ -43,7 +52,11 @@ export default function PayRateSheet({ account, person, onClose, onSaved }) {
     let e = await savePayRate(account, person.id, { pay_type: r.pay_type, hourly_wage: wage, salary_per_period: Number(r.salary_per_period) || 0, job_rates });
     if (!e && alsoCost) e = await saveCostRate(account, person.id, suggested);
     setBusy(false);
-    if (e) setErr(e); else onSaved(alsoCost ? `Pay saved for ${person.full_name || "them"}, and their true cost set to $${suggested.toFixed(2)}/h.` : `Pay saved for ${person.full_name || "them"}.`);
+    if (e) { setErr(e); return; }
+    const saved = { user_id: person.id, pay_type: r.pay_type, hourly_wage: wage, salary_per_period: Number(r.salary_per_period) || 0, job_rates };
+    const name = (person.full_name || "They").split(" ")[0];
+    const words = r.pay_type === "salary" ? `on salary${Number(r.salary_per_period) > 0 ? ` ($${Number(r.salary_per_period).toFixed(2)} a pay period)` : ""}` : `paid $${wage.toFixed(2)}/hour`;
+    onSaved(`Saved — ${name} is ${words}.${alsoCost ? ` True cost set to $${suggested.toFixed(2)}/h.` : ""}`, saved);
   }
 
   if (typeof document === "undefined") return null;
@@ -51,16 +64,22 @@ export default function PayRateSheet({ account, person, onClose, onSaved }) {
     <div className="dash-overlay pr-rate-overlay" onClick={onClose}>
       <div className="dash-sheet glass pr-rate" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Pay rate">
         <div className="grab" />
+        <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close" data-act="pay-x"><X size={22} /></button>
         <h2>Pay for {person.full_name || "this person"}</h2>
         <p className="muted small">Only owners and managers see this.</p>
-        <div className="pr-seg">
-          <button className={r.pay_type === "hourly" ? "on" : ""} onClick={() => setR({ ...r, pay_type: "hourly" })}>Hourly</button>
-          <button className={r.pay_type === "salary" ? "on" : ""} onClick={() => setR({ ...r, pay_type: "salary" })}>Salary</button>
+        {queueLeft > 0 && <p className="pr-queue" data-act="pay-queue">{queueLeft} more after this one</p>}
+        <div className="pr-seg" role="group" aria-label="How they're paid">
+          <button className={r.pay_type === "hourly" ? "on" : ""} onClick={() => setR({ ...r, pay_type: "hourly" })} data-act="pay-hourly">Hourly</button>
+          <button className={r.pay_type === "salary" ? "on" : ""} onClick={() => setR({ ...r, pay_type: "salary" })} data-act="pay-salary">Salary</button>
         </div>
         {r.pay_type === "hourly" ? (
           <>
-            <label className="field"><span>Hourly wage ($)</span><input type="number" inputMode="decimal" min="0" step="0.25" value={r.hourly_wage} onChange={(e) => setR({ ...r, hourly_wage: e.target.value })} placeholder="e.g. 24.00" /></label>
-            <h3 className="pr-h3">Different rate for some jobs (optional)</h3>
+            <label className="pr-amount">
+              <span className="muted small">Hourly wage</span>
+              <span className="pr-amount-box"><b>$</b><input type="number" inputMode="decimal" min="0" step="0.25" value={r.hourly_wage} onChange={(e) => setR({ ...r, hourly_wage: e.target.value })} placeholder="24.00" aria-label="Hourly wage in dollars" data-act="pay-amount" /><em>per hour</em></span>
+            </label>
+            <button type="button" className="pr-more" onClick={() => setShowJobs(!showJobs)} aria-expanded={showJobs} data-act="pay-jobrates-toggle">{showJobs ? "▾" : "▸"} Different rate for some jobs? (optional)</button>
+            {showJobs && <>
             <p className="muted small">E.g. more for installs than for maintenance. Matches the job&rsquo;s service name.</p>
             {rows.map((x, i) => (
               <div key={i} className="pr-jobrate">
@@ -70,10 +89,14 @@ export default function PayRateSheet({ account, person, onClose, onSaved }) {
               </div>
             ))}
             <datalist id="pr-services">{services.map((s) => <option key={s} value={s} />)}</datalist>
-            <button className="ghost-sm" onClick={() => setRows([...rows, { service: "", rate: "" }])}><Plus size={15} /> Add a job rate</button>
+            <button className="ghost-sm" onClick={() => setRows([...rows, { service: "", rate: "" }])} data-act="pay-jobrate-add"><Plus size={15} /> Add a job rate</button>
+            </>}
           </>
         ) : (
-          <label className="field"><span>Salary each pay period ($)</span><input type="number" inputMode="decimal" min="0" step="1" value={r.salary_per_period} onChange={(e) => setR({ ...r, salary_per_period: e.target.value })} /></label>
+          <label className="pr-amount">
+            <span className="muted small">Salary</span>
+            <span className="pr-amount-box"><b>$</b><input type="number" inputMode="decimal" min="0" step="1" value={r.salary_per_period} onChange={(e) => setR({ ...r, salary_per_period: e.target.value })} placeholder="2000" aria-label="Salary in dollars" data-act="pay-amount" /><em>per pay period</em></span>
+          </label>
         )}
 
         {r.pay_type === "hourly" && wage > 0 && (
@@ -88,7 +111,7 @@ export default function PayRateSheet({ account, person, onClose, onSaved }) {
         )}
 
         {err && <p className="auth-msg">{err}</p>}
-        <button className="primary" disabled={busy} onClick={() => save(false)}>{busy ? <Loader2 size={18} className="spin" /> : null} Save pay</button>
+        <button className="primary" disabled={busy} onClick={() => save(false)} data-act="pay-save">{busy ? <Loader2 size={18} className="spin" /> : null} Save pay</button>
         {r.pay_type === "hourly" && wage > 0 && <button className="ghost" disabled={busy} onClick={() => save(true)}>Save pay and set true cost to ${suggested.toFixed(2)}/h</button>}
       </div>
     </div>,

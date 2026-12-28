@@ -3,7 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Compass, X, ChevronLeft, ChevronRight, Sparkles, HelpCircle, PlayCircle } from "lucide-react";
+import { Compass, X, ChevronLeft, ChevronRight, Sparkles, HelpCircle, PlayCircle, Volume2, VolumeX, Pause, Play, RotateCcw } from "lucide-react";
+import { voicePrefs, setVoicePrefs, canSpeak, isIOS, whenVoices, speak, stopSpeaking, pauseSpeaking, resumeSpeaking, SPEEDS } from "@/lib/tourVoice";
 import { PAGES } from "@/lib/settings";
 import { isOffline } from "@/lib/offline";
 import {
@@ -283,8 +284,64 @@ export function TourProvider({ account, canSee, featureOn = () => true, setMenu,
 }
 
 // The dimmed page with the element cut out, and the bubble beside it.
+// a step's words, with the one being read highlighted (offset = where this text starts in "Title. Text")
+function Said({ text, offset, hi }) {
+  const ws = []; const re = /(\s+)|(\S+)/g; let m; let i = 0;
+  while ((m = re.exec(text))) {
+    if (m[1]) { ws.push(m[1]); continue; }
+    const at = offset + m.index, end = at + m[2].length;
+    ws.push(<span key={i++} className={hi != null && hi >= at && hi < end ? "tour-said" : undefined}>{m[2]}</span>);
+  }
+  return <>{ws}</>;
+}
+
 function Spotlight({ run, onNext, onBack, onClose }) {
   const step = run.steps[run.i];
+  // ---- Read it to me ----
+  const [vp, setVp] = useState(() => (typeof window === "undefined" ? { on: false } : voicePrefs()));
+  const [voices, setVoices] = useState([]);
+  const [noVoice, setNoVoice] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [hi, setHi] = useState(null);
+  const [noVoiceNote] = useState(() => { try { if (localStorage.getItem("tour_voice_none_v1")) return false; } catch { /* private */ } return true; });
+  const stopRef = useRef(() => {});
+  useEffect(() => {
+    const none = () => { setNoVoice(true); try { setTimeout(() => localStorage.setItem("tour_voice_none_v1", "1"), 4000); } catch { /* private */ } };
+    if (!canSpeak()) { none(); return; }
+    let live = true;
+    whenVoices().then((v) => { if (!live) return; setVoices(v); if (!v.length) none(); });
+    const onPrefs = (e) => setVp(e.detail);
+    window.addEventListener("crewly-tour-voice", onPrefs);
+    return () => { live = false; window.removeEventListener("crewly-tour-voice", onPrefs); };
+  }, []);
+  const title = step.title, body = step.text;
+  const said = `${title}. ${body}`;
+  const readStep = useCallback(() => {
+    stopRef.current();
+    setHi(null); setPaused(false); setSpeaking(true);
+    stopRef.current = speak(said, {
+      voice: vp.voice, speed: vp.speed,
+      onWord: (i) => setHi(i),
+      onEnd: () => { setSpeaking(false); setHi(null); if (vp.auto && run.i < run.steps.length - 1) setTimeout(() => onNext(), 700); },
+    });
+  }, [said, vp.voice, vp.speed, vp.auto, run.i, run.steps.length, onNext]);
+  // each new step is read when Read it to me is on; stop when the step changes, the tour closes or the page goes away
+  useEffect(() => {
+    if (vp.on && !noVoice) readStep();
+    return () => { stopRef.current(); setSpeaking(false); setHi(null); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [run.i, vp.on, noVoice]);
+  useEffect(() => {
+    const vis = () => { if (document.visibilityState === "hidden") { stopSpeaking(); setSpeaking(false); setHi(null); } };
+    document.addEventListener("visibilitychange", vis);
+    return () => { document.removeEventListener("visibilitychange", vis); stopSpeaking(); };
+  }, []);
+  const toggleVoice = () => { const on = !vp.on; setVp(setVoicePrefs({ on })); if (!on) { stopSpeaking(); setSpeaking(false); setHi(null); } };
+  const playPause = () => {
+    if (!speaking) { readStep(); return; }
+    if (paused) { resumeSpeaking(); setPaused(false); } else { pauseSpeaking(); setPaused(true); }
+  };
   const [rect, setRect] = useState(null);
   const [pos, setPos] = useState(null);
   const bubble = useRef(null);
@@ -329,7 +386,13 @@ function Spotlight({ run, onNext, onBack, onClose }) {
     let arrow;
     if (rect.bottom + 14 + h <= bottomLimit) { top = rect.bottom + 14; arrow = "up"; }
     else if (rect.top - 14 - h >= topLimit) { top = rect.top - 14 - h; arrow = "down"; }
-    else { top = Math.max(topLimit, bottomLimit - h); arrow = ""; }
+    else {
+      // a tall item (like the side menu): sit beside it instead of on top of it
+      const midTop = Math.max(topLimit, Math.min(bottomLimit - h, rect.top + Math.min(rect.height, vh) / 2 - h / 2));
+      if (rect.right + 14 + w <= vw - 12) { setPos({ left: rect.right + 14, top: midTop, w, arrow: "" }); return; }
+      if (rect.left - 14 - w >= 12) { setPos({ left: rect.left - 14 - w, top: midTop, w, arrow: "" }); return; }
+      top = Math.max(topLimit, bottomLimit - h); arrow = "";
+    }
     const ax = Math.max(18, Math.min(w - 18, rect.left + rect.width / 2 - left));
     setPos({ left, top, w, arrow, ax });
   }, [rect, run.i, run.el]);
@@ -356,14 +419,38 @@ function Spotlight({ run, onNext, onBack, onClose }) {
       <div ref={bubble} className={`tour-bubble glass${pos && pos.arrow ? ` arrow-${pos.arrow}` : ""}`} role="dialog" aria-modal="true"
         aria-labelledby="tour-title" aria-describedby="tour-text" tabIndex={-1}
         style={pos ? { left: pos.left, top: pos.top, width: pos.w, "--ax": `${pos.ax || 0}px` } : { visibility: "hidden" }}>
-        <div className="tour-count">{run.i + 1} of {run.steps.length}</div>
-        <h3 id="tour-title">{step.title}</h3>
-        <p id="tour-text">{step.text}</p>
+        <div className="tour-head">
+          <div className="tour-count">{run.i + 1} of {run.steps.length}</div>
+          {!noVoice && (
+            <button className={`tour-speak${vp.on ? " on" : ""}`} onClick={toggleVoice} aria-pressed={!!vp.on} data-act="tour-speak">
+              {vp.on ? <Volume2 size={16} /> : <VolumeX size={16} />} {vp.on ? "Reading aloud" : "Read it to me"}
+            </button>
+          )}
+        </div>
+        {noVoice && noVoiceNote && run.i === 0 && <p className="tour-novoice" data-act="tour-novoice">Read it to me isn&rsquo;t available on this device (it has no voices to read with).</p>}
+        <h3 id="tour-title"><Said text={title} offset={0} hi={vp.on ? hi : null} /></h3>
+        <p id="tour-text"><Said text={body} offset={title.length + 2} hi={vp.on ? hi : null} /></p>
+        {vp.on && !noVoice && (
+          <div className="tour-voice" data-act="tour-voice">
+            <button onClick={playPause} aria-label={speaking && !paused ? "Pause" : "Play"} data-act="tour-play">{speaking && !paused ? <Pause size={16} /> : <Play size={16} />}</button>
+            <button onClick={readStep} aria-label="Read this step again" data-act="tour-replay"><RotateCcw size={15} /></button>
+            <div className="tour-speeds" role="group" aria-label="Speed">
+              {SPEEDS.map((sp) => <button key={sp.key} className={vp.speed === sp.key ? "on" : ""} onClick={() => setVp(setVoicePrefs({ speed: sp.key }))} data-act={`tour-speed-${sp.key}`}>{sp.label}</button>)}
+            </div>
+            <label className="tour-auto"><input type="checkbox" checked={!!vp.auto} onChange={(e) => setVp(setVoicePrefs({ auto: e.target.checked }))} data-act="tour-auto" /> Auto-play</label>
+            {voices.length > 1 && (
+              <select value={vp.voice || (voices[0] && voices[0].voiceURI) || ""} onChange={(e) => setVp(setVoicePrefs({ voice: e.target.value }))} aria-label="Voice" data-act="tour-voice-pick">
+                {voices.slice(0, 12).map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name.replace(/\s*\(.*\)$/, "")}</option>)}
+              </select>
+            )}
+            {isIOS() && <p className="tour-ringer" data-act="tour-ringer">Can&rsquo;t hear it? Turn your ringer on (the silent switch) and the volume up.</p>}
+          </div>
+        )}
         <div className="tour-btns">
           <button className="tour-skip" onClick={() => onClose("skip")}>{last ? "Close" : "Skip tour"}</button>
           <span className="grow" />
           {run.i > 0 && <button className="tour-back" onClick={onBack} aria-label="Back"><ChevronLeft size={17} /> Back</button>}
-          <button className="tour-next" onClick={onNext}>{last ? "Done" : <>Next <ChevronRight size={17} /></>}</button>
+          <button className="tour-next" onClick={onNext} data-act="tour-next">{last ? "Done" : <>Next <ChevronRight size={17} /></>}</button>
         </div>
       </div>
     </div>,

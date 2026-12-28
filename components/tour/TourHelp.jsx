@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { PlayCircle, Sparkles, RotateCcw, Check, HelpCircle, CreditCard, Users, PencilRuler, Megaphone } from "lucide-react";
 import { useTour } from "@/components/tour/Tour";
 import { TOURS, mainTourId, newToursFor, topicToursFor } from "@/lib/tours";
+import { voicePrefs, setVoicePrefs, canSpeak, SPEEDS } from "@/lib/tourVoice";
 
 const TOPIC_ICONS = { paid: CreditCard, crews: Users, designs: PencilRuler, grow: Megaphone };
 
@@ -14,6 +15,10 @@ export default function TourHelp() {
   const main = mainTourId(role);
   const steps = stepsFor ? stepsFor(main).length : 0;
   const done = state && state.finished && state.finished[main];
+  const [vp, setVp] = useState({ on: false, auto: false, speed: "normal" });
+  const [speakOk, setSpeakOk] = useState(true);
+  useEffect(() => { setVp(voicePrefs()); setSpeakOk(canSpeak()); }, []);
+  const setV = (patch) => setVp(setVoicePrefs(patch));
   return (
     <>
       <section className="panel tour-help-set">
@@ -22,6 +27,15 @@ export default function TourHelp() {
         <button className="primary slim" onClick={() => start(main)} disabled={!steps}><PlayCircle size={17} /> {done ? "Take the tour again" : "Take the full tour"}</button>
         {done && <p className="muted small"><Check size={13} /> You finished it on {new Date(done).toLocaleDateString("en-CA", { month: "short", day: "numeric" })}.</p>}
         <p className="muted small"><HelpCircle size={13} /> Tap <b>?</b> at the top of any page for a quick tour of just that page.</p>
+        {speakOk ? (
+          <div className="tour-read-set" data-act="tour-read-set">
+            <label className="switch-row"><input type="checkbox" checked={!!vp.on} onChange={(e) => setV({ on: e.target.checked })} data-act="set-tour-read" /> <span><b>Read it to me</b><small className="muted"> Tours are read out loud with this device&rsquo;s voice</small></span></label>
+            <label className="switch-row"><input type="checkbox" checked={!!vp.auto} onChange={(e) => setV({ auto: e.target.checked })} disabled={!vp.on} data-act="set-tour-auto" /> <span><b>Auto-play</b><small className="muted"> Go to the next step by itself after reading</small></span></label>
+            <div className="segx tour-read-speed" role="group" aria-label="Reading speed">
+              {SPEEDS.map((sp) => <button key={sp.key} className={vp.speed === sp.key ? "on" : ""} onClick={() => setV({ speed: sp.key })} disabled={!vp.on} data-act={`set-tour-speed-${sp.key}`}>{sp.label}</button>)}
+            </div>
+          </div>
+        ) : <p className="muted small">Read it to me isn&rsquo;t available on this device.</p>}
       </section>
       {(() => {
         const topics = topicToursFor(role).map((t) => ({ t, n: stepsFor ? stepsFor(t.id).length : 0 })).filter((x) => x.n > 0);

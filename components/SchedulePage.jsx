@@ -6,6 +6,8 @@ import { Loader2, Plus, X, MapPin, Clock, Users, Check, CalendarClock, Trash2, L
 import CrewsSheet from "@/components/schedule/CrewsSheet";
 import CrewBoard from "@/components/schedule/CrewBoard";
 import { loadCrews, crewOfJob, dayOrder, needs069 } from "@/lib/crews";
+import WhenFields from "@/components/schedule/WhenFields";
+import { whenFrom, whenRow, plusMins as addMins, dayOf, addDaysISO } from "@/lib/when";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
 import { todayISO } from "@/lib/dashboard";
@@ -65,12 +67,12 @@ export default function SchedulePage() {
   async function load() {
     const from = todayISO();
     if (!cloud) {
-      setJobs(localList("jobs").filter((j) => j.scheduled_on >= from));
+      setJobs(localList("jobs").filter((j) => j.scheduled_on >= from || (j.end_on && j.end_on >= from)));
       setCustomers(localList("customers"));
       return;
     }
     const [j, t, c] = await Promise.all([
-      supabase.from("jobs").select("*").gte("scheduled_on", from).order("scheduled_on").order("start_time", { nullsFirst: true }),
+      supabase.from("jobs").select("*").or(`scheduled_on.gte.${from},end_on.gte.${from}`).order("scheduled_on").order("start_time", { nullsFirst: true }),
       supabase.from("profiles").select("id, full_name").eq("company_id", account.company.id).order("full_name"),
       supabase.from("customers").select("*").order("name"),
     ]);
@@ -91,9 +93,16 @@ export default function SchedulePage() {
     for (const j of jobs || []) {
       if (!showDone && (j.status === "done" || j.status === "cancelled")) continue;
       if (crewFilter) { const c = crewOfJob(j, crews); if (crewFilter === "none" ? !!c : !c || c.id !== crewFilter) continue; }
-      if (!groups.has(j.scheduled_on)) groups.set(j.scheduled_on, []);
-      groups.get(j.scheduled_on).push(j);
+      if (!j.scheduled_on) continue;
+      // a multi-day job shows under each of its days (from today on, up to 60 days)
+      const last = j.end_on && j.end_on > j.scheduled_on ? j.end_on : j.scheduled_on;
+      let d = j.scheduled_on < todayISO() ? todayISO() : j.scheduled_on;
+      for (let k = 0; d <= last && k < 60; k++, d = addDaysISO(d, 1)) {
+        if (!groups.has(d)) groups.set(d, []);
+        groups.get(d).push(j);
+      }
     }
+    for (const list of groups.values()) list.sort((a, b) => String(a.start_time || "").localeCompare(String(b.start_time || "")));
     return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
   }, [jobs, showDone, crewFilter, crews]);
 
@@ -254,9 +263,9 @@ export default function SchedulePage() {
                 const mineJob = me && (j.crew_ids || []).includes(me);
                 return (
                   <li key={j.id} className={`job st-${j.status}`}>
-                    <div className="job-time"><Clock size={14} /> {formatJobTime(j.start_time)}</div>
+                    <div className="job-time"><Clock size={14} /> {dayOf(j, day) && dayOf(j, day).n > 1 ? (dayOf(j, day).n === dayOf(j, day).of && j.end_time ? `Until ${formatJobTime(j.end_time)}` : "All day") : formatJobTime(j.start_time)}</div>
                     <div className="grow">
-                      <b>{j.customer_name || "Job"}</b>
+                      <b>{j.customer_name || "Job"}{dayOf(j, day) && <span className="jl-dayof" data-act="job-dayof">Day {dayOf(j, day).n} of {dayOf(j, day).of}</span>}</b>
                       {j.address && <span className="muted small"><MapPin size={12} /> {j.address}</span>}
                       {(() => { const c = crewOfJob(j, crews); return c ? <span className="crew-tag" style={{ "--cc": c.color }} data-act="job-crew-tag"><i className="crew-dot" style={{ background: c.color }} />{c.name}</span> : null; })()}
                       {(j.crew_ids || []).length > 0 && (
@@ -318,6 +327,13 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  // start and end (jobs): start date + time, end date + time
+  const [when, setWhen] = useState(() => {
+    const w = whenFrom({ scheduled_on: allowUnscheduled ? "" : todayISO(), ...(initial || {}) });
+    if (w.start_time && !w.end_time) w.end_time = addMins(w.start_time, 60);
+    return w;
+  });
+  const single = calendar && kind !== "job"; // reminders and quote visits: one date + time, as before
   const [formCrews, setFormCrews] = useState([]);
   useEffect(() => { loadCrews(account).then(setFormCrews); }, [account]);
   const pickedCrew = formCrews.find((c) => c.id === f.crew_key) || null;
@@ -359,8 +375,11 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
     if (calendar) {
       if (KIND_SERVICE[kind]) row.service = KIND_SERVICE[kind];
       if (kind === "reminder" && title.trim()) { row.notes = [title.trim(), row.notes].filter(Boolean).join("\n"); if (!row.customer_name) row.customer_name = title.trim(); }
-      if (len >= 480) { row.start_time = null; } else if (row.start_time) row.end_time = plusMins(row.start_time, len);
     }
+    if (single) {
+      row.scheduled_on = when.scheduled_on; row.start_time = when.start_time || null; row.end_on = null;
+      if (len >= 480) { row.start_time = null; row.end_time = null; } else if (row.start_time) row.end_time = plusMins(row.start_time, len);
+    } else Object.assign(row, whenRow(when));
     if (!row.scheduled_on) {
       row.scheduled_on = null;
       if (row.status === "scheduled" || row.status === "in_progress") row.status = "unscheduled";
@@ -383,7 +402,7 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
       <form className="dash-sheet glass" onClick={(e) => e.stopPropagation()} onSubmit={submit} role="dialog" aria-label="Add job">
         <div className="grab" />
         <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
-        <h2>{calendar ? `Add to ${f.scheduled_on ? new Date(`${f.scheduled_on}T12:00`).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" }) : "the calendar"}` : "Add job"}</h2>
+        <h2>{calendar ? `Add to ${when.scheduled_on ? new Date(`${when.scheduled_on}T12:00`).toLocaleDateString("en-CA", { weekday: "short", month: "short", day: "numeric" }) : "the calendar"}` : "Add job"}</h2>
         {calendar && (
           <div className="segx cal-kind" role="group" aria-label="What is it" data-act="cal-kind">
             {ENTRY_KINDS.map(([k, l]) => <button type="button" key={k} className={kind === k ? "on" : ""} onClick={() => setKind(k)} data-act={`cal-kind-${k}`}>{l}</button>)}
@@ -395,11 +414,13 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
         <CustomerField customers={customers} value={cust} onChange={pickCustomer} optional={calendar && kind === "reminder"} autoFocus={!calendar} />
         <DoNotServiceWarning client={customers.find((c) => c.id === cust.customer_id)} />
         <label className="field"><span>Address</span><input value={f.address} onChange={set("address")} /></label>
+        {!single ? <WhenFields value={when} onChange={setWhen} allowUnscheduled={allowUnscheduled} /> : (
         <div className="form-2">
-          <label className="field"><span>Date{allowUnscheduled ? " (optional)" : ""}</span><input type="date" value={f.scheduled_on || ""} onChange={set("scheduled_on")} required={!allowUnscheduled} /></label>
-          <label className="field"><span>Start time</span><input type="time" value={f.start_time} onChange={(e) => { setF({ ...f, start_time: e.target.value }); if (e.target.value && len >= 480) setLen(60); }} /></label>
+          <label className="field"><span>Date</span><input type="date" value={when.scheduled_on || ""} onChange={(e) => setWhen({ ...when, scheduled_on: e.target.value, end_on: e.target.value })} required /></label>
+          <label className="field"><span>Start time</span><input type="time" value={when.start_time} onChange={(e) => { setWhen({ ...when, start_time: e.target.value }); if (e.target.value && len >= 480) setLen(60); }} /></label>
         </div>
-        {calendar && (
+        )}
+        {single && (
           <label className="field"><span>Length</span>
             <select className="job-status wide" value={len} onChange={(e) => setLen(Number(e.target.value))} data-act="cal-length">
               {LENGTHS.map(([m, l]) => <option key={m} value={m}>{l}</option>)}
@@ -437,7 +458,7 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
         </label>
         <label className="field"><span>Notes</span><SuggestText multiline rows={3} value={f.notes} onChange={set("notes")} suggestion={JOB_NOTES} /></label>
         {err && <p className="auth-msg">{err}</p>}
-        <button className="primary" disabled={busy || (!(cust.customer_name || "").trim() && !(calendar && kind === "reminder" && title.trim())) || (!allowUnscheduled && !f.scheduled_on)} data-act="job-save">
+        <button className="primary" disabled={busy || (!(cust.customer_name || "").trim() && !(calendar && kind === "reminder" && title.trim())) || (!allowUnscheduled && !when.scheduled_on)} data-act="job-save">
           {busy ? <Loader2 size={20} className="spin" /> : calendar ? `Save ${(ENTRY_KINDS.find(([k]) => k === kind) || [, "job"])[1].toLowerCase()}` : "Save job"}
         </button>
       </form>

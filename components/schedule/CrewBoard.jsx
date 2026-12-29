@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Clock, MapPin, ArrowRightLeft, AlertTriangle, GripVertical } from "lucide-react";
 import { crewOfJob, dayOrder, jobMinutes, hoursText, overlapWith } from "@/lib/crews";
 import { todayISO } from "@/lib/dashboard";
+import { dayOf } from "@/lib/when";
 
 const fmtTime = (t) => {
   if (!t) return "Any time";
@@ -22,7 +23,7 @@ const HOLD = 350; // ms to hold a card on a touch screen before it lifts
 // onMove(job, { crewId, index }) does the saving; onOpen(job) opens the job.
 export default function CrewBoard({ jobs, crews, team, day, onDay, canWrite, onMove, onOpen }) {
   const cols = [{ id: "none", name: "Not assigned", color: "#94a3b8", members: [] }, ...crews];
-  const todays = jobs.filter((j) => j.scheduled_on === day);
+  const todays = jobs.filter((j) => j.scheduled_on && j.scheduled_on <= day && (j.end_on && j.end_on > j.scheduled_on ? j.end_on : j.scheduled_on) >= day);
   const byCol = Object.fromEntries(cols.map((c) => [c.id, []]));
   for (const j of todays) { const c = crewOfJob(j, crews); (byCol[c ? c.id : "none"] || byCol.none).push(j); }
   for (const k of Object.keys(byCol)) byCol[k] = dayOrder(byCol[k]);
@@ -127,7 +128,7 @@ export default function CrewBoard({ jobs, crews, team, day, onDay, canWrite, onM
       <div className="cb-cols" ref={scroller}>
         {cols.map((c) => {
           const list = byCol[c.id];
-          const mins = list.reduce((a, j) => a + jobMinutes(j), 0);
+          const mins = list.reduce((a, j) => a + jobMinutes(j, day), 0);
           const over = drag && drag.over && drag.over.col === c.id ? drag.over.index : -1;
           return (
             <div key={c.id} className={`cb-col${c.id === "none" ? " none" : ""}${over >= 0 ? " over" : ""}`} data-crew-col={c.id} style={{ "--cc": c.color }}>
@@ -138,7 +139,8 @@ export default function CrewBoard({ jobs, crews, team, day, onDay, canWrite, onM
               </div>
               <ul className="cb-list">
                 {list.map((j, i) => {
-                  const ov = c.id !== "none" ? overlapWith(j, list) : null;
+                  const ov = c.id !== "none" ? overlapWith(j, list, day) : null;
+                  const dn = dayOf(j, day);
                   const lifted = drag && drag.job.id === j.id;
                   return (
                     <li key={j.id}>
@@ -148,10 +150,10 @@ export default function CrewBoard({ jobs, crews, team, day, onDay, canWrite, onM
                         {canWrite && <GripVertical size={16} className="cb-grip" aria-hidden="true" />}
                         <div className="grow">
                           <span className="cb-time"><Clock size={12} /> {fmtTime(j.start_time)}{j.end_time && j.start_time ? `–${fmtTime(j.end_time)}` : ""}</span>
-                          <b>{j.customer_name || "Job"}</b>
+                          <b>{j.customer_name || "Job"}{dn && <span className="jl-dayof" data-act="cb-dayof">Day {dn.n} of {dn.of}</span>}</b>
                           {j.address && <span className="muted small cb-addr"><MapPin size={12} /> {j.address}</span>}
                           {j.service && <span className="muted small">{j.service}</span>}
-                          {ov && <span className="cb-overlap" data-act="cb-overlap"><AlertTriangle size={12} /> Overlaps {fmtTime(ov)} job</span>}
+                          {ov && <span className="cb-overlap" data-act="cb-overlap"><AlertTriangle size={12} /> Overlaps {ov === "all-day" ? "an all-day" : fmtTime(ov)} job</span>}
                         </div>
                         {canWrite && (
                           <button type="button" className="cb-move" onClick={() => setMenu(menu === j.id ? null : j.id)} aria-expanded={menu === j.id} aria-label={`Move ${j.customer_name || "job"} to a crew`} data-act="cb-move"><ArrowRightLeft size={15} /> Move to</button>

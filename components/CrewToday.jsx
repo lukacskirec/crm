@@ -7,6 +7,7 @@ import { supabase } from "@/lib/supabase";
 import { todayISO } from "@/lib/dashboard";
 import { onTheWay } from "@/lib/calendar";
 import { loadCrews, crewOfJob } from "@/lib/crews";
+import { dayOf } from "@/lib/when";
 import { loadChecklistRules, checklistFor, loadJobPhotos } from "@/lib/field";
 import { withFallback, must, sendOrSave, listOutbox, applyPending, isOffline, OUTBOX_EVENT, PACK_EVENT } from "@/lib/offline";
 import { useOffline, syncedLabel } from "@/components/offline/OfflineManager";
@@ -155,7 +156,7 @@ export default function CrewToday({ account, who, whoName, preview, everyone = f
     return (
       <li className={`ct-job st-${j.status}${isOpen ? " open" : ""}`} data-tour="job-card">
         <button className="ct-top" onClick={() => setOpen(isOpen ? "" : j.id)} aria-expanded={isOpen}>
-          <span className="ct-time">{j.start_time ? clock(j.start_time) : "Anytime"}{j.end_on && j.end_on > j.scheduled_on ? <small>Multi-day</small> : null}</span>
+          <span className="ct-time">{j.start_time ? clock(j.start_time) : "Anytime"}{dayOf(j, day) ? <small data-act="ct-dayof">Multi-day · day {dayOf(j, day).n} of {dayOf(j, day).of}</small> : null}</span>
           <span className="ct-main">
             <b>{j.customer_name || c.name || "Job"}</b>
             <span>{j.service || "Job"}{items.length ? ` · ✓ ${ticked}/${items.length}` : ""}</span>

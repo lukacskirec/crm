@@ -21,6 +21,8 @@ import {
 import { loadRange, loadUnscheduled, saveJob, snapshot, crewColor, onTheWay, markDone, loadCalendarSettings } from "@/lib/calendar";
 import { cleanCrews, crewOfJob } from "@/lib/crews";
 import CrewsSheet from "@/components/schedule/CrewsSheet";
+import WhenFields from "@/components/schedule/WhenFields";
+import { whenFrom, whenRow } from "@/lib/when";
 import { setupMsg } from "@/lib/dbUpdates";
 import ConfirmSheet, { ConfirmTag } from "@/components/calendar/ConfirmSheet";
 import BulkConfirm from "@/components/calendar/BulkConfirm";
@@ -578,7 +580,7 @@ function TimeGrid({ crews = [], days, jobs, today, previewDays, preview, barProp
 
 function EditSheet({ job, team, manager, account, onClose, onSave, onChanged, canSend, confirmOn, officeSender, onConfirm }) {
   const [v, setV] = useState({
-    scheduled_on: job.scheduled_on || "", start_time: hhmm(job.start_time), end_on: job.end_on || job.scheduled_on || "", end_time: hhmm(job.end_time),
+    ...whenFrom(job),
     crew_ids: job.crew_ids || [], status: job.status, notes: job.notes || "",
   });
   const [note, setNote] = useState("");
@@ -586,8 +588,7 @@ function EditSheet({ job, team, manager, account, onClose, onSave, onChanged, ca
   const mine = (job.crew_ids || []).includes(account.user.id);
   const st = JOB_STATUS_BY_KEY[job.status] || {};
   const save = () => onSave({
-    scheduled_on: v.scheduled_on || null, start_time: v.start_time || null, end_time: v.end_time || null,
-    end_on: v.end_on && v.scheduled_on && v.end_on > v.scheduled_on ? v.end_on : null,
+    ...whenRow(v),
     crew_ids: v.crew_ids, status: v.scheduled_on && ["approved", "unscheduled"].includes(v.status) ? "scheduled" : v.status, notes: v.notes,
   });
   return (
@@ -609,14 +610,7 @@ function EditSheet({ job, team, manager, account, onClose, onSave, onChanged, ca
 
         {manager ? (
           <>
-            <div className="form-2">
-              <label className="field"><span>Start date</span><input type="date" value={v.scheduled_on} onChange={(e) => setV({ ...v, scheduled_on: e.target.value, end_on: v.end_on && v.end_on >= e.target.value ? v.end_on : e.target.value })} /></label>
-              <label className="field"><span>Start time</span><input type="time" value={v.start_time} onChange={(e) => setV({ ...v, start_time: e.target.value })} /></label>
-            </div>
-            <div className="form-2">
-              <label className="field"><span>End date</span><input type="date" value={v.end_on} min={v.scheduled_on} onChange={(e) => setV({ ...v, end_on: e.target.value })} /></label>
-              <label className="field"><span>End time</span><input type="time" value={v.end_time} onChange={(e) => setV({ ...v, end_time: e.target.value })} /></label>
-            </div>
+            <WhenFields value={v} onChange={(w) => setV({ ...v, scheduled_on: w.scheduled_on, start_time: w.start_time, end_on: w.end_on, end_time: w.end_time })} allowUnscheduled />
             <div className="field"><span><Users size={14} /> Crew</span>
               <div className="lead-chips">
                 {team.map((t) => (

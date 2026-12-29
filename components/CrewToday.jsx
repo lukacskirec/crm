@@ -6,6 +6,7 @@ import { Loader2, MapPin, Navigation, Phone, Play, Check, Truck, ChevronLeft, Ch
 import { supabase } from "@/lib/supabase";
 import { todayISO } from "@/lib/dashboard";
 import { onTheWay } from "@/lib/calendar";
+import { loadCrews, crewOfJob } from "@/lib/crews";
 import { loadChecklistRules, checklistFor, loadJobPhotos } from "@/lib/field";
 import { withFallback, must, sendOrSave, listOutbox, applyPending, isOffline, OUTBOX_EVENT, PACK_EVENT } from "@/lib/offline";
 import { useOffline, syncedLabel } from "@/components/offline/OfflineManager";
@@ -31,6 +32,7 @@ export default function CrewToday({ account, who, whoName, preview, everyone = f
   const tomorrow = todayISO(new Date(Date.now() + 86400000));
   const [day, setDay] = useState(today);
   const [jobs, setJobs] = useState(null);
+  const [crews, setCrews] = useState([]);
   const [clients, setClients] = useState({});
   const [sites, setSites] = useState({});
   const [team, setTeam] = useState({});
@@ -83,6 +85,7 @@ export default function CrewToday({ account, who, whoName, preview, everyone = f
     setNextUp(d.next);
   }
   useEffect(() => { if (who) load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [who, everyone]);
+  useEffect(() => { if (!isOffline()) loadCrews(account).then(setCrews).catch(() => {}); }, [account]);
   // re-show when a change waits / syncs, or a fresh copy is saved
   useEffect(() => {
     const again = () => load();
@@ -156,6 +159,7 @@ export default function CrewToday({ account, who, whoName, preview, everyone = f
           <span className="ct-main">
             <b>{j.customer_name || c.name || "Job"}</b>
             <span>{j.service || "Job"}{items.length ? ` · ✓ ${ticked}/${items.length}` : ""}</span>
+            {crewOfJob(j, crews) && <em className="crew-tag" style={{ "--cc": crewOfJob(j, crews).color }} data-act="ct-crew"><i className="crew-dot" style={{ background: crewOfJob(j, crews).color }} />{crewOfJob(j, crews).name}</em>}
           </span>
           {clk.ready && clk.status.state === "in" && clk.status.open && clk.status.open.job_id === j.id && <span className="ct-ontime">⏱ On the clock</span>}
           {j.pending ? <span className="ct-pend" title="Saved on this phone, waiting to sync" aria-label="Waiting to sync"><Clock size={14} /></span> : null}

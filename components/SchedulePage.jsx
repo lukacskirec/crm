@@ -2,7 +2,10 @@
 
 import { DoNotServiceWarning } from "@/components/Tags";
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Plus, X, MapPin, Clock, Users, Check, CalendarClock, Trash2 } from "lucide-react";
+import { Loader2, Plus, X, MapPin, Clock, Users, Check, CalendarClock, Trash2, List, Columns3 } from "lucide-react";
+import CrewsSheet from "@/components/schedule/CrewsSheet";
+import CrewBoard from "@/components/schedule/CrewBoard";
+import { loadCrews, crewOfJob, dayOrder, needs069 } from "@/lib/crews";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
 import { todayISO } from "@/lib/dashboard";
@@ -45,8 +48,17 @@ export default function SchedulePage() {
   const [adding, setAdding] = useState(false);
   const [msg, setMsg] = useState("");
   const [editing, setEditing] = useState(null);
+  const [crews, setCrews] = useState([]);
+  const [crewsOpen, setCrewsOpen] = useState(false);
+  const [view, setViewState] = useState(() => { try { return localStorage.getItem("schedule_view_v1") === "crew" ? "crew" : "list"; } catch { return "list"; } });
+  const setView = (v) => { setViewState(v); try { localStorage.setItem("schedule_view_v1", v); } catch { /* private mode */ } };
+  const [boardDay, setBoardDay] = useState(todayISO());
+  const [crewFilter, setCrewFilter] = useState("");
+  const [toast, setToast] = useState(null); // { text, restore: [{ id, patch }] }
+  const [no069, setNo069] = useState(false);
 
   const cloud = account && account.mode === "cloud";
+  const manager = !!(account && account.profile && ["owner", "manager"].includes(account.profile.role));
   const canWrite = canWriteWork(account);
   const me = cloud ? account.user.id : null;
 
@@ -64,6 +76,7 @@ export default function SchedulePage() {
     ]);
     if (j.error) setMsg(setupMsg("005"));
     setJobs(j.data || []);
+    loadCrews(account).then(setCrews);
     setTeam(t.data || []);
     setCustomers(c.data || []);
   }
@@ -77,12 +90,14 @@ export default function SchedulePage() {
     const groups = new Map();
     for (const j of jobs || []) {
       if (!showDone && (j.status === "done" || j.status === "cancelled")) continue;
+      if (crewFilter) { const c = crewOfJob(j, crews); if (crewFilter === "none" ? !!c : !c || c.id !== crewFilter) continue; }
       if (!groups.has(j.scheduled_on)) groups.set(j.scheduled_on, []);
       groups.get(j.scheduled_on).push(j);
     }
     return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
-  }, [jobs, showDone]);
+  }, [jobs, showDone, crewFilter, crews]);
 
+  useEffect(() => { if (!toast) return undefined; const id = setTimeout(() => setToast(null), 6000); return () => clearTimeout(id); }, [toast]);
   if (!account || !jobs) return <div className="auth"><Loader2 className="spin" /></div>;
 
   const nameOf = (id) => (team.find((t) => t.id === id) || {}).full_name || "Teammate";
@@ -136,6 +151,40 @@ export default function SchedulePage() {
     return null;
   }
 
+  // a job dragged to a crew (or "Not assigned"), at a place in that crew's day
+  async function saveJobPatch(id, patch) {
+    if (!cloud) { localUpdate("jobs", id, patch); return null; }
+    const { error } = await supabase.from("jobs").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
+    if (error && needs069(error.message)) {
+      // database update 069 not run: save the people only, so crew members still get the job
+      setNo069(true);
+      const { crew_key, day_order, ...rest } = patch; // eslint-disable-line no-unused-vars
+      if (!Object.keys(rest).length) return null;
+      const r = await supabase.from("jobs").update({ ...rest, updated_at: new Date().toISOString() }).eq("id", id);
+      return r.error ? r.error.message : null;
+    }
+    return error ? error.message : null;
+  }
+  async function moveToCrew(job, { crewId, index }, undoing = false) {
+    const crew = crewId ? crews.find((c) => c.id === crewId) : null;
+    const dayJobs = (jobs || []).filter((x) => x.scheduled_on === job.scheduled_on && x.status !== "cancelled" && (showDone || x.status !== "done"));
+    const col = dayOrder(dayJobs.filter((x) => x.id !== job.id && ((crewOfJob(x, crews) || {}).id || null) === (crewId || null)));
+    col.splice(Math.max(0, Math.min(index, col.length)), 0, job);
+    const patches = col.map((x, i) => [x, x.id === job.id ? { crew_key: crewId || null, crew_ids: crew ? crew.members : [], day_order: i } : { day_order: i }])
+      .filter(([x, pt]) => x.id === job.id || x.day_order !== pt.day_order);
+    const restore = patches.map(([x, pt]) => ({ id: x.id, patch: Object.fromEntries(Object.keys(pt).map((k) => [k, x[k] === undefined ? (k === "crew_ids" ? [] : null) : x[k]])) }));
+    setJobs((all) => all.map((x) => { const hit = patches.find(([y]) => y.id === x.id); return hit ? { ...x, ...hit[1] } : x; }));
+    setMsg("");
+    for (const [x, pt] of patches) { const e = await saveJobPatch(x.id, pt); if (e) { setMsg(e); break; } }
+    if (!undoing) setToast({ text: `Moved to ${crew ? crew.name : "Not assigned"}`, restore });
+  }
+  async function undoMove() {
+    const t = toast; setToast(null);
+    if (!t) return;
+    setJobs((all) => all.map((x) => { const hit = t.restore.find((r) => r.id === x.id); return hit ? { ...x, ...hit.patch } : x; }));
+    for (const r of t.restore) await saveJobPatch(r.id, r.patch);
+  }
+
   async function removeJob(job) {
     if (!cloud) {
       localDelete("jobs", job.id);
@@ -154,14 +203,43 @@ export default function SchedulePage() {
     <div className="page">
       <header className="page-top">
         <h1 className="grow">Schedule</h1>
+        {cloud && canWrite && <button className="ghost-sm sch-crews-btn" onClick={() => setCrewsOpen(true)} data-act="sch-crews"><Users size={15} /> Crews{crews.length ? ` · ${crews.length}` : ""}</button>}
         {canWrite && <button className="dash-add" onClick={() => setAdding(true)}><Plus size={16} /> Add job</button>}
       </header>
       {msg && <p className="auth-msg">{msg}</p>}
+      {cloud && (
+        <div className="sch-bar">
+          <div className="segx sch-views" role="tablist" aria-label="Show the schedule as">
+            <button role="tab" aria-selected={view === "list"} className={view === "list" ? "on" : ""} onClick={() => setView("list")} data-act="sch-view-list"><List size={15} /> List</button>
+            <button role="tab" aria-selected={view === "crew"} className={view === "crew" ? "on" : ""} onClick={() => setView("crew")} data-act="sch-view-crew"><Columns3 size={15} /> By crew</button>
+          </div>
+          {view === "list" && crews.length > 0 && (
+            <select className="qb-select sm" value={crewFilter} onChange={(e) => setCrewFilter(e.target.value)} aria-label="Crew" data-act="sch-crew-filter">
+              <option value="">All crews</option>
+              {crews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              <option value="none">Not assigned</option>
+            </select>
+          )}
+        </div>
+      )}
+      {no069 && manager && <p className="auth-msg" data-act="sch-need-069">Jobs go to the crew&rsquo;s people, but the crew and the day&rsquo;s order won&rsquo;t be kept until database update 069 is run (Settings → Database updates).</p>}
       <label className="toggle-row">
         <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show done and cancelled jobs
       </label>
 
-      {days.length === 0 ? (
+      {view === "crew" && cloud ? (
+        <>
+          {crews.length === 0 && (
+            <section className="panel sch-nocrews" data-act="sch-nocrews">
+              <b>No crews yet</b>
+              <p className="muted small">Make Crew 1, Crew 2… then drag each job under its crew.</p>
+              {canWrite && <button className="primary" onClick={() => setCrewsOpen(true)} data-act="sch-make-crews"><Users size={16} /> Make crews</button>}
+            </section>
+          )}
+          <CrewBoard jobs={(jobs || []).filter((j) => j.status !== "cancelled" && (showDone || j.status !== "done"))} crews={crews} team={team} day={boardDay} onDay={setBoardDay}
+            canWrite={canWrite} onMove={(j, to) => moveToCrew(j, to)} onOpen={(j) => canWrite && setEditing(j)} />
+        </>
+      ) : days.length === 0 ? (
         <section className="panel empty-state">
           <b>No jobs scheduled</b>
           <p className="muted small">Upcoming jobs will show up here, grouped by day.</p>
@@ -180,6 +258,7 @@ export default function SchedulePage() {
                     <div className="grow">
                       <b>{j.customer_name || "Job"}</b>
                       {j.address && <span className="muted small"><MapPin size={12} /> {j.address}</span>}
+                      {(() => { const c = crewOfJob(j, crews); return c ? <span className="crew-tag" style={{ "--cc": c.color }} data-act="job-crew-tag"><i className="crew-dot" style={{ background: c.color }} />{c.name}</span> : null; })()}
                       {(j.crew_ids || []).length > 0 && (
                         <span className="muted small"><Users size={12} /> {j.crew_ids.map(nameOf).join(", ")}</span>
                       )}
@@ -208,7 +287,14 @@ export default function SchedulePage() {
       {editing && (
         <RescheduleSheet job={editing} onClose={() => setEditing(null)} onSave={reschedule} onDelete={removeJob} />
       )}
-      {adding && <JobForm team={cloud ? team : []} customers={customers} onClose={() => setAdding(false)} onSave={add} />}
+      {adding && <JobForm team={cloud ? team : []} customers={customers} onClose={() => setAdding(false)} onSave={add} initial={view === "crew" ? { scheduled_on: boardDay } : undefined} />}
+      {crewsOpen && <CrewsSheet account={account} crews={crews} team={team} canManage={manager} onSaved={setCrews} onClose={() => setCrewsOpen(false)} />}
+      {toast && (
+        <div className="sch-toast" role="status" data-act="sch-toast">
+          <span>{toast.text}</span>
+          <button className="link" onClick={undoMove} data-act="sch-undo">Undo</button>
+        </div>
+      )}
     </div>
   );
 }
@@ -232,6 +318,11 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const [formCrews, setFormCrews] = useState([]);
+  useEffect(() => { loadCrews(account).then(setFormCrews); }, [account]);
+  const pickedCrew = formCrews.find((c) => c.id === f.crew_key) || null;
+  // picking a crew ticks its people (they can still be changed one by one)
+  const pickCrew = (c) => setF({ ...f, crew_key: c ? c.id : null, crew_ids: c ? [...c.members] : f.crew_ids });
 
   const [cust, setCust] = useState({ customer_id: (initial && initial.customer_id) || undefined, customer_name: (initial && initial.customer_name) || "", newCustomer: false });
   function pickCustomer(v) {
@@ -277,7 +368,10 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
       row.status = "scheduled";
     }
     if (!row.customer_id) delete row.customer_id;
-    const problem = await onSave(row);
+    if (!row.crew_key) delete row.crew_key;
+    let problem = await onSave(row);
+    // database update 069 not run yet: save without the crew (its people are still on the job)
+    if (problem && row.crew_key && needs069(problem)) { delete row.crew_key; delete row.day_order; problem = await onSave(row); }
     if (problem) {
       setErr(problem);
       setBusy(false);
@@ -312,9 +406,20 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
             </select>
           </label>
         )}
+        {formCrews.length > 0 && (
+          <div className="field" data-act="job-crew-pick">
+            <span>Crew</span>
+            <div className="exp-cats">
+              <button type="button" className={!pickedCrew ? "on" : ""} onClick={() => pickCrew(null)} data-act="job-crew-none">No crew</button>
+              {formCrews.map((c) => (
+                <button type="button" key={c.id} className={pickedCrew && pickedCrew.id === c.id ? "on" : ""} onClick={() => pickCrew(c)} data-act="job-crew"><i className="crew-dot" style={{ background: c.color }} />{c.name}</button>
+              ))}
+            </div>
+          </div>
+        )}
         {team.length > 0 && (
           <div className="field">
-            <span>Crew</span>
+            <span>{formCrews.length ? "People" : "Crew"}</span>
             <div className="exp-cats">
               {team.map((t) => (
                 <button type="button" key={t.id} className={f.crew_ids.includes(t.id) ? "on" : ""} onClick={() => toggleCrew(t.id)}>

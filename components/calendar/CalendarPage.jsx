@@ -19,6 +19,8 @@ import {
   toISO, fromISO, addDays, diffDays, startOfWeek, startOfMonth, monthWeeks, span, layoutWeek, moved, stretched, crewClashes, overlaps,
 } from "@/lib/calendarMath";
 import { loadRange, loadUnscheduled, saveJob, snapshot, crewColor, onTheWay, markDone, loadCalendarSettings } from "@/lib/calendar";
+import { cleanCrews, crewOfJob } from "@/lib/crews";
+import CrewsSheet from "@/components/schedule/CrewsSheet";
 import { setupMsg } from "@/lib/dbUpdates";
 import ConfirmSheet, { ConfirmTag } from "@/components/calendar/ConfirmSheet";
 import BulkConfirm from "@/components/calendar/BulkConfirm";
@@ -70,6 +72,8 @@ export default function CalendarPage() {
   const suppressClick = useRef(0);
   const undoTimer = useRef(null);
   const [cal, setCal] = useState({});
+  const [crewsOpen, setCrewsOpen] = useState(false);
+  const crews = cleanCrews(cal.crews);
   const [confirmOn, setConfirmOn] = useState(true); // false until database update 034 is run
   const [ready, setReady] = useState({ sms: false, email: false });
   const [confirmJob, setConfirmJob] = useState(null);
@@ -145,7 +149,7 @@ export default function CalendarPage() {
   }, [cloud, allowed, load]);
 
   const shown = useMemo(() => (jobs || []).filter((j) =>
-    (!f.crew || (j.crew_ids || []).includes(f.crew)) && (!f.service || j.service === f.service) && (!f.status || j.status === f.status)), [jobs, f]);
+    (!f.crew || (f.crew.startsWith("crew:") ? ((crewOfJob(j, crews) || {}).id === f.crew.slice(5)) : (j.crew_ids || []).includes(f.crew))) && (!f.service || j.service === f.service) && (!f.status || j.status === f.status)), [jobs, f]);
   const services = useMemo(() => [...new Set((jobs || []).map((j) => j.service).filter(Boolean))], [jobs]);
   // after a confirmation is sent: update the job everywhere it's on screen
   const patchJob = (id, patch) => {
@@ -306,7 +310,9 @@ export default function CalendarPage() {
   const barProps = (j) => ({
     onPointerDown: (e) => startDrag(e, j, "move"),
     onClick: () => openJob(j),
-    style: { "--st": (JOB_STATUS_BY_KEY[j.status] || {}).hue || "#3b82f6", "--crew": (j.crew_ids || []).length ? crewColor(team, j.crew_ids[0]) : "transparent" },
+    style: { "--st": (JOB_STATUS_BY_KEY[j.status] || {}).hue || "#3b82f6", "--crew": crewOfJob(j, crews) ? crewOfJob(j, crews).color : (j.crew_ids || []).length ? crewColor(team, j.crew_ids[0]) : "transparent" },
+    title: crewOfJob(j, crews) ? `${j.customer_name || "Job"} · ${crewOfJob(j, crews).name}` : undefined,
+    "data-crew": crewOfJob(j, crews) ? crewOfJob(j, crews).name : undefined,
     className: `cal-bar${drag && drag.job.id === j.id ? " lifted" : ""}${manager ? " draggable" : ""}`,
   });
   const Resize = ({ j }) => manager ? <span className="cal-resize" onPointerDown={(e) => startDrag(e, j, "resize")} onClick={(e) => e.stopPropagation()} aria-label="Drag to change the end date" role="slider" /> : null;
@@ -318,6 +324,7 @@ export default function CalendarPage() {
         {manager && <SeasonalVisits account={account} memory={memory} onCreated={(n, label) => { setMsg(`Created ${n} ${label.toLowerCase()}${n === 1 ? "" : "s"}. They're in To book.`); setDrawer(true); load(); }} />}
         {manager && <button className={`ghost-sm${drawer ? " on" : ""}`} onClick={() => setDrawer(!drawer)}><Inbox size={15} /> To book{unsched.length ? ` · ${unsched.length}` : ""}</button>}
         {manager && <button className={`ghost-sm cal-rainbtn${forecast && wet(forecast[today]) ? " warn" : ""}`} onClick={() => setRain({ day: view === "day" ? cursor : today })} aria-label="Rain delay"><CloudRain size={15} /><span className="cal-rainlbl"> Rain delay</span></button>}
+        {manager && view === "day" && <button className="ghost-sm" onClick={() => setCrewsOpen(true)} data-act="cal-crews"><Users size={15} /> Crews</button>}
         <button className={`ghost-sm${showF || f.crew || f.service || f.status ? " on" : ""}`} onClick={() => setShowF(!showF)} aria-label="Filters"><Filter size={15} /></button>
       </header>
 
@@ -331,7 +338,7 @@ export default function CalendarPage() {
 
       {showF && (
         <div className="cal-filters">
-          <select className="qb-select sm" value={f.crew} onChange={(e) => setF({ ...f, crew: e.target.value })} aria-label="Crew"><option value="">All crew</option>{team.map((t) => <option key={t.id} value={t.id}>{t.full_name || "Teammate"}</option>)}</select>
+          <select className="qb-select sm" value={f.crew} onChange={(e) => setF({ ...f, crew: e.target.value })} aria-label="Crew"><option value="">All crew</option>{crews.map((c) => <option key={c.id} value={`crew:${c.id}`}>{c.name}</option>)}{team.map((t) => <option key={t.id} value={t.id}>{t.full_name || "Teammate"}</option>)}</select>
           <select className="qb-select sm" value={f.service} onChange={(e) => setF({ ...f, service: e.target.value })} aria-label="Service"><option value="">All services</option>{services.map((s) => <option key={s} value={s}>{svcLabel(s) || s}</option>)}</select>
           <select className="qb-select sm" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })} aria-label="Status"><option value="">All statuses</option>{["scheduled", "in_progress", "done", "on_hold"].map((s) => <option key={s} value={s}>{(JOB_STATUS_BY_KEY[s] || {}).label}</option>)}</select>
           {(f.crew || f.service || f.status) && <button className="ghost-sm" onClick={() => setF({ crew: "", service: "", status: "" })}><X size={14} /> Clear</button>}
@@ -390,7 +397,7 @@ export default function CalendarPage() {
               <DayTools day={cursor} jobs={shown.filter((j) => overlaps(span(j).start, span(j).end, cursor, cursor))} forecast={forecast} manager={manager} onRain={(d) => setRain({ day: d })} />
             )}
             {(view === "week" || view === "day") && (
-              <TimeGrid days={view === "week" ? Array.from({ length: 7 }, (_, i) => addDays(range[0], i)) : [cursor]}
+              <TimeGrid crews={crews} days={view === "week" ? Array.from({ length: 7 }, (_, i) => addDays(range[0], i)) : [cursor]}
                 jobs={shown} today={today} previewDays={previewDays} preview={preview} barProps={barProps} Resize={Resize}
                 onDay={(d) => { setCursor(d); setView("day"); }} suppress={suppressClick}
                 onSlot={manager ? (d, t) => { if (touchOnly) setPick({ day: d, time: t }); else { setPick(null); setAddAt({ day: d, time: t }); } } : null}
@@ -405,7 +412,7 @@ export default function CalendarPage() {
                   return (
                     <section key={d} className="panel cal-list-day">
                       <h2 className="card-label">{d === today ? "Today · " : ""}{dayName(d, { weekday: "long", month: "long", day: "numeric" })}</h2>
-                      <ul className="jp-list">{dj.map((j) => <JobRow key={j.id} j={j} d={d} team={team} onClick={() => openJob(j)} />)}</ul>
+                      <ul className="jp-list">{dj.map((j) => <JobRow key={j.id} j={j} d={d} team={team} crew={crewOfJob(j, crews)} onClick={() => openJob(j)} />)}</ul>
                     </section>
                   );
                 })}
@@ -478,6 +485,7 @@ export default function CalendarPage() {
         onChanged={() => { setEdit(null); load(); }} />}
       {confirmJob && <ConfirmSheet job={confirmJob} account={account} confirm={cal.confirm} serviceLabel={svcLabel(confirmJob.service)} ready={ready}
         onClose={() => setConfirmJob(null)} onSent={(patch) => patchJob(confirmJob.id, patch)} />}
+      {crewsOpen && <CrewsSheet account={account} crews={crews} team={team} canManage={manager} onSaved={(next) => setCal((c) => ({ ...c, crews: next }))} onClose={() => setCrewsOpen(false)} />}
       {rain && <RainDelay account={account} startDay={rain.day} today={today} forecast={forecast} svcLabel={svcLabel} team={team} cal={cal} ready={ready}
         onClose={() => setRain(null)} onSaved={rainSaved} onUndo={undoRain} />}
       {bulk && <BulkConfirm day={bulk.day} jobs={bulk.jobs} account={account} confirm={cal.confirm} svcLabel={svcLabel} ready={ready}
@@ -494,13 +502,13 @@ function describe(before, after) {
   return `${after.customer_name || "Job"} moved to ${when}`;
 }
 
-function JobRow({ j, d, team, onClick }) {
+function JobRow({ j, d, team, crew, onClick }) {
   const s = span(j);
   const st = JOB_STATUS_BY_KEY[j.status] || {};
   return (
     <li className="cal-row" onClick={onClick}>
       <i className="cal-dot" style={{ background: st.hue }} />
-      <span className="grow">{j.customer_name || "Job"}
+      <span className="grow">{j.customer_name || "Job"}{crew && <em className="crew-tag" style={{ "--cc": crew.color }}><i className="crew-dot" style={{ background: crew.color }} />{crew.name}</em>}
         <small className="muted"> · {svcLabel(j.service) || st.label}{j.start_time ? ` · ${formatJobTime(j.start_time)}` : ""}{s.days > 1 ? ` · day ${diffDays(s.start, d) + 1} of ${s.days}` : ""}{(j.crew_ids || []).length ? ` · ${(j.crew_ids || []).map((id) => ((team.find((t) => t.id === id) || {}).full_name || "").split(" ")[0]).filter(Boolean).join(", ")}` : ""}</small>
       </span>
       {rainTag(j, toISO(new Date())) && <span className="cf-tag rd-tag"><CloudRain size={12} /> Rain delay</span>}
@@ -511,7 +519,7 @@ function JobRow({ j, d, team, onClick }) {
 }
 
 // Week and Day: multi-day / no-time jobs on top, timed jobs placed on the hour grid.
-function TimeGrid({ days, jobs, today, previewDays, preview, barProps, Resize, onDay, suppress, onSlot, picked, holdStart, holdEnd }) {
+function TimeGrid({ crews = [], days, jobs, today, previewDays, preview, barProps, Resize, onDay, suppress, onSlot, picked, holdStart, holdEnd }) {
   const bars = layoutWeek(days, jobs.filter((j) => span(j).days > 1 || !j.start_time));
   const timed = jobs.filter((j) => span(j).days === 1 && j.start_time && days.includes(j.scheduled_on));
   const lanes = Math.max(1, ...bars.map((b) => b.lane + 1));
@@ -556,7 +564,7 @@ function TimeGrid({ days, jobs, today, previewDays, preview, barProps, Resize, o
                 <div key={j.id} {...barProps(j)} className={`${barProps(j).className} cal-timed`}
                   style={{ ...barProps(j).style, top: Math.max(0, ((st - 360) / 60) * SLOT), height: Math.max(24, ((en - st) / 60) * SLOT - 2), left: `${(c / cols.length) * 100}%`, width: `${100 / cols.length}%` }}>
                   <span className="cal-bar-t">{confirmState(j) === "confirmed" && <CheckCircle2 size={11} className="cf-mark" aria-label="Confirmed" />}{rainTag(j, today) && <CloudRain size={11} className="cf-mark rd-mark" aria-label="Rain delay" />}{formatJobTime(j.start_time)} {kindTag(j)}{j.customer_name || "Job"}</span>
-                  <small>{svcLabel(j.service)}</small>
+                  <small>{[svcLabel(j.service), (crewOfJob(j, crews) || {}).name].filter(Boolean).join(" · ")}</small>
                   <Resize j={j} />
                 </div>
               ))}

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Loader2, Plus, X, Search, ChevronRight, PencilRuler, Share2, Eye, Sparkles, FileText, FileImage } from "lucide-react";
+import { Loader2, Plus, X, Search, ChevronRight, PencilRuler, Share2, Eye, Sparkles, FileText, FileImage, PencilLine } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { localList } from "@/lib/localdb";
 import { useAccount, canWriteWork } from "@/components/AppShell";
@@ -81,6 +81,9 @@ export default function DesignStudioPage() {
         <section className="ds-start">
           <h2 className="ds-start-h">Start a design</h2>
           <StudioTiles big onPick={(k) => setAdding(k)} />
+          <button type="button" className="ds-sketch-tile" onClick={() => setAdding("sketch")} data-act="start-sketch">
+            <i><PencilLine size={22} /></i><span className="grow"><b>Start from a pencil drawing</b><span>Snap a photo of a sketch. The AI asks what each thing is, then renders the yard.</span></span><ChevronRight size={18} />
+          </button>
         </section>
       )}
 
@@ -147,13 +150,13 @@ export default function DesignStudioPage() {
         )}
       </section>
 
-      {adding !== false && <NewDesignFlow account={account} kind={adding || undefined} onClose={() => setAdding(false)} />}
+      {adding !== false && <NewDesignFlow account={account} kind={adding === "sketch" ? "landscape" : adding || undefined} sketch={adding === "sketch"} onClose={() => setAdding(false)} />}
     </div>
   );
 }
 
 // New design: pick a client, then the normal "New sprinkler layout" sheet (job site, photo or satellite).
-function NewDesignFlow({ account, onClose, kind }) {
+function NewDesignFlow({ account, onClose, kind, sketch = false }) {
   const cloud = account.mode === "cloud";
   const [clients, setClients] = useState(null);
   const [q, setQ] = useState("");
@@ -176,7 +179,7 @@ function NewDesignFlow({ account, onClose, kind }) {
   }
 
   if (client && props) {
-    return <NewDesignSheet account={account} client={client} properties={props} onClose={onClose} onBack={() => setClient(null)} from="list" kind={kind} />;
+    return <NewDesignSheet account={account} client={client} properties={props} onClose={onClose} onBack={() => setClient(null)} from="list" kind={kind} sketch={sketch} />;
   }
 
   const t = q.trim().toLowerCase();
@@ -187,7 +190,7 @@ function NewDesignFlow({ account, onClose, kind }) {
       <div className="dash-sheet glass ds-picker" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="New design: pick a client">
         <div className="grab" />
         <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
-        <h2>{kind ? `New ${STUDIOS[kind].label.toLowerCase()}` : "New design"}</h2>
+        <h2>{sketch ? "Start from a drawing" : kind ? `New ${STUDIOS[kind].label.toLowerCase()}` : "New design"}</h2>
         <p className="muted small">Who is it for?</p>
         <label className="search-box"><Search size={18} /><input value={q} type="search" enterKeyHint="search" onChange={(e) => setQ(e.target.value)} placeholder="Search your clients" /></label>
         {!clients || (client && !props) ? <Loader2 className="spin" /> : (

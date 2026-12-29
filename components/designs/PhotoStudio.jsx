@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowLeft, Sparkles, Plus, Minus, Maximize, Undo2, Redo2, Hand, PenLine, Eraser, Check, X, Trash2, ListChecks, ArrowUp, ArrowDown,
+  ArrowLeft, Sparkles, Plus, Minus, Maximize, Undo2, Redo2, Hand, PenLine, Eraser, Check, X, Trash2, ListChecks, ArrowUp, ArrowDown, Footprints,
 } from "lucide-react";
 import { saveDesign, baseImageUrl, uid } from "@/lib/designs";
-import { STUDIOS, PEN, toolOf, toolFor, shapeText, shapeKind, isStepSet, withLines, joinsSet, addStepLine, removeStepLine } from "@/lib/studios";
+import { STUDIOS, PEN, toolOf, toolFor, shapeText, shapeKind, isStepSet, withLines, joinsSet, addStepLine, removeStepLine, shapeSize, wallFace, nearestAlong, ftNum } from "@/lib/studios";
 import { labelAt } from "@/lib/studioDraw";
 import { overlaps, trimArea } from "@/lib/studioGeo";
 import StudioSvg from "@/components/designs/StudioSvg";
@@ -83,6 +83,8 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   const [tip, setTip] = useState(false); // the one-time "two fingers" tip on touch screens
   const [overNote, setOverNote] = useState(null); // { under, over, other, gone } after an area is drawn over another
   const [checkId, setCheckId] = useState(null); // an area just drawn or moved: check it for overlaps
+  const [placeSteps, setPlaceSteps] = useState(null); // a retaining wall's id: the next tap on it puts steps there
+  const [autoRender, setAutoRender] = useState(false); // came from "Render design" (Start from a drawing)
   const fling = useRef(0);
   const [, bump] = useState(0);
   const stage = useRef(null);
@@ -99,6 +101,15 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   const sel = shapes.find((x) => x.id === selId) || null;
 
   useEffect(() => { baseImageUrl(initial.base).then(setImgUrl); }, [initial.base]);
+  // ?render=1: open the AI render and start it (Start from a drawing → Render design). ?more=N: other drawings were saved too
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("render") === "1" && canWrite && cloud) { setAiOpen(true); setAutoRender(true); }
+    const more = Number(q.get("more")) || 0;
+    if (more) setMsg(`Your other ${more === 1 ? "drawing is" : `${more} drawings are`} saved too: open ${more === 1 ? "it" : "them"} from Design Studio to render.`);
+    if (q.get("render") || q.get("more")) { q.delete("render"); q.delete("more"); const rest = q.toString(); window.history.replaceState(window.history.state, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     try { if (window.matchMedia("(pointer: coarse)").matches && !localStorage.getItem(TIP_KEY)) setTip(true); } catch {}
   }, []);
@@ -293,6 +304,17 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
       return;
     }
     const p = toWorld(e.clientX, e.clientY);
+    // putting steps into a retaining wall: the tap goes on the wall
+    if (placeSteps) {
+      const w = shapes.find((x) => x.id === placeSteps);
+      if (w) {
+        const n = nearestAlong(w.pts, p);
+        if (n.d * viewRef.current.s < 44) { setShape(w.id, { steps: [...(w.steps || []), Math.round(n.t * 1000) / 1000] }); setPlaceSteps(null); setPenMsg(""); }
+        else setPenMsg("Tap right on the wall where the steps go.");
+      } else setPlaceSteps(null);
+      gesture.current = null;
+      return;
+    }
     const g = { type: "tap", start: [e.clientX, e.clientY], last: [e.clientX, e.clientY], p, moved: false, touch: e.pointerType !== "mouse", t: performance.now(), vy: 0 };
     if (canWrite && tool === "pen" && !penFor) nudge("Pick what to draw first: tap an item under the picture.");
     else if (canWrite && (tool === "pen" || tool === "notepen")) { g.type = "pen"; g.pts = [p]; setDraft({ tool: "pen", pts: [p] }); }
@@ -438,7 +460,7 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   // the tap that opens the card (finger down on the photo) must not also press a button that appears under it:
   // a click in the card only counts when the finger went down on the card
   const cardDown = useRef(false);
-  useEffect(() => { cardDown.current = false; }, [selId]);
+  useEffect(() => { cardDown.current = false; if (placeSteps && placeSteps !== selId) setPlaceSteps(null); }, [selId]); // eslint-disable-line react-hooks/exhaustive-deps
   const autoView = useRef(null); // the view before the photo was moved to show the item, to put it back after
   function closeCard() {
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // closes the keyboard
@@ -478,6 +500,19 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
   const need = drawing ? (cur && cur.shape === "area" ? 3 : 2) : 0;
   const stepping = drawing && cur && cur.shape === "steps";
   const selSet = sel && isStepSet(sel);
+  // sizes while drawing (on a satellite plan, where the app knows the scale)
+  const draftSize = (() => {
+    if (!drawing || !cur || !design.base.ftPerPx || draft.pts.length < 2) return "";
+    const sz = shapeSize(design, { tool: draft.tool, pts: draft.pts, style: {} });
+    if (cur.shape === "line" && sz.ft) {
+      if (cur.retaining) { const h = ftNum(((cur.styles || []).find((o) => o.key === "height") || { options: ["1 ft"] }).options[0]) || 1; return `${sz.ft} ft long · ${Math.round(sz.ft * h)} sq ft face at ${h} ft high`; }
+      return `${sz.ft} ft`;
+    }
+    if (cur.shape === "area" && draft.pts.length >= 3) { const a = shapeSize(design, { tool: draft.tool, pts: draft.pts }); return a.sqft ? `${a.sqft} sq ft` : ""; }
+    return "";
+  })();
+  const selSize = sel && selTool && (selTool.unit === "sq ft" || selTool.unit === "linear ft") ? shapeSize(design, sel) : null;
+  const setSize = (k, v) => setShape(sel.id, { size: { ...(sel.size || {}), [k]: v === "" ? "" : Math.max(0, Math.min(100000, Number(v) || 0)) } });
   const hint = !canWrite ? "" : tool === "select" ? "Tap something to change it. Drag it to move it, or drag its white dots to reshape it."
     : tool === "erase" ? "Tap anything to rub it out."
       : tool === "pen" ? (!cur ? "Pen: pick what to draw below, then draw it with your finger."
@@ -528,6 +563,12 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
           <StudioSvg data={data} base={design.base} kind={kind} labels selected={selId} draft={draft} unit={Math.min(2.4 / view.s, Math.max(design.base.w, design.base.h) / 300)} className="dz-svg" />
         </div>
       </div>
+        {placeSteps && (
+          <div className="dz-pipe-bar st-drawbar" data-act="st-place-bar">
+            <span>Tap on the wall where the steps go</span>
+            <button className="ghost-sm" onClick={() => { setPlaceSteps(null); setPenMsg(""); }} data-act="st-place-cancel">Cancel</button>
+          </div>
+        )}
         {stepping && (
           <div className="dz-pipe-bar st-drawbar" data-act="st-draw-bar">
             <span>{cur.label}: now tap the other end of this step</span>
@@ -536,7 +577,8 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
         )}
         {drawing && !stepping && (
           <div className="dz-pipe-bar st-drawbar" data-act="st-draw-bar">
-            <span>{draft.pts.length < need ? `${cur.label}: tap ${need - draft.pts.length} more ${need - draft.pts.length === 1 ? "point" : "points"}` : cur.shape === "area" ? "Tap the first corner or Done to close it" : "Keep tapping, or Done"}</span>
+            <span>{draft.pts.length < need ? `${cur.label}: tap ${need - draft.pts.length} more ${need - draft.pts.length === 1 ? "point" : "points"}` : cur.shape === "area" ? "Tap the first corner or Done to close it" : "Keep tapping, or Done"}
+              {draftSize && <b className="st-measure" data-act="st-measure"> · {draftSize}</b>}</span>
             <button className="ghost-sm" onClick={() => setDraft(null)} data-act="st-draw-cancel">Cancel</button>
             <button className="primary-sm" onClick={finishDraft} disabled={draft.pts.length < need} data-act="st-draw-done"><Check size={15} /> Done</button>
           </div>
@@ -582,6 +624,29 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
                 </div>
               </div>
             ))}
+            {selSize && (
+              <div className="st-size" data-act="st-size">
+                {selTool.unit === "linear ft" ? (
+                  selSize.ft != null && selSize.measured
+                    ? <span><b>{selSize.ft} ft</b> <em className="muted small">long (measured)</em></span>
+                    : <label><span className="muted small">Length</span><input type="number" inputMode="decimal" min="0" value={(sel.size && sel.size.ft) ?? ""} onChange={(e) => setSize("ft", e.target.value)} placeholder="ft" aria-label="Length in feet" data-act="st-size-ft" style={{ fontSize: 16 }} /><em className="muted small">ft</em></label>
+                ) : (
+                  selSize.sqft != null && selSize.measured
+                    ? <span><b>{selSize.sqft} sq ft</b> <em className="muted small">(measured)</em></span>
+                    : <label><span className="muted small">Size</span><input type="number" inputMode="decimal" min="0" value={(sel.size && sel.size.sqft) ?? ""} onChange={(e) => setSize("sqft", e.target.value)} placeholder="sq ft" aria-label="Size in square feet" data-act="st-size-sqft" style={{ fontSize: 16 }} /><em className="muted small">sq ft</em></label>
+                )}
+                {selTool.retaining && <span className="st-face" data-act="st-face">{wallFace(design, sel) ? <>Face: <b>{wallFace(design, sel)} sq ft</b> <em className="muted small">({selSize.ft} ft × {(sel.style && sel.style.height) || "1 ft"})</em></> : <em className="muted small">Add the length to see the face area</em>}</span>}
+              </div>
+            )}
+            {selTool.retaining && (
+              <div className="st-wallsteps" data-act="st-wallsteps">
+                <span className="muted small">Steps built into the wall{(sel.steps || []).length ? `: ${sel.steps.length}` : ""}</span>
+                <div className="st-steps-btns">
+                  <button className={`ghost-sm${placeSteps === sel.id ? " on" : ""}`} onClick={() => { setPlaceSteps(placeSteps === sel.id ? null : sel.id); setPenMsg(placeSteps === sel.id ? "" : "Tap on the wall where the steps go."); }} data-act="st-wall-steps-add"><Footprints size={15} /> {placeSteps === sel.id ? "Tap the wall… (cancel)" : "Add steps"}</button>
+                  {(sel.steps || []).length > 0 && <button className="ghost-sm" onClick={() => setShape(sel.id, { steps: sel.steps.slice(0, -1) })} data-act="st-wall-steps-remove"><Trash2 size={15} /> Remove last steps</button>}
+                </div>
+              </div>
+            )}
             <label className="st-note"><span className="muted small">{sel.tool === "pen" ? "What should go here?" : "Note for the AI"}</span>
               {sel.tool === "pen" && !(sel.note || "").trim() && <em className="st-nonote" data-act="st-nonote">No note: the AI will ignore this</em>}
               <input value={sel.note || ""} onChange={(e) => setShape(sel.id, { note: e.target.value.slice(0, 200) })} placeholder={sel.tool === "pen" ? "e.g. a small garden bed with hostas here" : selSet ? "e.g. 2 steps down to the lawn" : shapeKind(kind, sel) === "area" ? "e.g. curve this edge" : "e.g. by the front door"} data-act="st-note" style={{ fontSize: 16 }} />
@@ -657,7 +722,7 @@ export default function PhotoStudio({ account, initial, client, backHref, fromLi
 
       {aiOpen && (
         <StudioRender account={account} design={design} imgUrl={imgUrl} kind={kind}
-          onData={(fn) => change(fn, false)} onChosen={(id) => setDesign((d) => ({ ...d, chosen_render_id: id }))} onClose={() => setAiOpen(false)} />
+          onData={(fn) => change(fn, false)} onChosen={(id) => setDesign((d) => ({ ...d, chosen_render_id: id }))} onClose={() => { setAiOpen(false); setAutoRender(false); }} autoStart={autoRender} />
       )}
     </div>
   );

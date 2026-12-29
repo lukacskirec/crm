@@ -19,6 +19,9 @@
 //      asks the AI to outline the driveway, road, walkways, patio, pool, deck, house, garden beds, lawn and fences. `text` is the AI's
 //      JSON reply as it came back (the app reads and checks it). Counts toward the daily limit (database update 061).
 //      Optional secrets: GEMINI_VISION_MODEL (default "gemini-2.5-flash"), OPENAI_VISION_MODEL (default "gpt-4.1-mini")
+//   { action: "read_sketch", plain, provider? }               -> { text, model }
+//      reads a hand pencil drawing of a yard: every object it can see, with an outline, a best guess and 3 other guesses,
+//      and any writing on it (sizes, materials). No design needed yet. Counts toward the daily limit ("read_sketch").
 //   { action: "clean_base", design_id, plain, look: "photo" | "plan", aspect, provider? } -> { path, url, model }
 //      a clean, sharp redraw of the blurry aerial photo to draw on (same framing). Saved next to the design, not in the
 //      list of AI renders; counts toward the daily limit (logged in design_ai_uses as "clean_base").
@@ -161,7 +164,29 @@ const AREAS_PROMPT = [
   "label is one of: driveway, road, sidewalk, walkway, patio, pool, deck, house, garden_bed, lawn, fence. name is a short description such as \"Front lawn\", \"Front bed\" or \"Back fence\".",
 ].join("\n");
 
-async function geminiAreas(plain: string) {
+// ---------- reading a pencil drawing (Start from a drawing) ----------
+const SKETCH_PROMPT = [
+  "This is a photo of a hand-drawn pencil sketch of a yard (front yard or backyard) by a landscaper, usually drawn from above. It may be on paper, a napkin or graph paper, and may be a little crooked or shadowed.",
+  "Find every object drawn on it: patio, walkway / path, steps, ramp, deck, pool, hot tub, shed, house, garage, driveway, garden beds, lawn, trees and shrubs, retaining walls, garden walls, fences, gates, railings, edging, lights, fire pit, pergola, outdoor kitchen, and anything else.",
+  "Read any writing on the drawing (labels like \"HOT TUB\", sizes like \"12x16\" or \"40 ft\", materials like \"flagstone\") and use it: a label next to or inside a shape names that shape.",
+  "For each object give:",
+  "- guess: your best name for it, one of: patio, walkway, steps, ramp, driveway border, railing, garden bed, mulch, lawn, edging, tree, light, retaining wall, garden wall, fire pit, pergola, outdoor kitchen, hot tub, pool, deck, fence, gate, shed, house, garage, driveway, other",
+  "- others: 3 other likely names from the same list (different from guess)",
+  "- name: a short description in plain words, e.g. \"Round hot tub\", \"Back patio\", \"Big maple\"",
+  "- form: \"area\" (a shape with an inside), \"line\" (a wall, fence, edge or railing) or \"point\" (a single small thing: tree, light, fire pit)",
+  "- points: for an area 4 to 20 points around its edge in order; for a line 2 to 20 points along it; for a point 1 point. Coordinates are 0 to 1000 across the picture's width (x, left to right) and height (y, top to bottom).",
+  "- text: any writing on the drawing that belongs to it, exactly as written (or \"\")",
+  "- size: a size written for it, e.g. \"12x16\", \"40 ft\", \"3 ft high\" (or \"\")",
+  "- material: a material or colour written for it, e.g. \"flagstone\", \"interlock\", \"charcoal\" (or \"\")",
+  "- sure: true if you are confident, false if it's a guess",
+  "Leave out the paper's edges, shading, arrows, the north arrow, scribbles and crossed-out parts. Don't list the same thing twice.",
+  "If you can't read the drawing (too faint, blurry, dark, cut off, or not a yard drawing), set readable to false and say why in problem, in one short sentence a landscaper would understand.",
+  "Reply with JSON only, exactly this shape:",
+  '{"readable":true,"problem":"","yard":"back","objects":[{"guess":"hot tub","others":["patio","pool","deck"],"name":"Square hot tub","form":"area","points":[{"x":600,"y":200},{"x":700,"y":200},{"x":700,"y":300},{"x":600,"y":300}],"text":"HOT TUB","size":"8x8","material":"","sure":true}]}',
+  "yard is \"front\", \"back\" or \"\" if you can't tell.",
+].join("\n");
+
+async function geminiAreas(plain: string, prompt = AREAS_PROMPT) {
   const key = Deno.env.get("GEMINI_API_KEY") || "";
   const model = Deno.env.get("GEMINI_VISION_MODEL") || "gemini-2.5-flash";
   const ctl = new AbortController();
@@ -171,7 +196,7 @@ async function geminiAreas(plain: string) {
       method: "POST", signal: ctl.signal,
       headers: { "x-goog-api-key": key, "content-type": "application/json" },
       body: JSON.stringify({
-        contents: [{ role: "user", parts: [{ text: AREAS_PROMPT }, { inline_data: { mime_type: "image/jpeg", data: plain } }] }],
+        contents: [{ role: "user", parts: [{ text: prompt }, { inline_data: { mime_type: "image/jpeg", data: plain } }] }],
         generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
       }),
     });
@@ -187,7 +212,7 @@ async function geminiAreas(plain: string) {
   } finally { clearTimeout(timer); }
 }
 
-async function openaiAreas(plain: string) {
+async function openaiAreas(plain: string, prompt = AREAS_PROMPT) {
   const key = Deno.env.get("OPENAI_API_KEY") || "";
   const model = Deno.env.get("OPENAI_VISION_MODEL") || "gpt-4.1-mini";
   const ctl = new AbortController();
@@ -198,7 +223,7 @@ async function openaiAreas(plain: string) {
       headers: { Authorization: `Bearer ${key}`, "content-type": "application/json" },
       body: JSON.stringify({
         model, temperature: 0.2, response_format: { type: "json_object" },
-        messages: [{ role: "user", content: [{ type: "text", text: AREAS_PROMPT }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${plain}` } }] }],
+        messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: `data:image/jpeg;base64,${plain}`, detail: "high" } }] }],
       }),
     });
     const data = await r.json().catch(() => ({}));
@@ -237,11 +262,24 @@ Deno.serve(async (req) => {
   if (!me || !me.company_id) return json({ error: "Please sign in again." }, 401);
   const { data: used } = await sb.rpc("design_renders_today");
 
-  if (input.action === "status") return json({ configured, providers, default: defaultProvider, used: Number(used) || 0, limit, takes_map: true });
+  if (input.action === "status") return json({ configured, providers, default: defaultProvider, used: Number(used) || 0, limit, takes_map: true, reads_sketch: true });
   if (!configured) return json({ error: "AI render isn't set up yet. See docs/DESIGN_AI_SETUP.md.", code: "setup" }, 503);
-  if (input.action !== "render" && input.action !== "find_areas" && input.action !== "clean_base") return json({ error: "Unknown action" }, 400);
+  if (input.action !== "render" && input.action !== "find_areas" && input.action !== "clean_base" && input.action !== "read_sketch") return json({ error: "Unknown action" }, 400);
   if (!["owner", "manager", "rep"].includes(me.role)) return json({ error: "Only owners, managers and sales reps can make AI renders." }, 403);
   if ((Number(used) || 0) >= limit) return json({ error: `You've made ${limit} AI renders in the last 24 hours. That's the daily limit, so try again tomorrow.`, code: "limit" }, 429);
+
+  // Start from a drawing: read the pencil sketch (before any design exists)
+  if (input.action === "read_sketch") {
+    const photo = strip(input.plain);
+    if (!photo || photo.length > MAX_IMAGE_B64) return json({ error: "The drawing didn't come through. Try again." }, 400);
+    const asked = String(input.provider || "") as Provider;
+    const which = providers.includes(asked) ? asked : defaultProvider!;
+    let res;
+    try { res = which === "openai" ? await openaiAreas(photo, SKETCH_PROMPT) : await geminiAreas(photo, SKETCH_PROMPT); }
+    catch (e) { return json({ error: (e as Error).message }, 502); }
+    await sb.from("design_ai_uses").insert({ company_id: me.company_id, design_id: null, kind: "read_sketch", model: res.model, created_by: u.user.id });
+    return json({ text: res.text.slice(0, 60000), model: res.model });
+  }
 
   const designId = String(input.design_id || "");
   const { data: design } = await sb.from("designs").select("id, company_id").eq("id", designId).maybeSingle();

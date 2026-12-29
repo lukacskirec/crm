@@ -21,12 +21,13 @@ import { todayISO } from "@/lib/dashboard";
 import { fireConfetti } from "@/lib/confetti";
 import { setupMsg } from "@/lib/dbUpdates";
 import { copyText } from "@/lib/copy";
+import { billTo, hasCompany, greetName, billedTo, needs070, without070 } from "@/lib/billing";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const digits = (v) => String(v || "").replace(/\D/g, "");
 const inDays = (n) => todayISO(new Date(Date.now() + n * 86400000));
 const BLANK = {
-  client_name: "", phone: "", email: "", address: "", items: [], tax_rate: 0.13, notes: "",
+  client_name: "", attn: "", contact_name: "", bill_as: "", phone: "", email: "", address: "", items: [], tax_rate: 0.13, notes: "",
   due_date: inDays(14), status: "draft", amount_paid: 0, total: 0,
 };
 
@@ -79,7 +80,7 @@ export default function InvoiceEditor({ id }) {
             : [{ id: uid(), description: j.service || j.notes || "Job", qty: 1, price: j.price != null ? Number(j.price) : "" }];
           setInv({
             ...BLANK, job_id: j.id, customer_id: j.customer_id || null, property_id: j.property_id || null,
-            client_name: j.customer_name || (c && c.name) || "", phone: (c && c.phone) || "", email: (c && c.email) || "",
+            ...(c ? billTo(c) : { client_name: j.customer_name || "" }), phone: (c && c.phone) || "", email: (c && c.email) || "",
             address: j.address || (c && c.address) || "", items,
           });
           return;
@@ -90,7 +91,7 @@ export default function InvoiceEditor({ id }) {
       if (custId) {
         const { data: c } = await supabase.from("customers").select("*").eq("id", custId).maybeSingle();
         if (c) {
-          setInv({ ...BLANK, customer_id: c.id, client_name: c.name, phone: c.phone || "", email: c.email || "", address: c.address || "", items: [{ id: uid(), description: "", qty: 1, price: "" }] });
+          setInv({ ...BLANK, customer_id: c.id, ...billTo(c), phone: c.phone || "", email: c.email || "", address: c.address || "", items: [{ id: uid(), description: "", qty: 1, price: "" }] });
           return;
         }
       }
@@ -136,7 +137,7 @@ export default function InvoiceEditor({ id }) {
   const balance = invoiceBalance({ total: inv.id ? inv.total : totals.total, amount_paid: inv.amount_paid });
 
   function pickClient(c) {
-    set({ customer_id: c.id, client_name: c.name || "", phone: c.phone || "", email: c.email || "", address: c.address || "", property_id: null });
+    set({ customer_id: c.id, ...billTo(c), phone: c.phone || "", email: c.email || "", address: c.address || "", property_id: null });
     setChanging(false); setNewClient(null); setAdded([]); setMsg("");
   }
   function startNew(text) {
@@ -192,9 +193,14 @@ export default function InvoiceEditor({ id }) {
         if (nc) customerId = nc.id;
       }
     }
+    // sending (again) an invoice that isn't paid and follows the client's setting: use the client's current setting
+    const linked = customers.find((c) => c.id === customerId) || null;
+    let bill = { client_name: inv.client_name.trim(), attn: inv.attn || "", contact_name: inv.contact_name || "", bill_as: inv.bill_as || "" };
+    if (linked && status === "sent" && !inv.bill_as && inv.status !== "paid") bill = billTo(linked, "");
     const row = {
       customer_id: customerId, job_id: inv.job_id || null, property_id: inv.property_id || null,
-      client_name: inv.client_name.trim(), phone: inv.phone || "", email: inv.email || "", address: inv.address || "",
+      client_name: bill.client_name || inv.client_name.trim(),
+      ...(bill.attn || bill.bill_as || (bill.contact_name && bill.contact_name !== bill.client_name) || inv.attn || inv.bill_as ? { attn: bill.attn, contact_name: bill.contact_name, bill_as: bill.bill_as } : {}), phone: inv.phone || "", email: inv.email || "", address: inv.address || "",
       items: inv.items.map(({ id: itemId, description, details, qty, price, service }) => ({ id: itemId, description, details: details || "", qty, price, service: service || "" })),
       subtotal: totals.subtotal, tax_rate: inv.tax_rate, tax: totals.tax, total: totals.total,
       notes: inv.notes || "", due_date: inv.due_date || null,
@@ -202,9 +208,11 @@ export default function InvoiceEditor({ id }) {
       ...(status === "sent" && !inv.sent_at ? { sent_at: new Date().toISOString() } : {}),
       updated_at: new Date().toISOString(),
     };
-    const res = inv.id
-      ? await supabase.from("invoices").update(row).eq("id", inv.id).select("*").single()
-      : await supabase.from("invoices").insert({ ...row, company_id: account.company.id, created_by: account.user.id }).select("*").single();
+    const put = (r) => (inv.id
+      ? supabase.from("invoices").update(r).eq("id", inv.id).select("*").single()
+      : supabase.from("invoices").insert({ ...r, company_id: account.company.id, created_by: account.user.id }).select("*").single());
+    let res = await put(row);
+    if (res.error && needs070(res.error.message)) res = await put(without070(row));
     setBusy(false);
     if (res.error) {
       return setMsg(/column|items|customer_id|number/.test(res.error.message) ? setupMsg("011") : res.error.message);
@@ -320,13 +328,27 @@ export default function InvoiceEditor({ id }) {
             <div className="qb-card">
               <div className="avatar">{(inv.client_name || "?").slice(0, 1).toUpperCase()}</div>
               <div className="grow">
-                <b>{inv.client_name || "No client yet"}</b>
+                <b data-act="inv-billto-name">{inv.client_name || "No client yet"}</b>
+                {inv.attn && <span className="attn-line" data-act="inv-billto-attn">Attn: {inv.attn}</span>}
                 {inv.phone && <span className="muted small"><Phone size={12} /> {inv.phone}</span>}
                 {inv.email && <span className="muted small"><Mail size={12} /> {inv.email}</span>}
                 {inv.address && <span className="muted small"><MapPin size={12} /> {inv.address}</span>}
               </div>
               {canEdit && <button type="button" className="ghost-sm" onClick={() => setChanging(true)}>Change</button>}
             </div>
+            {(() => {
+              const cl = customers.find((c) => c.id === inv.customer_id);
+              if (!cl || !hasCompany(cl)) return null;
+              return (
+                <div className="billto-seg" role="group" aria-label="Bill to" data-act="inv-billto">
+                  <span>Bill to:</span>
+                  {[["person", cl.name], ["company", cl.company]].map(([k, l]) => (
+                    <button type="button" key={k} className={inv.client_name === billTo(cl, k).client_name ? "on" : ""} disabled={!canEdit}
+                      onClick={() => set(billTo(cl, k))} data-act={`inv-billto-${k}`}>{l}</button>
+                  ))}
+                </div>
+              );
+            })()}
             {canEdit && (
               <button type="button" className="link-btn inv-editdetails" onClick={() => setEditDetails(!editDetails)}><Pencil size={13} /> {editDetails ? "Done editing" : "Edit phone, email or address for this invoice"}</button>
             )}
@@ -527,7 +549,7 @@ function SendSheet({ account, inv, totals, onClose, save, onDone }) {
   useEffect(() => { emailStatus(account).then(setMail); }, [account]);
   const linkReady = "token" in inv || !inv.id; // after database update 035
   const company = (account.company && account.company.name) || "us";
-  const first = String(inv.client_name || "").trim().split(" ")[0] || "there";
+  const first = greetName(inv);
   const validTo = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to.trim());
   const due = inv.due_date ? new Date(`${inv.due_date}T12:00:00`).toLocaleDateString("en-CA", { month: "long", day: "numeric", year: "numeric" }) : "";
 
@@ -558,7 +580,7 @@ function SendSheet({ account, inv, totals, onClose, save, onDone }) {
     setBusy(true);
     const row = await save("sent", { stay: true }); // saves the latest changes and gives the invoice its number
     if (!row) { setBusy(false); setErr("Couldn't save the invoice. Close this and check the message on the page."); return; }
-    const subject = `Invoice ${invoiceNumber(row)} from ${company}${due ? ` – due ${due}` : ""}`;
+    const subject = `Invoice ${invoiceNumber(row)}${billedTo(row) ? ` for ${row.client_name}` : ""} from ${company}${due ? ` – due ${due}` : ""}`;
     const url = row.token ? invoiceLink(row.token) : "";
     const text = compose(row) + (url && how !== "email" ? `\n\nView and pay online: ${url}` : "");
     if (how === "email") {

@@ -44,6 +44,7 @@ import { setupMsg } from "@/lib/dbUpdates";
 import SuggestText from "@/components/SuggestText";
 import { ACCESS_NOTES } from "@/lib/suggestions";
 import { qbLinks } from "@/lib/accounting";
+import { needs070, without070, billsAsCompany } from "@/lib/billing";
 
 export default function ClientPage({ id }) {
   const account = useAccount();
@@ -132,6 +133,7 @@ export default function ClientPage({ id }) {
       localUpdate("customers", id, form);
     } else {
       let { error } = await supabase.from("customers").update({ ...form, updated_at: new Date().toISOString() }).eq("id", id);
+      if (error && needs070(error.message)) ({ error } = await supabase.from("customers").update({ ...without070(form), updated_at: new Date().toISOString() }).eq("id", id));
       if (error && /company|updated_at|extra_|lead_source|column/.test(error.message || "")) {
         ({ error } = await supabase.from("customers").update(withoutNewColumns(form)).eq("id", id));
       }
@@ -184,7 +186,7 @@ export default function ClientPage({ id }) {
         <div className="avatar xl">{(c.name || "?").slice(0, 1).toUpperCase()}</div>
         <div className="grow chead-text">
           <h1>{c.name}{inQb && <span className="qb-badge big" title="This client is in QuickBooks">QB ✓</span>}</h1>
-          {c.company && c.company !== c.name && <p className="ccompany big"><Building2 size={14} /> {c.company}</p>}
+          {c.company && c.company !== c.name && <p className="ccompany big"><Building2 size={14} /> {c.company}{billsAsCompany(c) && <em className="bills-tag" data-act="bills-tag">Bills as company</em>}</p>}
           <div className="chead-tags">
             <StatusPill label={status.label} hue={status.hue} />
             <TagChips names={c.tags || []} list={tagList} />

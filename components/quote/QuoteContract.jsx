@@ -7,6 +7,7 @@ import { isManager } from "@/components/AppShell";
 import { contractsFor, makeContract, contractUrl } from "@/lib/contracts";
 import EmailButton from "@/components/EmailButton";
 import { copyText } from "@/lib/copy";
+import { greetName } from "@/lib/billing";
 
 // On an approved quote: the contract's status, its link to send, or "Make contract" if it wasn't set up in time.
 export default function QuoteContract({ account, quote }) {
@@ -43,7 +44,7 @@ export default function QuoteContract({ account, quote }) {
     );
   }
   const url = contractUrl(k.token);
-  const first = (quote.client_name || "").split(" ")[0] || "there";
+  const first = greetName(quote);
   const text = `Hi ${first}, here's your service agreement to sign: ${url}`;
   return (
     <div className={`qc ${k.status}`}>

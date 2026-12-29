@@ -15,6 +15,7 @@ import { loadContractTemplates, loadOwnerSignature, hasTemplateFor } from "@/lib
 import ContractWizard from "@/components/ContractWizard";
 import SuggestText from "@/components/SuggestText";
 import { QUOTE_TERMS } from "@/lib/suggestions";
+import { greetName, billedTo } from "@/lib/billing";
 
 // "What the client sees": show/hide, past-projects gallery, terms, template, preview, PDF, test send, review & send.
 export default function ClientView({ q, set, canEdit, account, services, settings, totals, onSave, onSaveLeave, busy, TextTools, review, setReview, onSaveTemplate }) {
@@ -99,7 +100,7 @@ export default function ClientView({ q, set, canEdit, account, services, setting
     <section className="panel qb-view">
       <StepHead n={5} title="Review & Send" sub="Check the details, then save or preview." />
       <div className="qb-summary">
-        <div className="qrow"><span>Customer</span><b>{q.client_name.trim() || "Not selected"}</b></div>
+        <div className="qrow"><span>Customer</span><b>{q.client_name.trim() || "Not selected"}{q.attn ? <em className="attn-line">Attn: {q.attn}</em> : null}</b></div>
         <div className="qrow"><span>Service</span><b>{svcLabel || "Not chosen"}</b></div>
         <div className="qrow"><span>Valid until</span><b>{q.valid_until ? new Date(`${q.valid_until}T12:00:00`).toLocaleDateString("en-CA", { dateStyle: "medium" }) : "No expiry"}</b></div>
         <div className="qb-totalbox"><span>Quote total</span><b>{moneyIn(totals.total, q.currency)}</b>
@@ -212,8 +213,8 @@ export default function ClientView({ q, set, canEdit, account, services, setting
               <input type="email" inputMode="email" autoComplete="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="Your email" /></label>
             <div className="qshare-btns">
               <EmailButton account={account} to={testTo.trim()} test sentLabel="Emailed"
-                subject={`Your quote from ${company}${q.title ? ` – ${q.title}` : ""}`}
-                text={`Hi ${String(q.client_name || "").trim().split(" ")[0] || "there"},\n\nHere's your quote from ${company}. Tap the button below to view it and approve it online.`}
+                subject={`${billedTo(q) ? `Quote for ${q.client_name}` : "Your quote"} from ${company}${q.title ? ` – ${q.title}` : ""}`}
+                text={`Hi ${greetName(q)},\n\nHere's your quote from ${company}. Tap the button below to view it and approve it online.`}
                 button={{ label: "View your quote", url: link }} logo={template && template.logo_path ? mediaUrl(template.logo_path) : ""} color={(template && template.color) || ""}>
                 <Mail size={20} /><span>Email me</span>
               </EmailButton>
@@ -246,7 +247,7 @@ function ReviewSheet({ checks, onClose, onPreview, onSend, busy, account, q, pre
   const [mailOk, setMailOk] = useState(null); // { ok, reason } — can the app send email itself?
   useEffect(() => { if (test.open && !mailOk) emailStatus(account).then(setMailOk); }, [test.open, mailOk, account]);
   const company = (account && account.company && account.company.name) || "us";
-  const first = String(q.client_name || "").trim().split(" ")[0] || "there";
+  const first = greetName(q);
   // exactly what the client gets (same wording as the real send), labelled as a test
   const clientText = (link) => `Hi ${first}, here's your quote from ${company}: ${link}`;
   const testText = (link) => `TEST (only you got this): ${clientText(link)}`;
@@ -262,7 +263,7 @@ function ReviewSheet({ checks, onClose, onPreview, onSend, busy, account, q, pre
     if (test.mail && mailOk && mailOk.ok) {
       const r = await sendEmail({
         to: String(test.email).trim(), test: true,
-        subject: `Your quote from ${company}${q.title ? ` – ${q.title}` : ""}`,
+        subject: `${billedTo(q) ? `Quote for ${q.client_name}` : "Your quote"} from ${company}${q.title ? ` – ${q.title}` : ""}`,
         text: `Hi ${first},\n\nHere's your quote from ${company}. Tap the button below to view it${q.status === "draft" ? ", pick any options" : ""} and approve it online.`,
         button: { label: "View your quote", url: link },
         logo: template && template.logo_path ? mediaUrl(template.logo_path) : "", color: (template && template.color) || "",

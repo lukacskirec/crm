@@ -7,6 +7,7 @@ import { lineTotal, moneyIn } from "@/lib/quoteMath";
 import { mediaUrl } from "@/lib/quoteBuilder";
 import { payOptionsOn } from "@/lib/invoicePay";
 import { copyText } from "@/lib/copy";
+import { greetName, billedTo } from "@/lib/billing";
 
 const ICON = { card: CreditCard, etransfer: Landmark, cheque: FileText, cash: Banknote };
 const FONTS = { modern: "pq-font-modern", classic: "pq-font-classic", rounded: "pq-font-rounded" };
@@ -33,7 +34,7 @@ export default function PublicInvoice({ token }) {
   const money = (n) => moneyIn(n, "CAD");
   const t = inv.template;
   const number = inv.number ? `INV-${String(inv.number).padStart(4, "0")}` : "Invoice";
-  const first = String(inv.client_name || "").split(" ")[0];
+  const first = inv.client_name ? greetName(inv) : "";
   const items = Array.isArray(inv.items) ? inv.items.filter((it) => String(it.description || "").trim() || lineTotal(it) > 0) : [];
   const balance = Number(inv.balance) || 0;
   const paidInFull = inv.status === "paid" || balance <= 0;
@@ -103,6 +104,7 @@ export default function PublicInvoice({ token }) {
         </header>
 
         <h1 className="pq-title">{paidInFull ? "Paid in full. Thank you!" : first ? `Hi ${first}, here’s your invoice` : "Your invoice"}</h1>
+        {billedTo(inv) && <p className="pq-billto" data-act="pq-billto">Bill to <b>{inv.client_name}</b>{inv.attn ? <span> · Attn: {inv.attn}</span> : null}</p>}
         {inv.address && <p className="pq-addr">{inv.address}</p>}
 
         <div className={`pi-due${paidInFull ? " paid" : overdue ? " late" : ""}`}>

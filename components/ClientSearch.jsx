@@ -115,7 +115,7 @@ export default function ClientSearch({ customers, onPick, onNew, autoFocus, labe
                 onMouseDown={(e) => e.preventDefault()} onMouseEnter={() => setHi(i)} onClick={() => choose({ c })}>
                 <span className="avatar sm">{(c.name || "?").slice(0, 1).toUpperCase()}</span>
                 <span className="grow">
-                  <b><Mark text={c.name} term={typed} /></b>
+                  <b><Mark text={c.name} term={typed} />{c.company && String(c.company).trim().toLowerCase() !== String(c.name || "").trim().toLowerCase() && <span className="csearch-co"> · <Mark text={c.company} term={typed} /></span>}</b>
                   <span className="muted small">{[c.phone, c.address].filter(Boolean).length
                     ? <Mark text={[c.phone, c.address].filter(Boolean).join(" · ")} term={typed} />
                     : c.email ? <Mark text={c.email} term={typed} /> : c.company || "No details yet"}</span>

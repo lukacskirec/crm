@@ -43,6 +43,7 @@ import {
 import { fireConfetti } from "@/lib/confetti";
 import { setupMsg, setupNote } from "@/lib/dbUpdates";
 import { copyText } from "@/lib/copy";
+import { billTo, greetName, billedTo, needs070, without070 } from "@/lib/billing";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -56,7 +57,7 @@ function SvcIcon({ k, size = 20 }) {
 }
 
 const BLANK = {
-  client_name: "", phone: "", email: "", address: "", title: "", notes: "",
+  client_name: "", attn: "", contact_name: "", bill_as: "", phone: "", email: "", address: "", title: "", notes: "",
   items: [], tax_rate: 0.13, deposit_percent: 0, status: "draft",
   service: "", description: "", salesperson_id: null, salesperson_name: "", valid_until: "", currency: "CAD",
   discount_type: "amount", discount_value: 0, deposit_type: "percent", deposit_amount: 0, start_date: "", approve_within_days: null,
@@ -169,7 +170,7 @@ export default function QuoteEditor({ id }) {
             ...fresh,
             customer_id: c.id,
             property_id: site,
-            client_name: c.name || "",
+            ...billTo(c),
             phone: c.phone || "",
             email: c.email || "",
             address: (siteRow && siteRow.address) || (prop && prop.address) || c.address || "",
@@ -229,7 +230,7 @@ export default function QuoteEditor({ id }) {
   const cur = q.currency || "CAD";
   const fm = (n) => moneyIn(n, cur);
   const link = q.token && typeof window !== "undefined" ? `${window.location.origin}/q/${q.token}` : "";
-  const first = (q.client_name || "").trim().split(" ")[0] || "there";
+  const first = greetName(q);
   const shareText = `Hi ${first}, here's your quote from ${(account.company && account.company.name) || "us"}: ${link}`;
 
   async function save(status) {
@@ -239,17 +240,25 @@ export default function QuoteEditor({ id }) {
     setMsg("");
     // every quote is linked to a customer: use the picked one, or save a new one
     let customerId = q.customer_id || null;
+    let newClient = null;
     if (!customerId) {
       const same = customers.find((c) => c.name.trim().toLowerCase() === q.client_name.trim().toLowerCase() && (c.phone || "") === (q.phone || ""));
       if (same) customerId = same.id;
       else {
         const base = { company_id: account.company.id, created_by: account.user.id, name: q.client_name.trim(), phone: q.phone || "", email: q.email || "", address: q.address || "" };
-        const extra = q._nc ? { company: (q._nc.company || "").trim(), lead_source: q._nc.lead_source || "" } : {};
+        const co = q._nc ? (q._nc.company || "").trim() : "";
+        const extra = q._nc ? { company: co, lead_source: q._nc.lead_source || "", bill_to_company: !!co && !!q._nc.bill_to_company, attn_contact: !!co && !!q._nc.bill_to_company && !!q._nc.attn_contact } : {};
         let { data: nc, error: ce } = await supabase.from("customers").insert({ ...base, ...extra }).select("*").single();
+        if (ce && needs070(ce.message)) ({ data: nc, error: ce } = await supabase.from("customers").insert({ ...base, ...without070(extra) }).select("*").single());
         if (ce && /company|lead_source|column/.test(ce.message || "")) ({ data: nc, error: ce } = await supabase.from("customers").insert(base).select("*").single());
-        if (!ce && nc) { customerId = nc.id; setCustomers((all) => [...all, nc]); }
+        if (!ce && nc) { customerId = nc.id; setCustomers((all) => [...all, nc]); newClient = { ...base, ...extra, ...nc }; }
       }
     }
+    // who it's billed to: a new client billed as their company; or sending (again) a quote that follows the client's setting
+    const linked = newClient || customers.find((c) => c.id === customerId) || null;
+    let bill = { client_name: q.client_name.trim(), attn: q.attn || "", contact_name: q.contact_name || "", bill_as: q.bill_as || "" };
+    if (newClient && newClient.bill_to_company) bill = billTo(newClient, "");
+    else if (linked && status === "sent" && !q.bill_as && q.status !== "accepted") bill = billTo(linked, "");
     const cleanItems = priced.items.map(({ _linkOpen, ...it }) => {
       const links = linksOf(it).map((x) => x.trim()).filter(Boolean);
       return { ...it, links, link: links[0] || "", qty: Number(it.qty) || 0, price: Number(it.price) || 0 };
@@ -261,7 +270,8 @@ export default function QuoteEditor({ id }) {
       customer_id: customerId,
       ...(q.property_id ? { property_id: q.property_id } : {}),
       source: "manual",
-      client_name: q.client_name.trim(),
+      client_name: bill.client_name || q.client_name.trim(),
+      ...(bill.attn || bill.bill_as || (bill.contact_name && bill.contact_name !== bill.client_name) || q.attn || q.bill_as ? { attn: bill.attn, contact_name: bill.contact_name, bill_as: bill.bill_as } : {}),
       phone: q.phone || "",
       email: q.email || "",
       address: q.address || "",
@@ -315,6 +325,7 @@ export default function QuoteEditor({ id }) {
     if (isNew || !q.id) {
       const ins = (r) => supabase.from("quotes").insert({ ...r, company_id: account.company.id, created_by: account.user.id, pin_id: q.pin_id || null }).select("*").single();
       let { data, error } = await ins(row);
+      if (error && needs070(error.message)) { ({ data, error } = await ins(without070(row))); note = setupNote("070"); }
       if (needsLayoutSql(error)) { const { design_photos: _d, ...r } = row; ({ data, error } = await ins(r)); note = setupNote("060"); }
       if (needsSchedSql(error)) { const { payment_schedule: _p, ...r } = row; ({ data, error } = await ins(r)); note = setupNote("029"); }
       if (needsCostSql(error)) { ({ data, error } = await ins(noCosts)); note = setupNote("022"); }
@@ -326,6 +337,7 @@ export default function QuoteEditor({ id }) {
     } else {
       const upd = (r) => supabase.from("quotes").update(r).eq("id", q.id).select("*").single();
       let { data, error } = await upd(row);
+      if (error && needs070(error.message)) { ({ data, error } = await upd(without070(row))); note = setupNote("070"); }
       if (needsLayoutSql(error)) { const { design_photos: _d, ...r } = row; ({ data, error } = await upd(r)); note = setupNote("060"); }
       if (needsSchedSql(error)) { const { payment_schedule: _p, ...r } = row; ({ data, error } = await upd(r)); note = setupNote("029"); }
       if (needsCostSql(error)) { ({ data, error } = await upd(noCosts)); note = setupNote("022"); }
@@ -681,7 +693,7 @@ export default function QuoteEditor({ id }) {
               <button onClick={copy}>{copied ? <Check size={20} /> : <Copy size={20} />}<span>{copied ? "Copied" : "Copy link"}</span></button>
               <a href={`sms:${q.phone || ""}?&body=${encodeURIComponent(shareText)}`}><MessageSquare size={20} /><span>Text</span></a>
               <EmailButton account={account} to={q.email || ""} sentLabel="Emailed"
-                subject={`Your quote from ${(account.company && account.company.name) || "us"}${q.title ? ` – ${q.title}` : ""}`}
+                subject={`${billedTo(q) ? `Quote for ${q.client_name}` : "Your quote"} from ${(account.company && account.company.name) || "us"}${q.title ? ` – ${q.title}` : ""}`}
                 text={`Hi ${first},\n\nHere's your quote from ${(account.company && account.company.name) || "us"}. Tap the button below to view it and approve it online.`}
                 button={{ label: "View your quote", url: link }}>
                 <Mail size={20} /><span>Email</span>

@@ -8,6 +8,8 @@ import AddressInput from "@/components/AddressInput";
 import { DoNotServiceWarning } from "@/components/Tags";
 import { LEAD_SOURCES } from "@/lib/leadSources";
 import StepHead from "@/components/quote/StepHead";
+import { billTo, hasCompany } from "@/lib/billing";
+import BillSwitch from "@/components/BillSwitch";
 
 // "Who is this quote for?": pick an existing client (search as you type) or add a new one.
 export default function ClientPicker({ q, set, customers, canEdit }) {
@@ -23,7 +25,7 @@ export default function ClientPicker({ q, set, customers, canEdit }) {
   }, [q.customer_id]);
 
   function pick(c) {
-    set({ customer_id: c.id, client_name: c.name || "", phone: c.phone || "", email: c.email || "", address: c.address || "", property_id: null, _newClient: false });
+    set({ customer_id: c.id, ...billTo(c), phone: c.phone || "", email: c.email || "", address: c.address || "", property_id: null, _newClient: false });
   }
   // prefill = whatever they'd typed into the search: a phone number, an email, or a name
   function switchMode(m, prefill = "") {
@@ -32,7 +34,7 @@ export default function ClientPicker({ q, set, customers, canEdit }) {
       const t = prefill.trim();
       const isEmail = /@/.test(t);
       const isPhone = !isEmail && t.replace(/\D/g, "").length >= 7 && /^[\d\s()+.-]+$/.test(t);
-      set({ customer_id: null, property_id: null, client_name: isEmail || isPhone ? "" : t, phone: isPhone ? t : "", email: isEmail ? t : "", address: "", _newClient: true, _nc: { company: "", lead_source: "" } });
+      set({ customer_id: null, property_id: null, client_name: isEmail || isPhone ? "" : t, phone: isPhone ? t : "", email: isEmail ? t : "", address: "", _newClient: true, _nc: { company: "", lead_source: "", bill_to_company: false, attn_contact: false }, attn: "", contact_name: "", bill_as: "" });
     } else set({ _newClient: false });
   }
   const nc = q._nc || {};
@@ -56,8 +58,9 @@ export default function ClientPicker({ q, set, customers, canEdit }) {
           <div className="qb-card">
             <div className="avatar">{(q.client_name || "?").slice(0, 1).toUpperCase()}</div>
             <div className="grow">
-              <b>{q.client_name}</b>
-              {client && client.company && <span className="ccompany"><Building2 size={12} /> {client.company}</span>}
+              <b data-act="billto-name">{q.client_name}</b>
+              {q.attn && <span className="attn-line" data-act="billto-attn">Attn: {q.attn}</span>}
+              {client && client.company && <span className="ccompany"><Building2 size={12} /> {q.client_name === client.company ? client.name : client.company}</span>}
               {q.phone && <span className="muted small"><Phone size={12} /> {q.phone}</span>}
               {q.email && <span className="muted small"><Mail size={12} /> {q.email}</span>}
               {q.address && <span className="muted small"><MapPin size={12} /> {q.address}</span>}
@@ -70,6 +73,15 @@ export default function ClientPicker({ q, set, customers, canEdit }) {
         ) : null
       )}
 
+      {mode === "existing" && client && hasCompany(client) && (
+        <div className="billto-seg" role="group" aria-label="Bill to" data-act="billto">
+          <span>Bill to:</span>
+          {[["person", client.name], ["company", client.company]].map(([k, l]) => (
+            <button type="button" key={k} className={q.client_name === (k === "company" ? billTo(client, "company").client_name : client.name) ? "on" : ""} disabled={!canEdit}
+              onClick={() => set(billTo(client, k))} data-act={`billto-${k}`}>{l}</button>
+          ))}
+        </div>
+      )}
       {mode === "existing" && client && sites.length > 0 && (
         <div className="field"><span><Home size={14} /> Job site</span>
           <div className="lead-chips">
@@ -87,7 +99,9 @@ export default function ClientPicker({ q, set, customers, canEdit }) {
       {mode === "new" && canEdit && (
         <div className="qb-new">
           <label className="field"><span>Name</span><input value={q.client_name} onChange={(e) => set({ client_name: e.target.value })} autoFocus /></label>
-          <label className="field"><span>Company (optional)</span><input value={nc.company || ""} onChange={(e) => set({ _nc: { ...nc, company: e.target.value } })} /></label>
+          <label className="field"><span>Company name (optional)</span><input value={nc.company || ""} data-act="nc-company"
+            onChange={(e) => { const v = e.target.value; set({ _nc: { ...nc, company: v, bill_to_company: nc._touched ? nc.bill_to_company : !!v.trim() } }); }} /></label>
+          {(nc.company || "").trim() && <BillSwitch value={{ ...nc, name: q.client_name }} onChange={(patch) => set({ _nc: { ...nc, ...patch, _touched: true } })} />}
           <div className="form-2">
             <label className="field"><span>Phone</span><input type="tel" value={q.phone || ""} onChange={(e) => set({ phone: e.target.value })} /></label>
             <label className="field"><span>Email</span><input type="email" value={q.email || ""} onChange={(e) => set({ email: e.target.value })} /></label>

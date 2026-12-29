@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Loader2, Plus, X, Building2, ChevronRight, ChevronLeft, Trash2, Phone, Pencil, MapPin, Check, Tags, ArrowUpDown, Upload } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -15,6 +15,8 @@ import { matches, invoiceBalance, canSeePrices, clientStatus } from "@/lib/clien
 import { money } from "@/lib/quoteMath";
 import AddressInput from "@/components/AddressInput";
 import { LEAD_SOURCES, LEAD_BY_KEY, PHONE_LABELS, EMAIL_LABELS, withoutNewColumns } from "@/lib/leadSources";
+import { needs070, without070, billsAsCompany } from "@/lib/billing";
+import BillSwitch from "@/components/BillSwitch";
 
 const PAGE_SIZE = 50;
 const CLIENT_CHIPS = [
@@ -131,6 +133,7 @@ export default function CustomersPage() {
       localInsert("customers", form);
     } else {
       let { error } = await supabase.from("customers").insert({ ...form, company_id: account.company.id, created_by: account.user.id });
+      if (error && needs070(error.message)) ({ error } = await supabase.from("customers").insert({ ...without070(form), company_id: account.company.id, created_by: account.user.id }));
       if (error && /company|extra_|lead_source|column/.test(error.message || "")) {
         // 011/012 SQL not run yet: save the basics
         ({ error } = await supabase.from("customers").insert({ ...withoutNewColumns(form), company_id: account.company.id, created_by: account.user.id }));
@@ -153,6 +156,7 @@ export default function CustomersPage() {
     if (!cloud) localUpdate("customers", id, form);
     else {
       let { error } = await supabase.from("customers").update({ ...form, updated_at: new Date().toISOString() }).eq("id", id);
+      if (error && needs070(error.message)) ({ error } = await supabase.from("customers").update({ ...without070(form), updated_at: new Date().toISOString() }).eq("id", id));
       if (error && /company|updated_at|extra_|lead_source|column/.test(error.message || "")) {
         ({ error } = await supabase.from("customers").update(withoutNewColumns(form)).eq("id", id));
       }
@@ -284,7 +288,7 @@ export default function CustomersPage() {
                     <div className="avatar">{(c.name || "?").slice(0, 1).toUpperCase()}</div>
                     <div className="grow">
                       <b>{c.name}</b>
-                      {c.company && c.company !== c.name && <span className="ccompany"><Building2 size={12} /> {c.company}</span>}
+                      {c.company && c.company !== c.name && <span className="ccompany"><Building2 size={12} /> {c.company}{billsAsCompany(c) && <em className="bills-tag" data-act="bills-tag">Bills as company</em>}</span>}
                       {addr ? <span className="muted small"><MapPin size={12} /> {addr}</span> : <span className="muted small">No address yet</span>}
                       {(c.tags || []).length > 0 && <TagChips names={c.tags} list={tagList} max={3} />}
                       {prices && s.owed > 0 && <span className="csum owed">{money(s.owed)} owed</span>}
@@ -354,7 +358,7 @@ function ExtraRows({ rows, labels, type, onChange, addText }) {
 
 export function ClientForm({ title, initial, onClose, onSave }) {
   const [f, setF] = useState({
-    name: "", company: "", phone: "", email: "", address: "", notes: "",
+    name: "", company: "", phone: "", email: "", address: "", notes: "", bill_to_company: false, attn_contact: false,
     lead_source: "", lead_source_detail: "",
     ...(initial || {}),
     extra_phones: (initial && Array.isArray(initial.extra_phones)) ? initial.extra_phones : [],
@@ -366,6 +370,10 @@ export function ClientForm({ title, initial, onClose, onSave }) {
   const [err, setErr] = useState("");
   const set = (k) => (e) => { const v = e.target.value; setF((p) => ({ ...p, [k]: v })); };
   const src = LEAD_BY_KEY[f.lead_source];
+  // the switch turns on by itself the first time a company name is typed (it can be turned off)
+  const autoBill = useRef(!(initial && (initial.company || initial.bill_to_company)));
+  const setCompany = (e) => { const v = e.target.value; setF((p) => { const n = { ...p, company: v }; if (autoBill.current && v.trim()) { n.bill_to_company = true; autoBill.current = false; } return n; }); };
+  const showBill = !!(f.company || "").trim();
 
   async function submit(e) {
     e.preventDefault();
@@ -373,6 +381,8 @@ export function ClientForm({ title, initial, onClose, onSave }) {
     const problem = await onSave({
       name: f.name.trim(),
       company: (f.company || "").trim(),
+      bill_to_company: !!(f.company || "").trim() && !!f.bill_to_company,
+      attn_contact: !!(f.company || "").trim() && !!f.bill_to_company && !!f.attn_contact,
       phone: f.phone || "",
       email: (f.email || "").trim(),
       address: (f.address || "").trim(),
@@ -396,7 +406,8 @@ export function ClientForm({ title, initial, onClose, onSave }) {
         <button type="button" className="icon-plain sheet-x" onClick={onClose} aria-label="Close"><X size={22} /></button>
         <h2>{title}</h2>
         <label className="field"><span>Name</span><input value={f.name} onChange={set("name")} required autoFocus /></label>
-        <label className="field"><span>Company (optional)</span><input value={f.company || ""} onChange={set("company")} /></label>
+        <label className="field"><span>Company name (optional)</span><input value={f.company || ""} onChange={setCompany} placeholder="e.g. Maple Ridge Property Management" data-act="client-company" /></label>
+        {showBill && <BillSwitch value={f} onChange={(patch) => { autoBill.current = false; setF((p) => ({ ...p, ...patch })); }} />}
 
         <label className="field"><span>Phone</span><input type="tel" value={f.phone || ""} onChange={set("phone")} /></label>
         <ExtraRows rows={f.extra_phones} labels={PHONE_LABELS} type="tel" addText="Add another phone"

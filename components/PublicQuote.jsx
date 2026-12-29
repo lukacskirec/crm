@@ -9,6 +9,7 @@ import { SERVICE_BY_KEY } from "@/lib/services";
 import { lineTotal, moneyIn, quoteTotalsFull } from "@/lib/quoteMath";
 import { mediaUrl } from "@/lib/quoteBuilder";
 import { fireConfetti } from "@/lib/confetti";
+import { greetName, billedTo } from "@/lib/billing";
 
 export function SignaturePad({ onChange }) {
   const ref = useRef(null);
@@ -98,7 +99,7 @@ export function QuoteView({ q, picks = [], onPick, footer }) {
   const cols = { details: true, qty: true, unit: true, ...(q.columns || {}) };
   const t = q.template || null;
   const money = (n) => moneyIn(n, q.currency || "CAD");
-  const first = (q.client_name || "").split(" ")[0];
+  const first = q.client_name ? greetName(q) : "";
   const fmtDay = (d) => (d ? new Date(`${String(d).slice(0, 10)}T12:00:00`).toLocaleDateString("en-CA", { dateStyle: "long" }) : "");
   const qtyOn = cols.qty;
   // live totals while the client ticks add-ons; stored totals once approved (or for older quotes)
@@ -238,6 +239,7 @@ export function QuoteView({ q, picks = [], onPick, footer }) {
       </header>
 
       <h1 className="pq-title">{first ? `Hi ${first}, here’s your quote` : "Your quote"}</h1>
+      {billedTo(q) && <p className="pq-billto" data-act="pq-billto">For <b>{q.client_name}</b>{q.attn ? <span> · Attn: {q.attn}</span> : null}</p>}
       {q.address && <p className="pq-addr">{q.address}</p>}
 
       {order.map((k) => blocks[k] || null)}

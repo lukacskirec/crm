@@ -7,6 +7,7 @@ import CrewsSheet from "@/components/schedule/CrewsSheet";
 import CrewBoard from "@/components/schedule/CrewBoard";
 import { loadCrews, crewOfJob, dayOrder, needs069 } from "@/lib/crews";
 import WhenFields from "@/components/schedule/WhenFields";
+import { needs070, without070, hasCompany } from "@/lib/billing";
 import { whenFrom, whenRow, plusMins as addMins, dayOf, addDaysISO } from "@/lib/when";
 import { supabase } from "@/lib/supabase";
 import { localList, localInsert, localUpdate, localDelete } from "@/lib/localdb";
@@ -265,7 +266,7 @@ export default function SchedulePage() {
                   <li key={j.id} className={`job st-${j.status}`}>
                     <div className="job-time"><Clock size={14} /> {dayOf(j, day) && dayOf(j, day).n > 1 ? (dayOf(j, day).n === dayOf(j, day).of && j.end_time ? `Until ${formatJobTime(j.end_time)}` : "All day") : formatJobTime(j.start_time)}</div>
                     <div className="grow">
-                      <b>{j.customer_name || "Job"}{dayOf(j, day) && <span className="jl-dayof" data-act="job-dayof">Day {dayOf(j, day).n} of {dayOf(j, day).of}</span>}</b>
+                      <b>{j.customer_name || "Job"}{(() => { const cc = customers.find((x) => x.id === j.customer_id); return cc && hasCompany(cc) && cc.company !== j.customer_name ? <span className="csearch-co"> · {cc.company}</span> : null; })()}{dayOf(j, day) && <span className="jl-dayof" data-act="job-dayof">Day {dayOf(j, day).n} of {dayOf(j, day).of}</span>}</b>
                       {j.address && <span className="muted small"><MapPin size={12} /> {j.address}</span>}
                       {(() => { const c = crewOfJob(j, crews); return c ? <span className="crew-tag" style={{ "--cc": c.color }} data-act="job-crew-tag"><i className="crew-dot" style={{ background: c.color }} />{c.name}</span> : null; })()}
                       {(j.crew_ids || []).length > 0 && (
@@ -347,10 +348,12 @@ export function JobForm({ team, customers, onClose, onSave, initial, allowUnsche
   }
   // a new customer typed into the form: save them first so the job is linked to them
   async function saveNewCustomer() {
-    const row = { name: cust.customer_name.trim(), phone: (cust.phone || "").trim(), address: (cust.address || "").trim() };
+    const co = (cust.company || "").trim();
+    const row = { name: cust.customer_name.trim(), phone: (cust.phone || "").trim(), address: (cust.address || "").trim(), ...(co ? { company: co, bill_to_company: !!cust.bill_to_company, attn_contact: !!cust.bill_to_company && !!cust.attn_contact } : {}) };
     if (!row.name) return { id: undefined };
     if (account && account.mode === "cloud" && account.company) {
-      const { data, error } = await supabase.from("customers").insert({ ...row, company_id: account.company.id }).select("id").single();
+      let { data, error } = await supabase.from("customers").insert({ ...row, company_id: account.company.id }).select("id").single();
+      if (error && needs070(error.message)) ({ data, error } = await supabase.from("customers").insert({ ...without070(row), company_id: account.company.id }).select("id").single());
       if (error) return { error: error.message };
       return { id: data.id };
     }
